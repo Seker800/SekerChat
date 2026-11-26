@@ -72,7 +72,7 @@ async function installServerVisibilityApp(
       },
     });
   });
-  await page.route('**/api/groups', async (route) => {
+  await page.route('**/api/groups*', async (route) => {
     if (route.request().method() !== 'GET') {
       await route.fallback();
       return;

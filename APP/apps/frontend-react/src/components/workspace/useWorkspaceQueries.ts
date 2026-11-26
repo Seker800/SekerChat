@@ -175,8 +175,9 @@ export function useWorkspaceQueries({
       isSelectedGroupMember,
   });
 
-  // Prefer fallbackSelectedGroup (refreshed by ['groups'] invalidation on presence.changed)
-  // over selectedGroupQuery.data (stale when the query is disabled due to fallback existing).
+  // The list is a summary (no member array), so the detail query is the source
+  // of truth for members and membership; the list entry only fills the gap
+  // while the detail request is still in flight.
   const selectedGroup = isDmSpecialPage
     ? null
     : (selectedGroupQuery.data ?? fallbackSelectedGroup);

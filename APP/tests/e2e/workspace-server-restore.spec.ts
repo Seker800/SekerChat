@@ -13,7 +13,7 @@ for (const width of [1440, 760]) {
     const original = await page.evaluate(async () => (await fetch('/api/groups')).json());
     let archived = true;
     const timestamp = '2026-04-01T00:00:00Z';
-    await page.route('**/api/groups', async (route) => {
+    await page.route('**/api/groups*', async (route) => {
       const server = {
         id: 'restore-server',
         name: '恢复测试',

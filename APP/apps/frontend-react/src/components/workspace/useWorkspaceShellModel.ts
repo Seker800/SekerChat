@@ -192,6 +192,9 @@ export function useWorkspaceShellModel({
       dialogs.pushNotice('success', '已加入频道。');
       await discoverableQuery.refetch();
       await groupsQuery.refetch();
+      // The list is a summary; membership and the member list live on the detail
+      // query, so it must be refetched before the read-only bar can disappear.
+      await selectedGroupQuery.refetch();
       await serverDirectoryQuery.refetch();
     },
     onError: (error) => {

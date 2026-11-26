@@ -87,7 +87,7 @@ test.describe('review web smoke', () => {
       archivedAt: '2026-04-09T08:00:00.000Z',
     };
 
-    await page.route('**/api/groups', async (route) => {
+    await page.route('**/api/groups*', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

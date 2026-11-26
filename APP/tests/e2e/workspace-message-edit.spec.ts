@@ -52,7 +52,7 @@ test('archives the default Server and removes it from the active rail', async ({
   await page.goto('/groups/group-1');
   const groups = await page.evaluate(async () => (await fetch('/api/groups')).json());
   let archived = false;
-  await page.route('**/api/groups', async (route) => {
+  await page.route('**/api/groups*', async (route) => {
     await route.fulfill({
       json: [
         {
@@ -101,28 +101,27 @@ test('mention choices remain clickable near the top of the message stream', asyn
     email: `member${i}@example.test`,
     role: 'MEMBER',
   }));
+  const group = {
+    id: 'group-1',
+    name: '测试频道',
+    category: '测试',
+    artifactConfirmation: {
+      isConfirmed: false,
+      confirmedAt: null,
+      confirmedByUserId: null,
+      confirmedByDisplayName: null,
+    },
+    workState: null,
+    isDM: false,
+    archivedAt: null,
+    updatedAt: '2026-10-30T00:00:00Z',
+    createdAt: '2026-10-30T00:00:00Z',
+    members,
+  };
   await installAuthenticatedAppWithOptions(page, {
     groupsResponse: {
       status: 200,
-      body: [
-        {
-          id: 'group-1',
-          name: '测试频道',
-          category: '测试',
-          artifactConfirmation: {
-            isConfirmed: false,
-            confirmedAt: null,
-            confirmedByUserId: null,
-            confirmedByDisplayName: null,
-          },
-          workState: null,
-          isDM: false,
-          archivedAt: null,
-          updatedAt: '2026-10-30T00:00:00Z',
-          createdAt: '2026-10-30T00:00:00Z',
-          members,
-        },
-      ],
+      body: [group],
     },
     messagesResponse: {
       status: 200,
@@ -142,6 +141,11 @@ test('mention choices remain clickable near the top of the message stream', asyn
         ],
       },
     },
+  });
+  // The channel list is a summary now; the member array that feeds mention
+  // suggestions comes from the detail request.
+  await page.route('**/api/groups/group-1', async (route) => {
+    await route.fulfill({ json: group });
   });
   await page.goto('/groups/group-1');
   await page.getByTestId('message-card').click({ button: 'right' });

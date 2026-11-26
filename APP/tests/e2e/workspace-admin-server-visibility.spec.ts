@@ -132,7 +132,7 @@ test('ADMIN discovers unjoined and archived servers from the server rail', async
   await page.route(`**/api/groups/${archivedChannel.id}`, async (route) => {
     await route.fulfill({ json: archivedChannel });
   });
-  await page.route('**/api/groups', async (route) => {
+  await page.route('**/api/groups*', async (route) => {
     await route.fulfill({
       json: hasJoined
         ? [joinedGroup, { ...remoteChannel, members: [...remoteChannel.members, remoteMember] }]
