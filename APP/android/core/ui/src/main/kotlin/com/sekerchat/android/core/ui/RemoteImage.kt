@@ -113,7 +113,10 @@ fun RemoteImage(
             failed = true
             return@LaunchedEffect
         }
-        val decoded = decodeSampled(bytes, targetPx)
+        // Decoding is CPU-bound: doing it on the composition thread drops frames during transitions.
+        val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            decodeSampled(bytes, targetPx)
+        }
         if (decoded == null) {
             android.util.Log.w("RemoteImage", "decode failed (${bytes.size} bytes) for $url")
             failed = true

@@ -118,18 +118,22 @@ private fun WorkspaceRoot(
         }
     }
 
-    // Pure horizontal push/pop, no fades: a fade makes the outgoing screen translucent, so both
-    // layers show through each other mid-animation. The outgoing page moves, the page underneath
-    // stays put and is simply uncovered.
-    val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 260)
+    // Coordinated horizontal push/pop without any alpha fade: the outgoing page slides fully, the
+    // page underneath slides a third of the way the opposite direction (parallax). Fading is what
+    // made two layers show through each other, so only translation is used here.
+    val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 280)
     NavHost(
         navController = navController,
         startDestination = "home",
         enterTransition = {
             androidx.compose.animation.slideInHorizontally(slide) { it }
         },
-        exitTransition = { androidx.compose.animation.ExitTransition.None },
-        popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+        exitTransition = {
+            androidx.compose.animation.slideOutHorizontally(slide) { -it / 3 }
+        },
+        popEnterTransition = {
+            androidx.compose.animation.slideInHorizontally(slide) { -it / 3 }
+        },
         popExitTransition = {
             androidx.compose.animation.slideOutHorizontally(slide) { it }
         },
@@ -220,6 +224,7 @@ private fun WorkspaceRoot(
         }
 
 
+        if (com.sekerchat.android.core.ui.AppFeatures.ATTENDANCE_REPORT) {
         composable("attendanceReport") {
             com.sekerchat.android.feature.attendance.AttendanceReportScreen(
                 container = container,
@@ -235,6 +240,7 @@ private fun WorkspaceRoot(
                 container = container,
                 onBack = { navController.popBackStack() },
             )
+        }
         }
 
         if (com.sekerchat.android.core.ui.AppFeatures.CONTENT_SURFACES) {
