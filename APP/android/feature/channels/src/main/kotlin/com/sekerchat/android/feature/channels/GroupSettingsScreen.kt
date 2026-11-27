@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.InlineNotice
 
@@ -196,7 +197,7 @@ fun GroupSettingsScreen(
 
     if (renameOpen && group != null) {
         var draft by remember { mutableStateOf(group.name) }
-        AlertDialog(
+        SlideAlertDialog(
             onDismissRequest = { renameOpen = false },
             title = { Text("修改频道名称") },
             text = {
@@ -223,7 +224,7 @@ fun GroupSettingsScreen(
 
     val memberToRemove = removing
     if (memberToRemove != null) {
-        AlertDialog(
+        SlideAlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("移除成员") },
             text = {
@@ -242,7 +243,7 @@ fun GroupSettingsScreen(
     }
 
     if (confirmLeave) {
-        AlertDialog(
+        SlideAlertDialog(
             onDismissRequest = { confirmLeave = false },
             title = { Text("退出频道") },
             text = { Text("退出后将不再接收这个频道的消息，历史消息也不会保留在列表里。") },

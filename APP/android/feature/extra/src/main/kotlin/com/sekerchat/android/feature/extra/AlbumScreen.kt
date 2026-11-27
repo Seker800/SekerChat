@@ -295,7 +295,7 @@ private fun AlbumPhotoViewer(
     var scale by remember(photo.id) { mutableStateOf(1f) }
     var offset by remember(photo.id) { mutableStateOf(Offset.Zero) }
 
-    Dialog(
+    com.sekerchat.android.core.ui.SlideDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.InlineNotice
 import com.sekerchat.android.core.ui.LoadingBox
 import kotlinx.coroutines.delay
@@ -209,7 +210,7 @@ fun FileShareScreen(
     }
 
     if (confirmRotate) {
-        AlertDialog(
+        SlideAlertDialog(
             onDismissRequest = { confirmRotate = false },
             title = { Text("重置分享链接？") },
             text = { Text("会生成新的链接和访问密码，之前发出去的链接立即失效。") },

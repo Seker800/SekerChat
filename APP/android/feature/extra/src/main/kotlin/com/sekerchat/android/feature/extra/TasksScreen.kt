@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.EmptyBox
 import com.sekerchat.android.core.ui.ErrorBox
 import com.sekerchat.android.core.ui.InlineNotice
@@ -143,7 +144,7 @@ fun TasksScreen(
 
     val pendingDelete = state.pendingDelete
     if (pendingDelete != null) {
-        AlertDialog(
+        SlideAlertDialog(
             onDismissRequest = viewModel::cancelDelete,
             title = { Text("删除任务") },
             text = { Text("确定删除「${pendingDelete.content}」吗？删除后无法恢复。") },
@@ -245,7 +246,7 @@ private fun TaskEditorDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    SlideAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("新建任务") },
         text = {

@@ -92,6 +92,8 @@ import com.sekerchat.android.core.data.TimelineItem
 import com.sekerchat.android.core.model.Attachment
 import com.sekerchat.android.core.model.GroupMember
 import com.sekerchat.android.core.model.Message
+import com.sekerchat.android.core.ui.SlideDropdownMenu
+import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.InlineNotice
 import com.sekerchat.android.core.ui.LoadingBox
@@ -309,7 +311,7 @@ fun MessageScreen(
                     IconButton(onClick = { toolsOpen = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = "频道工具")
                     }
-                    DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
+                    SlideDropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("群产物") },
                             onClick = { toolsOpen = false; onOpenArtifacts() },
@@ -465,7 +467,7 @@ fun MessageScreen(
     val editingMessage = editing
     if (editingMessage != null) {
         var text by remember(editingMessage.id) { mutableStateOf(editingMessage.text) }
-        AlertDialog(
+        SlideAlertDialog(
             onDismissRequest = { editing = null },
             title = { Text("编辑消息") },
             text = {
@@ -490,7 +492,7 @@ fun MessageScreen(
 
     val revoking = confirmRevoke
     if (revoking != null) {
-        AlertDialog(
+        SlideAlertDialog(
             onDismissRequest = { confirmRevoke = null },
             title = { Text("撤回这条消息？") },
             text = { Text("撤回后，别人会看到一条撤回提示。") },
@@ -663,7 +665,7 @@ private fun MessageBubble(
                     }
                 }
 
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                SlideDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (!message.isRevoked) {
                         DropdownMenuItem(
                             text = { Text("引用") },
@@ -940,7 +942,7 @@ private fun ImageViewerDialog(
     var offsetY by remember { mutableStateOf(0f) }
     var menuAnchor by remember { mutableStateOf<Offset?>(null) }
 
-    Dialog(
+    com.sekerchat.android.core.ui.SlideDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -1084,7 +1086,7 @@ private fun ReadReceiptDialog(
     receipt: com.sekerchat.android.core.model.MessageReadReceipt,
     onDismiss: () -> Unit,
 ) {
-    androidx.compose.material3.AlertDialog(
+    com.sekerchat.android.core.ui.SlideAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("已读回执") },
         text = {

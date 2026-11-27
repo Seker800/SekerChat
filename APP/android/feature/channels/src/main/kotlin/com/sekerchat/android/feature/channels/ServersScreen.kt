@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.ui.SlideDropdownMenu
 import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.EmptyBox
 import com.sekerchat.android.core.ui.ErrorBox
@@ -77,7 +78,7 @@ fun ServersScreen(
                     IconButton(onClick = { addMenuOpen = true }) {
                         Icon(Icons.Default.Add, contentDescription = "新建")
                     }
-                    DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                    SlideDropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("新建频道") },
                             onClick = { addMenuOpen = false; showCreateChannel = true },

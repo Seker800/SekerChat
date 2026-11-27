@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.model.ThemeMode
+import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.InlineNotice
 
@@ -226,7 +227,7 @@ fun SettingsScreen(
     }
 
     if (confirmSignOut) {
-        AlertDialog(
+        SlideAlertDialog(
             onDismissRequest = { confirmSignOut = false },
             title = { Text("退出登录") },
             text = { Text("退出后这台设备需要重新用邮箱验证码登录。") },

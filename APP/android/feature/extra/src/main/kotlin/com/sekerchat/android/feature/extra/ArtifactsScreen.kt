@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.EmptyBox
 import com.sekerchat.android.core.ui.ErrorBox
 import com.sekerchat.android.core.ui.InlineNotice
@@ -217,7 +218,7 @@ private fun ArtifactDetailDialog(
     onOpen: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    AlertDialog(
+    SlideAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("产出详情") },
         text = {

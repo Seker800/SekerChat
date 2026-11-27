@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.sekerchat.android.core.ui.SlideAlertDialog
 
 @Composable
 fun PasswordDialog(
@@ -30,7 +31,7 @@ fun PasswordDialog(
     var confirm by remember { mutableStateOf("") }
     val mismatch = confirm.isNotEmpty() && confirm != next
 
-    AlertDialog(
+    SlideAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (changed) "密码已修改" else "修改密码") },
         text = {

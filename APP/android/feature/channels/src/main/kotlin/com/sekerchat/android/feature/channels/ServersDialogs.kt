@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sekerchat.android.core.model.UserOption
+import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.Avatar
 
 @Composable
@@ -33,7 +34,7 @@ fun CreateChannelDialog(
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
+    SlideAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("新建频道") },
         text = {
@@ -75,7 +76,7 @@ fun StartDirectMessageDialog(
     onDismiss: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onLoad() }
-    AlertDialog(
+    SlideAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("发起私聊") },
         text = {
