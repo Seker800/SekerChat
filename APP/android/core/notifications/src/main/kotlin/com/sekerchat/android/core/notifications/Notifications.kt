@@ -116,6 +116,15 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentIntent(openPending)
+            // Locked screens show only "新消息": message text is private by default.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+                    .setSmallIcon(android.R.drawable.stat_notify_chat)
+                    .setContentTitle("新消息")
+                    .setContentIntent(openPending)
+                    .build(),
+            )
             .addAction(
                 NotificationCompat.Action.Builder(android.R.drawable.ic_menu_send, "回复", replyPending)
                     .addRemoteInput(remoteInput)
