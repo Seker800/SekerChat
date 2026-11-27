@@ -6,8 +6,10 @@ release
 .deploy-artifacts
 .tmp
 apps/backend/.tmp
-apps/mobile-shell/android/**/build
-apps/mobile-shell/android/app/src/main/assets
 deploy/local-dev/runtime
 contracts/openapi.json
 packages/contracts/src/generated/openapi.ts
+android/.gradle
+android/**/build
+android/local.properties
+.local/

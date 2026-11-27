@@ -8,7 +8,7 @@
 - `apps/backend` - NestJS + Prisma 业务服务
 - `apps/frontend-react` - 正式前端，React + Vite + React Router + TanStack Query + Zustand
 - `apps/reminder` - Electron 托盘提醒客户端，独立构建
-- `apps/mobile-shell` - 已废弃的 Capacitor Android 外壳，待删除；安卓客户端计划见 `docs/android/README.md`
+- `android/` - 原生安卓客户端（Kotlin + Compose），不参与 npm 或 Docker 构建；见 `docs/android/README.md`
 - `apps/ui-lab` - Vue 设计实验台，只用于视觉探索，不参与 build / typecheck / test
 - `packages/contracts` - 生成的 OpenAPI 类型与实时事件契约
 - `packages/shared` - 前后端共享的权限与工作状态常量

@@ -37,7 +37,6 @@ test('public source declares one consistent software license', () => {
     'APP/package.json',
     'APP/apps/backend/package.json',
     'APP/apps/frontend-react/package.json',
-    'APP/apps/mobile-shell/package.json',
     'APP/apps/reminder/package.json',
     'APP/apps/ui-lab/package.json',
     'APP/packages/contracts/package.json',
@@ -50,9 +49,7 @@ test('public source declares one consistent software license', () => {
 });
 
 test('active tracked source contains no maintainer-specific endpoints or paths', () => {
-  const forbiddenPattern = ['yuntai[.]design', '192[.]168[.]31[.]', '/Users/' + 'seker'].join(
-    '|',
-  );
+  const forbiddenPattern = ['yuntai[.]design', '192[.]168[.]31[.]', '/Users/' + 'seker'].join('|');
 
   let matches = '';
   try {

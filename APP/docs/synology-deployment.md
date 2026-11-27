@@ -46,7 +46,7 @@ sha256sum -c sekerchat-v0.8.0.sha256
 
 不要复用已经构建过的 tag。
 
-`mobile-shell` 是独立分发且 `private` 的壳工程，使用自己的版本号，不参与服务端镜像 tag；
+`android` 是独立分发的原生客户端，使用自己的版本号，不参与服务端镜像 tag；
 `npm run deployment:check` 会校验所有服务端发布 workspace 的版本一致性和 compose 边界。
 
 ## 首次准备
@@ -283,7 +283,6 @@ ssh nas "cd /volume1/docker/sekerchat && sudo APP_ROLLBACK_TAG=v0.6.9 bash ./rol
 不能由应用回滚脚本自动触发。
 
 生产数据如需用于测试，只允许“生产导出 → 拷贝到本机 → 本机恢复/脱敏”的单向路径。
-
 
 ## 审查整改的本地准备（2026-10-22）
 

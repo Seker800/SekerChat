@@ -1,0 +1,166 @@
+package com.sekerchat.android.core.data
+
+import com.sekerchat.android.core.database.CurrentUserEntity
+import com.sekerchat.android.core.database.SekerChatDatabase
+import com.sekerchat.android.core.model.AppDeviceRequest
+import com.sekerchat.android.core.model.CurrentUser
+import com.sekerchat.android.core.model.EmailRequest
+import com.sekerchat.android.core.model.VerifyCodeRequest
+import com.sekerchat.android.core.network.ApiException
+import com.sekerchat.android.core.network.SekerChatClient
+import com.sekerchat.android.core.network.ServerAddress
+import com.sekerchat.android.core.network.SessionStore
+import com.sekerchat.android.core.network.apiCall
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+
+sealed interface SessionState {
+    data object Loading : SessionState
+    data object NeedsServer : SessionState
+    data object LoggedOut : SessionState
+    data class LoggedIn(val user: CurrentUser) : SessionState
+}
+
+/**
+ * Owns "who is signed in and where".
+ *
+ * Nothing else in the app reads tokens directly; screens observe [state] and call the verbs here.
+ */
+class SessionManager(
+    private val address: ServerAddress,
+    private val client: SekerChatClient,
+    private val store: SessionStore,
+    private val settings: SettingsStore,
+    private val database: SekerChatDatabase,
+    private val deviceName: String,
+) {
+    private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
+    val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    private val _serverUrl = MutableStateFlow("")
+    val serverUrl: StateFlow<String> = _serverUrl.asStateFlow()
+
+    suspend fun bootstrap() {
+        val saved = settings.currentServerUrl()
+        if (saved.isBlank()) {
+            _state.value = SessionState.NeedsServer
+            return
+        }
+        address.update(saved)
+        _serverUrl.value = address.origin
+
+        if (store.accessToken().isNullOrBlank()) {
+            _state.value = SessionState.LoggedOut
+            return
+        }
+
+        val user = runCatching { apiCall { client.api().currentUser() } }
+            .getOrElse {
+                val refreshed = withContext(Dispatchers.IO) { client.refreshBlocking() }
+                if (!refreshed) {
+                    store.clear()
+                    _state.value = SessionState.LoggedOut
+                    return
+                }
+                runCatching { apiCall { client.api().currentUser() } }.getOrElse {
+                    store.clear()
+                    _state.value = SessionState.LoggedOut
+                    return
+                }
+            }
+
+        cacheUser(user)
+        _state.value = SessionState.LoggedIn(user)
+    }
+
+    /** Validates and saves a new server address. Returns the normalised origin. */
+    suspend fun configureServer(raw: String): Result<String> {
+        val origin = ServerAddress.normalize(raw)
+        if (origin.isEmpty()) return Result.failure(IllegalArgumentException("请填写服务器地址。"))
+
+        // Blocking call: never run it on the main thread.
+        val reachable = withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder().url("$origin/api/health").get().build()
+                client.bareClient.newCall(request).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+        }
+        if (!reachable) {
+            return Result.failure(IllegalStateException("连不上这个地址，请确认地址和网络。"))
+        }
+
+        address.update(origin)
+        settings.setServerUrl(origin)
+        _serverUrl.value = origin
+        return Result.success(origin)
+    }
+
+    /** Returns the development code when the backend exposes it (local development only). */
+    suspend fun requestCode(email: String): String? = apiCall {
+        client.api().requestCode(EmailRequest(email.trim())).debugCode
+    }
+
+    suspend fun verifyCode(email: String, code: String) {
+        val session = apiCall {
+            client.api().verifyCode(VerifyCodeRequest(email.trim(), code.trim()))
+        }
+        store.saveTokens(session.accessToken, session.refreshToken)
+        ensureAppDevice()
+
+        val user = runCatching { apiCall { client.api().currentUser() } }.getOrElse {
+            CurrentUser(
+                id = session.user.id,
+                email = session.user.email,
+                displayName = session.user.displayName,
+                role = session.user.role,
+            )
+        }
+        cacheUser(user)
+        _state.value = SessionState.LoggedIn(user)
+    }
+
+    /**
+     * The realtime socket and the pull fallback are both device-credential endpoints, so every
+     * signed-in device gets its own revocable token.
+     */
+    suspend fun ensureAppDevice(): String? {
+        store.appDeviceToken()?.takeIf { it.isNotBlank() }?.let { return it }
+        return runCatching {
+            val session = apiCall { client.api().registerAppDevice(AppDeviceRequest(deviceName)) }
+            store.saveAppDeviceToken(session.deviceToken)
+            session.deviceToken
+        }.getOrNull()
+    }
+
+    suspend fun signOut() {
+        val refresh = store.refreshToken()
+        if (!refresh.isNullOrBlank()) {
+            runCatching {
+                apiCall {
+                    client.api().logout(com.sekerchat.android.core.model.RefreshTokenRequest(refresh))
+                }
+            }
+        }
+        store.clear()
+        _state.value = SessionState.LoggedOut
+    }
+
+    private suspend fun cacheUser(user: CurrentUser) {
+        database.currentUserDao().upsert(
+            CurrentUserEntity(
+                id = user.id,
+                email = user.email,
+                displayName = user.displayName,
+                avatarUrl = user.avatarUrl,
+                role = user.role,
+            ),
+        )
+    }
+}
+
+/** Narrow helper so callers can distinguish "auth is gone" from "network is down". */
+fun Throwable.isUnauthorized(): Boolean = this is ApiException && status == 401

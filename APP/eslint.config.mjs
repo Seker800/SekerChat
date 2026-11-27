@@ -27,6 +27,8 @@ export default [
       '**/test-results/**',
       '**/release/**',
       '**/android/app/build/**',
+      'android/**/build/**',
+      '.local/**',
       '**/.vite/**',
       '**/.tmp/**',
       '**/.local/**',
@@ -82,25 +84,11 @@ export default [
     files: [
       'apps/frontend-react/**/*.{js,jsx,ts,tsx}',
       'apps/ui-lab/**/*.{js,ts,vue}',
-      'apps/mobile-shell/src/**/*.js',
-      'apps/mobile-shell/android/app/src/main/assets/**/*.js',
       'apps/reminder/src/desktop/**/*.js',
     ],
     languageOptions: {
       globals: {
         ...globals.browser,
-      },
-    },
-  },
-  {
-    files: [
-      'apps/mobile-shell/src/background.js',
-      'apps/mobile-shell/android/app/src/main/assets/public/background.js',
-    ],
-    languageOptions: {
-      globals: {
-        CapacitorKV: 'readonly',
-        CapacitorNotifications: 'readonly',
       },
     },
   },

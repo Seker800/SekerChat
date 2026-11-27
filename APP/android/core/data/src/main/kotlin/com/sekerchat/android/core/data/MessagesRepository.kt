@@ -1,0 +1,259 @@
+package com.sekerchat.android.core.data
+
+import com.sekerchat.android.core.database.MessageDao
+import com.sekerchat.android.core.database.MessageEntity
+import com.sekerchat.android.core.database.PendingSendDao
+import com.sekerchat.android.core.database.PendingSendEntity
+import com.sekerchat.android.core.database.ReadCursorDao
+import com.sekerchat.android.core.database.ReadCursorEntity
+import com.sekerchat.android.core.model.Attachment
+import com.sekerchat.android.core.model.CreateMessageRequest
+import com.sekerchat.android.core.model.EditMessageRequest
+import com.sekerchat.android.core.model.Message
+import com.sekerchat.android.core.model.MessageAttachmentRef
+import com.sekerchat.android.core.model.MessageSender
+import com.sekerchat.android.core.model.ReadCursorRequest
+import com.sekerchat.android.core.model.SekerChatJson
+import com.sekerchat.android.core.network.SekerChatClient
+import com.sekerchat.android.core.network.apiCall
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+data class PendingMessage(
+    val clientMessageId: String,
+    val groupId: String,
+    val type: String,
+    val text: String,
+    val fileId: String?,
+    val attachmentName: String?,
+    val createdAt: String,
+    val failed: Boolean,
+    val error: String?,
+)
+
+sealed interface TimelineItem {
+    val key: String
+
+    data class Confirmed(val message: Message) : TimelineItem {
+        override val key: String get() = "m:${message.id}"
+    }
+
+    data class Pending(val pending: PendingMessage) : TimelineItem {
+        override val key: String get() = "p:${pending.clientMessageId}"
+    }
+}
+
+/**
+ * The one place message state changes.
+ *
+ * Server rows and local unsent rows never share a primary key; a pending send is replaced by the
+ * confirmed message only after the server echoes it back.
+ */
+class MessagesRepository(
+    private val client: SekerChatClient,
+    private val messageDao: MessageDao,
+    private val pendingDao: PendingSendDao,
+    private val readCursorDao: ReadCursorDao,
+) {
+    // Null is a legitimate cursor value (no more pages), so a plain synchronized map is used:
+    // ConcurrentHashMap rejects null values.
+    private val nextCursors: MutableMap<String, String?> =
+        java.util.Collections.synchronizedMap(HashMap())
+    private val historyExhausted = ConcurrentHashMap<String, Boolean>()
+
+    fun observeTimeline(groupId: String): Flow<List<TimelineItem>> =
+        combine(
+            messageDao.observeLatest(groupId, PAGE_SIZE * 4),
+            pendingDao.observeForGroup(groupId),
+        ) { confirmed, pending ->
+            val pendingItems = pending.sortedByDescending { it.createdAt }.map { TimelineItem.Pending(it.toPending()) }
+            pendingItems + confirmed.map { TimelineItem.Confirmed(it.toMessage()) }
+        }
+
+    fun observePending(groupId: String): Flow<List<PendingMessage>> =
+        pendingDao.observeForGroup(groupId).map { list -> list.map { it.toPending() } }
+
+    /** Loads the newest page. Safe to call on reconnect: it is idempotent and never deletes rows. */
+    suspend fun refreshLatest(groupId: String) {
+        val page = apiCall { client.api().listMessages(groupId, cursor = null, limit = PAGE_SIZE) }
+        messageDao.upsertAll(page.items.map(::toEntity))
+        nextCursors[groupId] = page.nextCursor
+        historyExhausted[groupId] = page.nextCursor == null
+    }
+
+    /** Returns true when older messages were appended. */
+    suspend fun loadOlder(groupId: String): Boolean {
+        if (historyExhausted[groupId] == true) return false
+        val cursor = nextCursors[groupId] ?: return false
+        val page = apiCall { client.api().listMessages(groupId, cursor = cursor, limit = PAGE_SIZE) }
+        if (page.items.isEmpty()) {
+            historyExhausted[groupId] = true
+            return false
+        }
+        messageDao.upsertAll(page.items.map(::toEntity))
+        nextCursors[groupId] = page.nextCursor
+        historyExhausted[groupId] = page.nextCursor == null
+        return true
+    }
+
+    suspend fun sendText(groupId: String, text: String): Result<Unit> =
+        enqueue(groupId = groupId, type = "text", text = text, fileId = null, attachmentName = null)
+
+    suspend fun sendAttachment(
+        groupId: String,
+        fileId: String,
+        fileName: String,
+        kind: String,
+        caption: String = "",
+    ): Result<Unit> = enqueue(
+        groupId = groupId,
+        type = if (kind == "image") "image" else "file",
+        text = caption,
+        fileId = fileId,
+        attachmentName = fileName,
+    )
+
+    suspend fun retry(clientMessageId: String): Result<Unit> {
+        val pending = pendingDao.find(clientMessageId) ?: return Result.failure(IllegalStateException("这条消息已经发出去了。"))
+        return deliver(pending)
+    }
+
+    suspend fun editMessage(groupId: String, messageId: String, text: String) {
+        val updated = apiCall { client.api().editMessage(groupId, messageId, EditMessageRequest(text)) }
+        messageDao.upsert(toEntity(updated))
+    }
+
+    suspend fun revokeMessage(groupId: String, messageId: String) {
+        val updated = apiCall { client.api().revokeMessage(groupId, messageId) }
+        messageDao.upsert(toEntity(updated))
+    }
+
+    /** Advances the read cursor only forward, matching the server rule. */
+    suspend fun advanceReadCursor(groupId: String, eventSequence: String) {
+        if (!eventSequence.matches(Regex("^[1-9]\\d*$"))) return
+        val current = readCursorDao.cursorFor(groupId)
+        if (current != null && compareSequence(current, eventSequence) >= 0) return
+        readCursorDao.set(ReadCursorEntity(groupId, eventSequence))
+        runCatching { apiCall { client.api().advanceReadCursor(groupId, ReadCursorRequest(eventSequence)) } }
+    }
+
+    suspend fun localCursor(groupId: String): String? = readCursorDao.cursorFor(groupId)
+
+    /** Reads one cached message; used to build a notification preview without an extra request. */
+    suspend fun cachedMessage(messageId: String) = messageDao.find(messageId)?.toMessage()
+
+    private suspend fun enqueue(
+        groupId: String,
+        type: String,
+        text: String,
+        fileId: String?,
+        attachmentName: String?,
+    ): Result<Unit> {
+        val entity = PendingSendEntity(
+            clientMessageId = UUID.randomUUID().toString(),
+            groupId = groupId,
+            type = type,
+            text = text,
+            fileId = fileId,
+            attachmentName = attachmentName,
+            createdAt = Instant.now().toString(),
+            failed = false,
+            error = null,
+            attempts = 0,
+        )
+        pendingDao.upsert(entity)
+        return deliver(entity)
+    }
+
+    private suspend fun deliver(pending: PendingSendEntity): Result<Unit> = try {
+        val created = apiCall {
+            client.api().createMessage(
+                pending.groupId,
+                CreateMessageRequest(
+                    type = pending.type,
+                    clientMessageId = pending.clientMessageId,
+                    text = pending.text.ifBlank { null },
+                    attachment = pending.fileId?.let { MessageAttachmentRef(it) },
+                ),
+            )
+        }
+        messageDao.upsert(toEntity(created))
+        pendingDao.remove(pending.clientMessageId)
+        Result.success(Unit)
+    } catch (error: Exception) {
+        pendingDao.markFailed(pending.clientMessageId, error.message ?: "发送失败")
+        Result.failure(error)
+    }
+
+    /** Retries everything still queued for a group; used when connectivity returns. */
+    suspend fun retryAllFailed(groupId: String): Int {
+        var delivered = 0
+        for (pending in pendingDao.listForGroup(groupId)) {
+            if (pending.failed && deliver(pending).isSuccess) delivered += 1
+        }
+        return delivered
+    }
+
+    private fun toEntity(message: Message): MessageEntity = MessageEntity(
+        id = message.id,
+        groupId = message.groupId,
+        senderId = message.senderId,
+        senderName = message.sender?.displayName,
+        senderAvatarUrl = message.sender?.avatarUrl,
+        type = message.type,
+        text = message.text,
+        revokedAt = message.revokedAt,
+        editedAt = message.editedAt,
+        mentionedUserIds = message.mentionedUserIds.joinToString(","),
+        attachmentJson = message.attachment?.let { SekerChatJson.encodeToString(Attachment.serializer(), it) },
+        createdAt = message.createdAt,
+        eventSequence = message.eventSequence,
+    )
+
+    private fun MessageEntity.toMessage(): Message = Message(
+        id = id,
+        eventSequence = eventSequence,
+        groupId = groupId,
+        senderId = senderId,
+        type = type,
+        text = text,
+        revokedAt = revokedAt,
+        editedAt = editedAt,
+        mentionedUserIds = mentionedUserIds.split(',').filter { it.isNotBlank() },
+        attachment = attachmentJson?.let {
+            runCatching { SekerChatJson.decodeFromString(Attachment.serializer(), it) }.getOrNull()
+        },
+        createdAt = createdAt,
+        sender = MessageSender(
+            id = senderId,
+            displayName = senderName,
+            avatarUrl = senderAvatarUrl,
+        ),
+    )
+
+    private fun PendingSendEntity.toPending(): PendingMessage = PendingMessage(
+        clientMessageId = clientMessageId,
+        groupId = groupId,
+        type = type,
+        text = text,
+        fileId = fileId,
+        attachmentName = attachmentName,
+        createdAt = createdAt,
+        failed = failed,
+        error = error,
+    )
+
+    private fun compareSequence(left: String, right: String): Int {
+        val a = left.toBigIntegerOrNull() ?: return -1
+        val b = right.toBigIntegerOrNull() ?: return -1
+        return a.compareTo(b)
+    }
+
+    private companion object {
+        const val PAGE_SIZE = 50
+    }
+}

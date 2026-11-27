@@ -1,0 +1,128 @@
+package com.sekerchat.android.core.data
+
+import com.sekerchat.android.core.model.GroupUpdatedEvent
+import com.sekerchat.android.core.model.MessageEvent
+import com.sekerchat.android.core.model.PresenceEvent
+import com.sekerchat.android.core.model.ReadCursorEvent
+import com.sekerchat.android.core.model.RealtimeEvent
+import com.sekerchat.android.core.model.UnknownRealtimeEvent
+import com.sekerchat.android.core.realtime.RealtimeClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** A message worth telling the user about. The notification layer decides how loud to be. */
+data class IncomingNotice(
+    val groupId: String,
+    val groupName: String,
+    val messageId: String,
+    val senderId: String,
+    val senderName: String?,
+    val type: String,
+    val mentioned: Boolean,
+    val preview: String,
+)
+
+/** Tracks which conversation is on screen so its own messages never raise a notification. */
+class ActiveGroupTracker {
+    private val _groupId = MutableStateFlow<String?>(null)
+    val groupId: StateFlow<String?> = _groupId.asStateFlow()
+
+    fun set(groupId: String?) {
+        _groupId.value = groupId
+    }
+}
+
+/**
+ * Translates realtime events into cache refreshes.
+ *
+ * Realtime stays an optimisation: every branch here is safe to skip, because a later sync or a
+ * reconnect pulls the same facts over HTTP.
+ */
+class RealtimeCoordinator(
+    private val realtime: RealtimeClient,
+    private val messages: MessagesRepository,
+    private val groups: GroupsRepository,
+    private val activeGroup: ActiveGroupTracker,
+    private val currentUserId: () -> String?,
+    private val isAppForeground: () -> Boolean,
+    private val scope: CoroutineScope,
+) {
+    private val _notices = MutableSharedFlow<IncomingNotice>(extraBufferCapacity = 32)
+    val notices: SharedFlow<IncomingNotice> = _notices.asSharedFlow()
+
+    private var job: Job? = null
+
+    fun start() {
+        realtime.start()
+        if (job?.isActive == true) return
+        job = scope.launch {
+            realtime.events.collect { event -> handle(event) }
+        }
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        realtime.stop()
+    }
+
+    private suspend fun handle(event: RealtimeEvent) {
+        when (event) {
+            is MessageEvent -> {
+                runCatching { messages.refreshLatest(event.groupId) }
+                val group = runCatching { groups.refreshGroup(event.groupId) }.getOrNull()
+                if (event.senderId == currentUserId()) return
+
+                val cached = runCatching { messages.cachedMessage(event.messageId) }.getOrNull()
+                val preview = cached?.text?.takeIf { it.isNotBlank() }
+                    ?: previewFor(event.messageType)
+                val mentioned = currentUserId()?.let { it in event.mentionedUserIds } == true
+
+                val watchingThisGroup = activeGroup.groupId.value == event.groupId
+                if (group != null && !group.notificationsMuted && !(watchingThisGroup && isAppForeground())) {
+                    _notices.tryEmit(
+                        IncomingNotice(
+                            groupId = event.groupId,
+                            groupName = group.name,
+                            messageId = event.messageId,
+                            senderId = event.senderId,
+                            senderName = cached?.sender?.displayName ?: cached?.sender?.email,
+                            type = event.messageType,
+                            mentioned = mentioned,
+                            preview = preview,
+                        ),
+                    )
+                }
+            }
+
+            is GroupUpdatedEvent -> {
+                runCatching { groups.refreshGroup(event.groupId) }
+            }
+
+            is ReadCursorEvent -> Unit
+
+            is PresenceEvent -> Unit
+
+            is UnknownRealtimeEvent -> {
+                // A newer server event this client does not understand: refresh the safe surface.
+                runCatching { groups.syncAll() }
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun previewFor(type: String): String = when (type) {
+        "image" -> "[图片]"
+        "file" -> "[文件]"
+        "system" -> ""
+        else -> ""
+    }
+}

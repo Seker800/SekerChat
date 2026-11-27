@@ -1,0 +1,183 @@
+package com.sekerchat.android.feature.messages
+
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.data.SessionState
+import com.sekerchat.android.core.data.TimelineItem
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+data class MessagesUiState(
+    val groupName: String = "",
+    val items: List<TimelineItem> = emptyList(),
+    val loadingInitial: Boolean = true,
+    val loadingOlder: Boolean = false,
+    val canLoadOlder: Boolean = false,
+    val error: String? = null,
+    val sending: Boolean = false,
+    val uploadLabel: String? = null,
+    val currentUserId: String? = null,
+    val muted: Boolean = false,
+)
+
+/**
+ * One conversation.
+ *
+ * Reads the timeline from Room, refuses to advance the read cursor past what the user can see,
+ * and keeps failed sends visible so they can be retried instead of silently disappearing.
+ */
+class MessagesViewModel(
+    private val container: AppContainer,
+    private val groupId: String,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(MessagesUiState())
+    val state: StateFlow<MessagesUiState> = _state.asStateFlow()
+
+    init {
+        _state.value = _state.value.copy(
+            currentUserId = (container.session.state.value as? SessionState.LoggedIn)?.user?.id,
+        )
+        container.activeGroup.set(groupId)
+
+        viewModelScope.launch {
+            container.groups.observeGroup(groupId).collect { group ->
+                _state.value = _state.value.copy(
+                    groupName = group?.name.orEmpty(),
+                    muted = group?.notificationsMuted == true,
+                )
+            }
+        }
+
+        viewModelScope.launch {
+            container.messages.observeTimeline(groupId).collect { items ->
+                _state.value = _state.value.copy(
+                    items = items,
+                    loadingInitial = false,
+                    canLoadOlder = items.isNotEmpty(),
+                )
+            }
+        }
+
+        viewModelScope.launch {
+            container.messages.observeTimeline(groupId)
+                .map { items ->
+                    items.filterIsInstance<TimelineItem.Confirmed>()
+                        .mapNotNull { it.message.eventSequence }
+                        .maxOrNull()
+                }
+                .distinctUntilChanged()
+                .collect { sequence ->
+                    if (sequence != null) container.messages.advanceReadCursor(groupId, sequence)
+                }
+        }
+
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(error = null)
+            runCatching { container.messages.refreshLatest(groupId) }
+                .onFailure { error ->
+                    Log.w("MessagesViewModel", "refreshLatest failed for $groupId", error)
+                    _state.value = _state.value.copy(
+                        loadingInitial = false,
+                        error = error.message ?: "加载消息失败，请下拉重试。",
+                    )
+                }
+        }
+    }
+
+    fun loadOlder() {
+        if (_state.value.loadingOlder) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loadingOlder = true)
+            val appended = runCatching { container.messages.loadOlder(groupId) }.getOrDefault(false)
+            _state.value = _state.value.copy(
+                loadingOlder = false,
+                canLoadOlder = appended,
+            )
+        }
+    }
+
+    fun sendText(text: String) {
+        val body = text.trim()
+        if (body.isEmpty() || _state.value.sending) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(sending = true)
+            container.messages.sendText(groupId, body)
+            _state.value = _state.value.copy(sending = false)
+        }
+    }
+
+    fun retry(clientMessageId: String) {
+        viewModelScope.launch { container.messages.retry(clientMessageId) }
+    }
+
+    fun edit(messageId: String, text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch { runCatching { container.messages.editMessage(groupId, messageId, text) } }
+    }
+
+    fun revoke(messageId: String) {
+        viewModelScope.launch { runCatching { container.messages.revokeMessage(groupId, messageId) } }
+    }
+
+    /** Picks, uploads and sends one attachment, reporting progress in the composer area. */
+    fun sendAttachment(uri: Uri) {
+        val file = container.files.describe(uri) ?: run {
+            _state.value = _state.value.copy(error = "读不到这个文件，请换一个。")
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(uploadLabel = "上传中 0%")
+            val result = container.files.upload(groupId, file) { sent, total ->
+                val percent = if (total <= 0) 0 else ((sent * 100) / total).toInt()
+                _state.value = _state.value.copy(uploadLabel = "上传中 $percent%")
+            }
+            _state.value = _state.value.copy(uploadLabel = null)
+            result
+                .onSuccess { attachment ->
+                    container.messages.sendAttachment(
+                        groupId = groupId,
+                        fileId = attachment.id,
+                        fileName = attachment.originalName,
+                        kind = attachment.kind,
+                    )
+                }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(error = error.message ?: "上传失败。")
+                }
+        }
+    }
+
+    fun clearError() {
+        _state.value = _state.value.copy(error = null)
+    }
+
+    fun leaveScreen() {
+        container.activeGroup.set(null)
+    }
+
+    override fun onCleared() {
+        container.activeGroup.set(null)
+        super.onCleared()
+    }
+}
+
+fun messagesViewModelFactory(
+    container: AppContainer,
+    groupId: String,
+): androidx.lifecycle.ViewModelProvider.Factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+        MessagesViewModel(container, groupId) as T
+}

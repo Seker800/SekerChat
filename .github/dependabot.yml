@@ -4,7 +4,6 @@ updates:
   - package-ecosystem: npm
     directories:
       - /APP
-      - /APP/apps/mobile-shell
     schedule:
       interval: weekly
       day: monday

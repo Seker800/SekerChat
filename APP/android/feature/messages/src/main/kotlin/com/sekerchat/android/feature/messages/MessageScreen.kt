@@ -1,0 +1,616 @@
+package com.sekerchat.android.feature.messages
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.data.PendingMessage
+import com.sekerchat.android.core.data.TimelineItem
+import com.sekerchat.android.core.model.Attachment
+import com.sekerchat.android.core.model.Message
+import com.sekerchat.android.core.ui.Avatar
+import com.sekerchat.android.core.ui.InlineNotice
+import com.sekerchat.android.core.ui.LoadingBox
+import com.sekerchat.android.core.ui.RemoteImage
+import com.sekerchat.android.core.ui.dayKey
+import com.sekerchat.android.core.ui.formatDayLabel
+import com.sekerchat.android.core.ui.formatFileSize
+import com.sekerchat.android.core.ui.formatMessageTime
+import com.sekerchat.android.core.ui.messageText
+import kotlinx.coroutines.launch
+
+private sealed interface Row {
+    data class Item(val entry: TimelineItem) : Row
+    data class Day(val key: String, val label: String) : Row
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MessageScreen(
+    container: AppContainer,
+    groupId: String,
+    onBack: () -> Unit,
+    onOpenGroupSettings: () -> Unit,
+    viewModel: MessagesViewModel = viewModel(factory = messagesViewModelFactory(container, groupId)),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var draft by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<Message?>(null) }
+    var viewingImage by remember { mutableStateOf<String?>(null) }
+    var confirmRevoke by remember { mutableStateOf<Message?>(null) }
+
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) viewModel.sendAttachment(uri)
+    }
+
+    // Older pages load when the user reaches the top of the (reversed) list.
+    LaunchedEffect(listState, state.canLoadOlder) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { last ->
+                if (state.canLoadOlder && last >= state.items.size - 2) viewModel.loadOlder()
+            }
+    }
+
+    val rows = remember(state.items) { buildRows(state.items) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(state.groupName.ifBlank { "频道" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onOpenGroupSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "频道设置")
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Composer(
+                modifier = Modifier.navigationBarsPadding().imePadding(),
+                draft = draft,
+                onDraftChange = { draft = it },
+                onSend = {
+                    viewModel.sendText(draft)
+                    draft = ""
+                },
+                onAttach = { picker.launch("*/*") },
+                uploadLabel = state.uploadLabel,
+                enabled = !state.sending,
+            )
+        },
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            when {
+                state.loadingInitial && state.items.isEmpty() -> LoadingBox(label = "正在加载消息…")
+                state.items.isEmpty() -> Text(
+                    text = "还没有消息，打个招呼吧。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                else -> LazyColumn(
+                    state = listState,
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(rows.size) { index ->
+                        when (val row = rows[index]) {
+                            is Row.Day -> DaySeparator(row.label)
+                            is Row.Item -> when (val entry = row.entry) {
+                                is TimelineItem.Confirmed -> MessageBubble(
+                                    message = entry.message,
+                                    isMine = entry.message.senderId == state.currentUserId,
+                                    resolveUrl = container.files::resolveUrl,
+                                    onOpenImage = { viewingImage = it },
+                                    onOpenFile = { attachment -> downloadAndShare(container, context, groupId, attachment, scope) },
+                                    onEdit = { editing = entry.message },
+                                    onRevoke = { confirmRevoke = entry.message },
+                                )
+
+                                is TimelineItem.Pending -> PendingBubble(
+                                    pending = entry.pending,
+                                    onRetry = { viewModel.retry(entry.pending.clientMessageId) },
+                                )
+                            }
+                        }
+                    }
+                    if (state.loadingOlder) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(12.dp)) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (state.error != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = state.error.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = viewModel::clearError) { Text("知道了") }
+                    }
+                }
+            }
+        }
+    }
+
+    val imageUrl = viewingImage
+    if (imageUrl != null) {
+        ImageViewerDialog(url = imageUrl, onDismiss = { viewingImage = null })
+    }
+
+    val editingMessage = editing
+    if (editingMessage != null) {
+        var text by remember(editingMessage.id) { mutableStateOf(editingMessage.text) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("编辑消息") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.edit(editingMessage.id, text)
+                        editing = null
+                    },
+                    enabled = text.isNotBlank(),
+                ) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } },
+        )
+    }
+
+    val revoking = confirmRevoke
+    if (revoking != null) {
+        AlertDialog(
+            onDismissRequest = { confirmRevoke = null },
+            title = { Text("撤回这条消息？") },
+            text = { Text("撤回后，别人会看到一条撤回提示。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.revoke(revoking.id)
+                        confirmRevoke = null
+                    },
+                ) { Text("撤回", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRevoke = null }) { Text("取消") } },
+        )
+    }
+}
+
+private fun buildRows(items: List<TimelineItem>): List<Row> {
+    val rows = mutableListOf<Row>()
+    items.forEachIndexed { index, item ->
+        val createdAt = when (item) {
+            is TimelineItem.Confirmed -> item.message.createdAt
+            is TimelineItem.Pending -> item.pending.createdAt
+        }
+        val current = dayKey(createdAt)
+        val previousOlder = items.getOrNull(index + 1)?.let {
+            when (it) {
+                is TimelineItem.Confirmed -> it.message.createdAt
+                is TimelineItem.Pending -> it.pending.createdAt
+            }
+        }
+        rows += Row.Item(item)
+        if (current != null && current != dayKey(previousOlder)) {
+            rows += Row.Day(current, formatDayLabel(createdAt))
+        }
+    }
+    return rows
+}
+
+@Composable
+private fun DaySeparator(label: String) {
+    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessageBubble(
+    message: Message,
+    isMine: Boolean,
+    resolveUrl: (String?) -> String?,
+    onOpenImage: (String) -> Unit,
+    onOpenFile: (Attachment) -> Unit,
+    onEdit: () -> Unit,
+    onRevoke: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val senderName = message.sender?.displayName ?: message.sender?.email ?: "未知用户"
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
+    ) {
+        if (!isMine) {
+            Avatar(url = message.sender?.avatarUrl, name = senderName, size = 34.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+
+        Column(horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
+            if (!isMine) {
+                Text(
+                    text = senderName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Box {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 280.dp)
+                        .background(
+                            color = if (isMine) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = { menuOpen = true },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    if (message.isRevoked) {
+                        Text(
+                            text = "这条消息已撤回",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        val attachment = message.attachment
+                        if (attachment != null) {
+                            AttachmentView(
+                                attachment = attachment,
+                                resolveUrl = resolveUrl,
+                                onOpenImage = onOpenImage,
+                                onOpenFile = onOpenFile,
+                            )
+                        }
+                        if (message.text.isNotBlank()) {
+                            Text(
+                                text = messageText(message.text),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (isMine && !message.isRevoked) {
+                        DropdownMenuItem(
+                            text = { Text("编辑") },
+                            onClick = {
+                                menuOpen = false
+                                onEdit()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("撤回") },
+                            onClick = {
+                                menuOpen = false
+                                onRevoke()
+                            },
+                        )
+                    }
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = formatMessageTime(message.createdAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (message.isEdited) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "已编辑",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingBubble(pending: PendingMessage, onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Column(horizontalAlignment = Alignment.End) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    text = pending.text.ifBlank { pending.attachmentName ?: "附件" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (pending.failed) {
+                    Text(
+                        text = pending.error ?: "发送失败",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = onRetry) { Text("重试") }
+                } else {
+                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "发送中…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentView(
+    attachment: Attachment,
+    resolveUrl: (String?) -> String?,
+    onOpenImage: (String) -> Unit,
+    onOpenFile: (Attachment) -> Unit,
+) {
+    if (attachment.isImage) {
+        val url = resolveUrl(attachment.thumbnailUrl ?: attachment.contentUrl)
+        val full = resolveUrl(attachment.contentUrl)
+        Box(
+            modifier = Modifier
+                .padding(bottom = 6.dp)
+                .size(width = 220.dp, height = 160.dp)
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                .clickable { if (full != null) onOpenImage(full) },
+            contentAlignment = Alignment.Center,
+        ) {
+            RemoteImage(
+                url = url,
+                contentDescription = attachment.originalName,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .padding(bottom = 6.dp)
+                .widthIn(max = 260.dp)
+                .clickable { onOpenFile(attachment) }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Description,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(
+                    text = attachment.originalName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = formatFileSize(attachment.size),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Composer(
+    modifier: Modifier = Modifier,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onAttach: () -> Unit,
+    uploadLabel: String?,
+    enabled: Boolean,
+) {
+    Surface(tonalElevation = 3.dp, modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+            if (uploadLabel != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.5.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(uploadLabel, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                IconButton(onClick = onAttach) {
+                    Icon(Icons.Default.AttachFile, contentDescription = "添加附件")
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    placeholder = { Text("发消息…") },
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 140.dp),
+                    maxLines = 5,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    keyboardActions = KeyboardActions(),
+                )
+                IconButton(onClick = onSend, enabled = enabled && draft.isNotBlank()) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageViewerDialog(url: String, onDismiss: () -> Unit) {
+    var scale by remember { mutableStateOf(1f) }
+    var offsetX by remember { mutableStateOf(0f) }
+    var offsetY by remember { mutableStateOf(0f) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 5f)
+                        if (scale > 1f) {
+                            offsetX += pan.x
+                            offsetY += pan.y
+                        }
+                    }
+                }
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            RemoteImage(
+                url = url,
+                contentDescription = "图片预览",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+            )
+        }
+    }
+}
+
+private fun downloadAndShare(
+    container: AppContainer,
+    context: android.content.Context,
+    groupId: String,
+    attachment: Attachment,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    scope.launch {
+        val result = container.files.download(groupId, attachment.id, attachment.originalName)
+        result.onSuccess { file -> com.sekerchat.android.feature.messages.shareFile(context, file, attachment.mimeType) }
+    }
+}

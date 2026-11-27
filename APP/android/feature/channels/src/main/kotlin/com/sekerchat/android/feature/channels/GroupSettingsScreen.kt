@@ -1,0 +1,247 @@
+package com.sekerchat.android.feature.channels
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.ui.Avatar
+import com.sekerchat.android.core.ui.InlineNotice
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupSettingsScreen(
+    container: AppContainer,
+    groupId: String,
+    onBack: () -> Unit,
+    viewModel: GroupSettingsViewModel = viewModel(
+        factory = groupSettingsViewModelFactory(container, groupId),
+    ),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val group = state.group
+    var renameOpen by remember { mutableStateOf(false) }
+    var confirmLeave by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.leftGroup) {
+        if (state.leftGroup) onBack()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(group?.name ?: "频道设置") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            if (state.error != null) InlineNotice(state.error.orEmpty(), isError = true)
+            if (state.notice != null) InlineNotice(state.notice.orEmpty())
+
+            Spacer(Modifier.height(8.dp))
+            SettingRow("频道名称", group?.name ?: "") {
+                TextButton(onClick = { renameOpen = true }, enabled = group?.isAdmin == true) {
+                    Text("修改")
+                }
+            }
+            SettingRow("通知", if (group?.notificationsMuted == true) "已静音" else "正常提醒") {
+                Switch(
+                    checked = group?.notificationsMuted == false,
+                    onCheckedChange = { viewModel.setMuted(!it) },
+                    enabled = group != null,
+                )
+            }
+            SettingRow("归档", if (group?.isArchived == true) "已归档" else "正常显示") {
+                Switch(
+                    checked = group?.isArchived == true,
+                    onCheckedChange = { viewModel.setArchived(it) },
+                    enabled = group != null,
+                )
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Text("成员（${group?.members?.size ?: 0}）", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(8.dp))
+
+            group?.members.orEmpty().forEach { member ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Avatar(url = member.avatarUrl, name = member.displayName ?: member.email, size = 36.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = member.displayName ?: member.email,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = if (member.role == "ADMIN") "管理员" else "成员",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (group?.isAdmin == true && member.userId != viewModel.currentUserId) {
+                        AssistChip(
+                            onClick = {
+                                viewModel.setRole(
+                                    member.userId,
+                                    if (member.role == "ADMIN") "MEMBER" else "ADMIN",
+                                )
+                            },
+                            label = { Text(if (member.role == "ADMIN") "取消管理" else "设为管理") },
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            if (group?.isAdmin == true) {
+                Text("邀请成员", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = state.emailDraft,
+                        onValueChange = viewModel::updateEmailDraft,
+                        label = { Text("邮箱") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = viewModel::invite,
+                        enabled = state.emailDraft.contains('@') && !state.busy,
+                    ) {
+                        Text("邀请")
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            OutlinedButton(
+                onClick = { confirmLeave = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("退出频道", color = MaterialTheme.colorScheme.error)
+            }
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+
+    if (renameOpen && group != null) {
+        var draft by remember { mutableStateOf(group.name) }
+        AlertDialog(
+            onDismissRequest = { renameOpen = false },
+            title = { Text("修改频道名称") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.rename(draft)
+                        renameOpen = false
+                    },
+                    enabled = draft.isNotBlank(),
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameOpen = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            title = { Text("退出频道") },
+            text = { Text("退出后将不再接收这个频道的消息，历史消息也不会保留在列表里。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmLeave = false
+                        viewModel.leave()
+                    },
+                ) { Text("退出", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLeave = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingRow(
+    title: String,
+    subtitle: String,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        trailing()
+    }
+}
