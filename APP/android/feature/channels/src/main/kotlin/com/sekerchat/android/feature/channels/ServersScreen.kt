@@ -188,7 +188,6 @@ fun ServersScreen(
                                 }
                             }
                             HorizontalDivider(
-                                modifier = Modifier.padding(start = 76.dp),
                                 thickness = 0.5.dp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
                             )
@@ -247,7 +246,6 @@ fun ServersScreen(
                                 }
                             }
                             HorizontalDivider(
-                                modifier = Modifier.padding(start = 76.dp),
                                 thickness = 0.5.dp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
                             )
