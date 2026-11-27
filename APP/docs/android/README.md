@@ -558,3 +558,11 @@ val result = container.remoteCache.load("artifacts:$groupId", ArtifactList.seria
 先做 **四（迁移基线）** 和 **三（JSON 收敛）**——它们只动数据层、不改 UI，风险最低；
 再做 **一（RemoteCache）**，页面逐个受益；最后做 **二（拆分 MessageScreen）**，
 纯移动代码、可独立验证。**五、六** 随时可插。
+
+### 15.10 发布状态
+
+- 安卓 release 构建：签名（本地 keystore，不入库）、R8 混淆、`proguard-rules.pro` 保留规则齐备，
+  真机启动验证通过；产物约 2.3MB。
+- 后端 app 授权接口（`/api/auth/app/*`）与迁移 `20261127090000_app_device_credentials` 已就绪。
+- **生产尚未部署**；部署与回滚步骤见 `docs/android/release-runbook.md`。
+- release 包禁止明文 HTTP，因此手机端必须指向 HTTPS 地址。
