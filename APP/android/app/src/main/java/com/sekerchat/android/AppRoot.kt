@@ -67,6 +67,7 @@ fun AppRoot(
                 is SessionState.NeedsServer -> ServerSetupScreen(
                     container = container,
                     onReady = { scope.launch { container.session.bootstrap() } },
+                    initialServerUrl = BuildConfig.DEFAULT_BASE_URL,
                 )
 
                 is SessionState.LoggedOut -> LoginScreen(container)

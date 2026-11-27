@@ -17,7 +17,13 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
-        buildConfigField("String", "DEFAULT_BASE_URL", "\"https://sekerchat.example.com\"")
+        // Default server for the setup screen; empty in normal builds. Local demo builds pass
+        // -Psekerchat.baseUrl=... so nothing environment-specific is committed.
+        buildConfigField(
+            "String",
+            "DEFAULT_BASE_URL",
+            "\"${(project.findProperty("sekerchat.baseUrl") as String?)?.trim().orEmpty()}\"",
+        )
     }
 
     buildTypes {

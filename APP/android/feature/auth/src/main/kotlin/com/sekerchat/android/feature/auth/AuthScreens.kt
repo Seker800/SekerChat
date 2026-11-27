@@ -36,6 +36,7 @@ import com.sekerchat.android.core.ui.InlineNotice
 fun ServerSetupScreen(
     container: AppContainer,
     onReady: () -> Unit,
+    initialServerUrl: String = "",
     viewModel: AuthViewModel = viewModel(factory = authViewModelFactory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -61,6 +62,9 @@ fun ServerSetupScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(24.dp))
+            if (state.serverUrl.isBlank() && initialServerUrl.isNotBlank()) {
+                LaunchedEffect(initialServerUrl) { viewModel.updateServer(initialServerUrl) }
+            }
             OutlinedTextField(
                 value = state.serverUrl,
                 onValueChange = viewModel::updateServer,
