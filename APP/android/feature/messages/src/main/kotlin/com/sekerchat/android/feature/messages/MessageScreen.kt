@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -110,6 +111,27 @@ fun MessageScreen(
     var confirmRevoke by remember { mutableStateOf<Message?>(null) }
     var attachSheetOpen by remember { mutableStateOf(false) }
     var imageActions by remember { mutableStateOf<Attachment?>(null) }
+    var pendingSaveFile by remember { mutableStateOf<java.io.File?>(null) }
+
+    // "Save to phone" uses the system document picker so the user chooses the destination.
+    val createDocument = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("*/*"),
+    ) { target ->
+        val source = pendingSaveFile
+        pendingSaveFile = null
+        if (target != null && source != null) {
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(target)?.use { output ->
+                    source.inputStream().use { it.copyTo(output) }
+                } != null
+            }.getOrDefault(false)
+            android.widget.Toast.makeText(
+                context,
+                if (saved) "已保存" else "保存失败",
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
 
     // Photos go through the system photo picker (no folder hunting); files keep a document picker.
     val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -206,7 +228,7 @@ fun MessageScreen(
                                     resolveUrl = container.files::resolveUrl,
                                     onOpenImage = { viewing = it },
                                     onImageLongPress = { imageActions = it },
-                                    onOpenFile = { attachment -> downloadAndShare(container, context, groupId, attachment, scope) },
+                                    onOpenFile = { attachment -> downloadAndOpen(container, context, groupId, attachment, scope) },
                                     onEdit = { editing = entry.message },
                                     onRevoke = { confirmRevoke = entry.message },
                                 )
@@ -279,12 +301,16 @@ fun MessageScreen(
 
     val actionTarget = imageActions
     if (actionTarget != null) {
-        ImageActionSheet(
+        AttachmentActionSheet(
             attachment = actionTarget,
             container = container,
             groupId = groupId,
             context = context,
             scope = scope,
+            onSaveToDevice = { file, name ->
+                pendingSaveFile = file
+                createDocument.launch(name)
+            },
             onDismiss = { imageActions = null },
         )
     }
@@ -552,7 +578,10 @@ private fun AttachmentView(
     onOpenFile: (Attachment) -> Unit,
 ) {
     if (attachment.isImage) {
-        val url = resolveUrl(attachment.thumbnailUrl ?: attachment.contentUrl)
+        // Prefer the server thumbnail; a large original is only fetched when the user taps it.
+        val thumbnail = resolveUrl(attachment.thumbnailUrl)
+        val autoPreview = thumbnail != null || attachment.size <= AUTO_PREVIEW_MAX_BYTES
+        val url = thumbnail ?: resolveUrl(attachment.contentUrl)
         Box(
             modifier = Modifier
                 .padding(bottom = 6.dp)
@@ -564,20 +593,42 @@ private fun AttachmentView(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            RemoteImage(
-                url = url,
-                contentDescription = attachment.originalName,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                failureHint = "图片加载失败",
-            )
+            if (autoPreview) {
+                RemoteImage(
+                    url = url,
+                    contentDescription = attachment.originalName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    failureHint = "图片加载失败",
+                    targetPx = 640,
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        Icons.Default.Image,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "点开查看",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     } else {
         Row(
             modifier = Modifier
                 .padding(bottom = 6.dp)
                 .widthIn(max = 260.dp)
-                .clickable { onOpenFile(attachment) }
+                .combinedClickable(
+                    onClick = { onOpenFile(attachment) },
+                    onLongClick = { onImageLongPress(attachment) },
+                )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -686,12 +737,16 @@ private fun ImageViewerDialog(
                 contentDescription = attachment.originalName,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
+                targetPx = 1536,
             )
         }
     }
 }
 
-private fun downloadAndShare(
+/** Originals above this size are not fetched for a bubble; they load when opened. */
+private const val AUTO_PREVIEW_MAX_BYTES = 768L * 1024
+
+private fun downloadAndOpen(
     container: AppContainer,
     context: android.content.Context,
     groupId: String,
@@ -699,13 +754,13 @@ private fun downloadAndShare(
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
     scope.launch {
-        val result = container.files.download(
+        container.files.download(
             groupId,
             attachment.fileId.ifBlank { attachment.id },
             attachment.originalName,
+            attachment.size,
         )
-        result
-            .onSuccess { file -> shareFile(context, file, attachment.mimeType) }
+            .onSuccess { file -> openFile(context, file, attachment.mimeType) }
             .onFailure { error ->
                 android.widget.Toast.makeText(
                     context,

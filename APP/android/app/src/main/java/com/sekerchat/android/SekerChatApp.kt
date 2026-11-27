@@ -5,6 +5,7 @@ import android.app.Application.ActivityLifecycleCallbacks
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.data.ImageDiskCache
 import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.notifications.Notifications
 import com.sekerchat.android.core.notifications.RealtimeService
@@ -14,6 +15,7 @@ import com.sekerchat.android.core.ui.ImageFetch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import okhttp3.Request
 
@@ -29,10 +31,17 @@ class SekerChatApp : Application(), SekerChatHost {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val imageCache by lazy { ImageDiskCache(this) }
+
+    /** Deduplicates concurrent fetches for the same URL (two rows showing one avatar, etc.). */
+    private val inFlightFetches = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ByteArray?>>()
+
     override fun onCreate() {
         super.onCreate()
+        container.onSignOutCleanup = { imageCache.clear() }
         Notifications.ensureChannels(this)
         bindImageLoader()
+        scope.launch { imageCache.prune() }
         trackForeground()
         trackSessionService()
         scope.launch { container.session.bootstrap() }
@@ -84,17 +93,31 @@ class SekerChatApp : Application(), SekerChatHost {
             kotlinx.coroutines.withContext(Dispatchers.IO) {
                 val origin = container.address.origin
                 val url = container.files.resolveUrl(rawUrl) ?: rawUrl
+
+                imageCache.read(url)?.let { return@withContext it }
                 // Only our own API gets the bearer token; presigned object URLs are self-authorising.
                 val client = if (origin.isNotEmpty() && url.startsWith(origin)) {
                     container.client.rawClient
                 } else {
                     container.client.bareClient
                 }
-                runCatching {
-                    client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
-                        if (response.isSuccessful) response.body.bytes() else null
+                val pending = inFlightFetches.computeIfAbsent(url) {
+                    scope.async {
+                        runCatching {
+                            client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                                if (!response.isSuccessful) return@runCatching null
+                                val bytes = response.body.bytes()
+                                imageCache.write(url, bytes)
+                                bytes
+                            }
+                        }.getOrNull()
                     }
-                }.getOrNull()
+                }
+                try {
+                    pending.await()
+                } finally {
+                    inFlightFetches.remove(url, pending)
+                }
             }
         }
     }

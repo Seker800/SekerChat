@@ -94,9 +94,16 @@ class AppContainer(context: Context) {
 
     suspend fun signOut() {
         stopRealtime()
-        withContext(Dispatchers.IO) { database.clearAllTables() }
+        withContext(Dispatchers.IO) {
+            database.clearAllTables()
+            files.clearDownloads()
+            onSignOutCleanup()
+        }
         session.signOut()
     }
+
+    /** Extra cleanup hook (image cache lives in the app layer) so it does not outlive the session. */
+    var onSignOutCleanup: suspend () -> Unit = {}
 
     private suspend fun freshTicket(): String {
         val device = session.ensureAppDevice() ?: error("设备尚未注册，请重新登录。")

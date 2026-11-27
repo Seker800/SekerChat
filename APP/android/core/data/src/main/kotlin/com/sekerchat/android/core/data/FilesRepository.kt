@@ -105,10 +105,27 @@ class FilesRepository(
         }
     }
 
-    /** Downloads to app storage. Returns the local file ready for the system share sheet. */
-    suspend fun download(groupId: String, fileId: String, fileName: String): Result<File> =
+    /**
+     * Downloads to app storage. Returns the local file ready for the system share sheet.
+     *
+     * When the expected size matches an existing copy the network call is skipped, so tapping the
+     * same attachment twice never downloads it twice.
+     */
+    suspend fun download(
+        groupId: String,
+        fileId: String,
+        fileName: String,
+        expectedBytes: Long? = null,
+    ): Result<File> =
         withContext(Dispatchers.IO) {
             runCatching {
+                val existing = File(downloadDirectory(), safeName(fileName))
+                if (expectedBytes != null && expectedBytes > 0 &&
+                    existing.isFile && existing.length() == expectedBytes
+                ) {
+                    return@runCatching existing
+                }
+
                 // Stream through the authenticated content route instead of a presigned object URL:
                 // the presigned host (S3_PUBLIC_ENDPOINT) often points at localhost or an internal
                 // address a phone cannot reach, and rebasing it would break the signature.
@@ -129,6 +146,11 @@ class FilesRepository(
 
     fun downloadDirectory(): File =
         File(context.filesDir, "downloads").apply { mkdirs() }
+
+    /** Removes downloaded attachments; called on sign-out. */
+    fun clearDownloads() {
+        runCatching { downloadDirectory().listFiles()?.forEach { it.delete() } }
+    }
 
     /**
      * Rebases API-owned URLs onto the configured origin.

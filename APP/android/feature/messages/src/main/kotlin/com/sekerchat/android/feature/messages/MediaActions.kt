@@ -82,24 +82,29 @@ fun AttachChoiceSheet(
     }
 }
 
-/** Long-press actions available on a thumbnail and on the full-screen image. */
+/**
+ * Long-press actions for any attachment.
+ *
+ * Images offer gallery save + share; other files offer open, save-to-device (SAF) and share.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImageActionSheet(
+fun AttachmentActionSheet(
     attachment: Attachment,
     container: AppContainer,
     groupId: String,
     context: Context,
     scope: CoroutineScope,
+    onSaveToDevice: (File, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     fun fetchThen(action: (File) -> Unit, failure: String) {
         scope.launch {
-            // The download route is keyed by the underlying file id, not the attachment id.
             container.files.download(
                 groupId,
                 attachment.fileId.ifBlank { attachment.id },
                 attachment.originalName,
+                attachment.size,
             )
                 .onSuccess(action)
                 .onFailure { error ->
@@ -114,25 +119,50 @@ fun ImageActionSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            SheetRow("保存到相册") {
-                onDismiss()
-                fetchThen(
-                    action = { file ->
-                        val saved = saveImageToGallery(
-                            context,
-                            file,
-                            attachment.originalName.ifBlank { "image.jpg" },
-                            attachment.mimeType,
-                        )
-                        android.widget.Toast.makeText(
-                            context,
-                            if (saved) "已保存到相册" else "保存失败",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
-                    },
-                    failure = "下载失败，请稍后再试。",
-                )
+            Text(
+                text = attachment.originalName,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+
+            if (attachment.isImage) {
+                SheetRow("保存到相册") {
+                    onDismiss()
+                    fetchThen(
+                        action = { file ->
+                            val saved = saveImageToGallery(
+                                context,
+                                file,
+                                attachment.originalName.ifBlank { "image.jpg" },
+                                attachment.mimeType,
+                            )
+                            android.widget.Toast.makeText(
+                                context,
+                                if (saved) "已保存到相册" else "保存失败",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        failure = "下载失败，请稍后再试。",
+                    )
+                }
+            } else {
+                SheetRow("打开") {
+                    onDismiss()
+                    fetchThen(
+                        action = { file -> openFile(context, file, attachment.mimeType) },
+                        failure = "下载失败，请稍后再试。",
+                    )
+                }
+                SheetRow("保存到手机") {
+                    onDismiss()
+                    fetchThen(
+                        action = { file -> onSaveToDevice(file, attachment.originalName) },
+                        failure = "下载失败，请稍后再试。",
+                    )
+                }
             }
+
             SheetRow("转发到其他应用") {
                 onDismiss()
                 fetchThen(
@@ -142,6 +172,20 @@ fun ImageActionSheet(
             }
         }
     }
+}
+
+/** Opens a downloaded attachment with whichever app handles its type. */
+fun openFile(context: Context, file: File, mimeType: String) {
+    val uri = androidx.core.content.FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file,
+    )
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mimeType.ifBlank { "*/*" })
+        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching { context.startActivity(android.content.Intent.createChooser(intent, "打开文件")) }
 }
 
 @Composable

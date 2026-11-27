@@ -42,20 +42,51 @@ object ImageFetch {
     var fetcher: ByteFetcher? = null
 }
 
+/**
+ * Decoded-bitmap cache bounded by bytes rather than entries: a few thumbnails and avatars must
+ * not be able to hold tens of megabytes of full-size bitmaps.
+ */
 private object BitmapCache {
-    private const val MAX_ENTRIES = 96
+    private const val MAX_BYTES = 24L * 1024 * 1024
 
-    private val cache = object : LinkedHashMap<String, ImageBitmap>(MAX_ENTRIES, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<String, ImageBitmap>?,
-        ): Boolean = size > MAX_ENTRIES
-    }
+    private val cache = object : LinkedHashMap<String, ImageBitmap>(0, 0.75f, true) {}
+    private var totalBytes = 0L
 
     fun get(key: String): ImageBitmap? = synchronized(cache) { cache[key] }
 
     fun put(key: String, value: ImageBitmap) {
-        synchronized(cache) { cache[key] = value }
+        synchronized(cache) {
+            cache[key]?.let { totalBytes -= it.estimatedBytes() }
+            cache[key] = value
+            totalBytes += value.estimatedBytes()
+            val iterator = cache.entries.iterator()
+            while (totalBytes > MAX_BYTES && iterator.hasNext()) {
+                val entry = iterator.next()
+                totalBytes -= entry.value.estimatedBytes()
+                iterator.remove()
+            }
+        }
     }
+
+    private fun ImageBitmap.estimatedBytes(): Long = width.toLong() * height.toLong() * 4L
+}
+
+/**
+ * Decodes at roughly [targetPx] on the long edge.
+ *
+ * Without this a 12MP photo is fully decoded for a 220dp bubble — ~48MB of heap per image.
+ */
+private fun decodeSampled(bytes: ByteArray, targetPx: Int): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    if (longest <= 0) return null
+
+    var sample = 1
+    while (longest / (sample * 2) >= targetPx) sample *= 2
+
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
 }
 
 /** Loads a remote image through [ImageFetch] with a small in-memory cache. */
@@ -67,11 +98,14 @@ fun RemoteImage(
     contentScale: ContentScale = ContentScale.Crop,
     /** Shown inside the frame when loading fails; avatars pass null and fall back to their initial. */
     failureHint: String? = null,
+    /** Long-edge target in pixels: avatars stay tiny, thumbnails moderate, the viewer large. */
+    targetPx: Int = 512,
 ) {
-    var image by remember(url) { mutableStateOf(url?.let(BitmapCache::get)) }
-    var failed by remember(url) { mutableStateOf(false) }
+    val cacheKey = "$url@$targetPx"
+    var image by remember(cacheKey) { mutableStateOf(url?.let { BitmapCache.get(cacheKey) }) }
+    var failed by remember(cacheKey) { mutableStateOf(false) }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(cacheKey) {
         if (url.isNullOrBlank() || image != null) return@LaunchedEffect
         val bytes = ImageFetch.fetcher?.fetch(url)
         if (bytes == null) {
@@ -79,12 +113,12 @@ fun RemoteImage(
             failed = true
             return@LaunchedEffect
         }
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        val decoded = decodeSampled(bytes, targetPx)
         if (decoded == null) {
             android.util.Log.w("RemoteImage", "decode failed (${bytes.size} bytes) for $url")
             failed = true
         } else {
-            BitmapCache.put(url, decoded)
+            BitmapCache.put(cacheKey, decoded)
             image = decoded
         }
     }
@@ -142,6 +176,7 @@ fun Avatar(
                 url = url,
                 contentDescription = name,
                 modifier = Modifier.matchParentSize(),
+                targetPx = 160,
             )
         }
     }
