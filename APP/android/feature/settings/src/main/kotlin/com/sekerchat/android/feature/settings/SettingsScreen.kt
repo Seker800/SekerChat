@@ -45,6 +45,8 @@ fun SettingsScreen(
     container: AppContainer,
     onChangeServer: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onOpenAlbum: () -> Unit,
     onSignedOut: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = settingsViewModelFactory(container)),
 ) {
@@ -101,6 +103,23 @@ fun SettingsScreen(
             ) {
                 Text("修改密码", style = MaterialTheme.typography.bodyLarge)
             }
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenSubscriptions() }
+                    .padding(vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Text("文章订阅", style = MaterialTheme.typography.bodyLarge) }
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenAlbum() }
+                    .padding(vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Text("相册", style = MaterialTheme.typography.bodyLarge) }
             HorizontalDivider()
 
             Spacer(Modifier.height(16.dp))

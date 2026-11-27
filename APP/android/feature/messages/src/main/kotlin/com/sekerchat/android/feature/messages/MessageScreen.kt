@@ -38,6 +38,8 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -115,6 +117,11 @@ fun MessageScreen(
     groupId: String,
     onBack: () -> Unit,
     onOpenGroupSettings: () -> Unit,
+    onOpenFileShare: (String, String) -> Unit = { _, _ -> },
+    onOpenArtifacts: () -> Unit = {},
+    onOpenTasks: () -> Unit = {},
+    onOpenWorkState: () -> Unit = {},
+    onOpenActivity: () -> Unit = {},
     viewModel: MessagesViewModel = viewModel(factory = messagesViewModelFactory(container, groupId)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -233,6 +240,9 @@ fun MessageScreen(
         } else {
             listOf(
                 AttachmentMenuAction(Icons.Default.OpenInNew, "打开") { openAttachment(attachment) },
+                AttachmentMenuAction(Icons.Default.Link, "分享链接") {
+                    onOpenFileShare(attachment.fileId.ifBlank { attachment.id }, attachment.originalName)
+                },
                 AttachmentMenuAction(Icons.Default.Download, "保存") { saveAttachment(attachment) },
                 AttachmentMenuAction(Icons.Default.Share, "转发") { shareAttachment(attachment) },
             )
@@ -295,6 +305,28 @@ fun MessageScreen(
                     }
                 },
                 actions = {
+                    var toolsOpen by remember { mutableStateOf(false) }
+                    IconButton(onClick = { toolsOpen = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "频道工具")
+                    }
+                    DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("群产物") },
+                            onClick = { toolsOpen = false; onOpenArtifacts() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("任务清单") },
+                            onClick = { toolsOpen = false; onOpenTasks() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("工作状态") },
+                            onClick = { toolsOpen = false; onOpenWorkState() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("活跃日历") },
+                            onClick = { toolsOpen = false; onOpenActivity() },
+                        )
+                    }
                     IconButton(onClick = onOpenGroupSettings) {
                         Icon(Icons.Default.Settings, contentDescription = "频道设置")
                     }
@@ -320,15 +352,6 @@ fun MessageScreen(
                         onCancel = { replyTarget = null },
                     )
                 }
-                if (attachPanelOpen) {
-                    AttachPanel(
-                        entries = attachEntries,
-                        onSelected = { entry ->
-                            attachPanelOpen = false
-                            entry.onClick()
-                        },
-                    )
-                }
                 Composer(
                     draft = state.draft,
                     onDraftChange = viewModel::updateDraft,
@@ -343,6 +366,15 @@ fun MessageScreen(
                     uploadLabel = state.uploadLabel,
                     enabled = !state.sending,
                 )
+                if (attachPanelOpen) {
+                    AttachPanel(
+                        entries = attachEntries,
+                        onSelected = { entry ->
+                            attachPanelOpen = false
+                            entry.onClick()
+                        },
+                    )
+                }
             }
         },
     ) { padding ->

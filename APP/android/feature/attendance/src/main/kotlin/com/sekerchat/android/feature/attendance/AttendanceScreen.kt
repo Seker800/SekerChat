@@ -37,6 +37,7 @@ import com.sekerchat.android.core.ui.formatMinutes
 @Composable
 fun AttendanceScreen(
     container: AppContainer,
+    onOpenTeamReport: () -> Unit = {},
     viewModel: AttendanceViewModel = viewModel(factory = attendanceViewModelFactory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
