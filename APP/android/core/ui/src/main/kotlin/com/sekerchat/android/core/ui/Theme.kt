@@ -7,7 +7,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.sekerchat.android.core.model.ThemeMode
@@ -46,6 +50,20 @@ fun SekerChatTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
         dark -> DarkColors
         else -> LightColors
+    }
+
+    // With a dark app on a light system the default edge-to-edge icons would be dark-on-dark.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        val activity = context as? Activity
+        SideEffect {
+            if (activity != null) {
+                WindowCompat.getInsetsController(activity.window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
     }
 
     MaterialTheme(colorScheme = colors, content = content)

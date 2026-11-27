@@ -32,6 +32,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.androidx.core.ktx)
     api(project(":core:model"))
     api(platform(libs.compose.bom))
     api(libs.compose.ui)

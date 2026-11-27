@@ -3,7 +3,6 @@ package com.sekerchat.android.feature.channels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
-import com.sekerchat.android.core.model.Group
 import com.sekerchat.android.core.model.Server
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,6 +23,8 @@ data class ServersUiState(
     val syncing: Boolean = false,
     val error: String? = null,
     val rows: List<ServerRowModel> = emptyList(),
+    val directMessageCount: Int = 0,
+    val directMessageUnread: Int = 0,
 )
 
 /** The "contacts" tab: servers are picked here, which is why the home list needs no dropdown. */
@@ -37,8 +38,12 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
         container.groups.observeServers(),
         container.groups.observeGroups(),
     ) { status, servers, groups ->
-        val channelsByServer = groups.filterNot { it.isArchived }.groupBy { it.serverId }
+        val visible = groups.filterNot { it.isArchived }
+        val channelsByServer = visible.groupBy { it.serverId }
+        val directMessages = visible.filter { it.isDM }
         status.copy(
+            directMessageCount = directMessages.size,
+            directMessageUnread = directMessages.sumOf { it.unreadCount },
             rows = servers
                 .filterNot { it.isArchived }
                 .sortedBy { it.name }
@@ -71,42 +76,9 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-data class ServerChannelsUiState(
-    val serverName: String = "",
-    val channels: List<Group> = emptyList(),
-)
-
-/** One server's channel list, reached from the servers tab. */
-class ServerChannelsViewModel(
-    private val container: AppContainer,
-    private val serverId: String,
-) : ViewModel() {
-
-    val state: StateFlow<ServerChannelsUiState> = combine(
-        container.groups.observeServers(),
-        container.groups.observeGroups(),
-    ) { servers, groups ->
-        ServerChannelsUiState(
-            serverName = servers.firstOrNull { it.id == serverId }?.name.orEmpty(),
-            channels = groups
-                .filter { it.serverId == serverId && !it.isArchived }
-                .sortedByDescending { it.updatedAt ?: "" },
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServerChannelsUiState())
-}
-
 fun serversViewModelFactory(container: AppContainer): androidx.lifecycle.ViewModelProvider.Factory =
     object : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
             ServersViewModel(container) as T
     }
-
-fun serverChannelsViewModelFactory(
-    container: AppContainer,
-    serverId: String,
-): androidx.lifecycle.ViewModelProvider.Factory = object : androidx.lifecycle.ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-        ServerChannelsViewModel(container, serverId) as T
-}

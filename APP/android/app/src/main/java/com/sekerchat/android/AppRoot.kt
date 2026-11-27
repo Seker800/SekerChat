@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,7 +47,6 @@ import com.sekerchat.android.feature.auth.LoginScreen
 import com.sekerchat.android.feature.auth.ServerSetupScreen
 import com.sekerchat.android.feature.channels.ChannelListScreen
 import com.sekerchat.android.feature.channels.GroupSettingsScreen
-import com.sekerchat.android.feature.channels.ServerChannelsScreen
 import com.sekerchat.android.feature.channels.ServersScreen
 import com.sekerchat.android.feature.messages.MessageScreen
 import com.sekerchat.android.feature.settings.SettingsScreen
@@ -60,7 +60,7 @@ fun AppRoot(
     onGroupOpened: () -> Unit,
 ) {
     val session by container.sessionState.collectAsStateWithLifecycle()
-    val theme by container.settings.themeMode.collectAsStateWithLifecycle(ThemeMode.System)
+    val theme by container.settings.themeMode.collectAsStateWithLifecycle(ThemeMode.Dark)
     val scope = rememberCoroutineScope()
 
     SekerChatTheme(theme) {
@@ -123,9 +123,6 @@ private fun WorkspaceRoot(
                 onOpenGroupSettings = { groupId ->
                     navController.navigate("groupSettings/$groupId") { launchSingleTop = true }
                 },
-                onOpenServer = { serverId ->
-                    navController.navigate("server/$serverId") { launchSingleTop = true }
-                },
                 onChangeServer = { navController.navigate("serverSetup") },
             )
         }
@@ -157,21 +154,6 @@ private fun WorkspaceRoot(
             )
         }
 
-        composable(
-            route = "server/{serverId}",
-            arguments = listOf(navArgument("serverId") { type = NavType.StringType }),
-        ) { entry ->
-            val serverId = entry.arguments?.getString("serverId") ?: return@composable
-            ServerChannelsScreen(
-                container = container,
-                serverId = serverId,
-                onBack = { navController.popBackStack() },
-                onOpenChannel = { groupId ->
-                    navController.navigate("messages/$groupId") { launchSingleTop = true }
-                },
-            )
-        }
-
         composable("serverSetup") {
             ServerSetupScreen(
                 container = container,
@@ -193,10 +175,11 @@ private fun HomeScaffold(
     onTabChange: (Int) -> Unit,
     onOpenGroup: (String) -> Unit,
     onOpenGroupSettings: (String) -> Unit,
-    onOpenServer: (String) -> Unit,
     onChangeServer: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    // Server selection is a filter on the channel tab, not a place you navigate to.
+    var filterKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         bottomBar = {
@@ -232,13 +215,19 @@ private fun HomeScaffold(
             when (tab) {
                 0 -> ChannelListScreen(
                     container = container,
+                    filterKey = filterKey,
+                    onClearFilter = { filterKey = null },
                     onOpenGroup = onOpenGroup,
                     onOpenGroupSettings = onOpenGroupSettings,
                 )
 
                 1 -> ServersScreen(
                     container = container,
-                    onOpenServer = onOpenServer,
+                    activeFilter = filterKey,
+                    onSelectFilter = { key ->
+                        filterKey = if (filterKey == key) null else key
+                        onTabChange(0)
+                    },
                 )
 
                 2 -> AttendanceScreen(container = container)

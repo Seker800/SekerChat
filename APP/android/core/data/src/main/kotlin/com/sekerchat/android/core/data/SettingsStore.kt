@@ -23,8 +23,10 @@ class SettingsStore(private val context: Context) {
     val themeMode: Flow<ThemeMode> = preferences().map { prefs ->
         when (prefs[THEME_MODE]) {
             "light" -> ThemeMode.Light
+            "system" -> ThemeMode.System
             "dark" -> ThemeMode.Dark
-            else -> ThemeMode.System
+            // Dark is the product default; anything unset or unrecognised lands here.
+            else -> ThemeMode.Dark
         }
     }
     val notificationsEnabled: Flow<Boolean> = preferences().map { it[NOTIFICATIONS_ENABLED] ?: true }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,9 +28,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -61,22 +64,63 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChannelListScreen(
     container: AppContainer,
+    filterKey: String?,
+    onClearFilter: () -> Unit,
     onOpenGroup: (String) -> Unit,
     onOpenGroupSettings: (String) -> Unit,
     viewModel: ChannelsViewModel = viewModel(factory = channelsViewModelFactory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val filterName = when {
+        filterKey == null -> null
+        filterKey == DIRECT_MESSAGE_FILTER -> "私聊"
+        else -> state.servers.firstOrNull { it.id == filterKey }?.name
+    }
+    val rows = remember(state.rows, filterKey, filterName) {
+        when {
+            filterName == null -> state.rows
+            filterKey == DIRECT_MESSAGE_FILTER -> state.rows.filter { it.isDm }
+            else -> state.rows.filter { it.group.serverId == filterKey }
+        }
+    }
     var actionTarget by remember { mutableStateOf<ChannelRowModel?>(null) }
     val sheetState = rememberModalBottomSheetState()
 
     Scaffold(
         topBar = {
-            // No actions here: settings has its own tab, and server switching lives in its tab.
-            TopAppBar(title = { Text("所有频道") })
+            // Only present while filtered: with no filter the list owns the whole screen.
+            if (filterName != null) {
+                Surface(tonalElevation = 1.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .height(48.dp)
+                            .padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = filterName,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onClearFilter) { Text("看全部") }
+                    }
+                }
+            }
         },
+        contentWindowInsets = if (filterName == null) WindowInsets(0.dp) else ScaffoldDefaults.contentWindowInsets,
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .then(if (filterName == null) Modifier.statusBarsPadding() else Modifier),
+        ) {
             if (state.error != null) {
                 InlineNotice(state.error.orEmpty(), isError = true)
             }
@@ -93,9 +137,16 @@ fun ChannelListScreen(
                         onRetry = viewModel::refresh,
                     )
 
-                    state.rows.isEmpty() -> EmptyBox("还没有频道。下拉刷新试试。")
+                    rows.isEmpty() -> EmptyBox(
+                        when {
+                            filterName == null -> "还没有频道。下拉刷新试试。"
+                            filterKey == DIRECT_MESSAGE_FILTER -> "还没有私聊会话。"
+                            else -> "这个服务器下还没有频道。"
+                        },
+                    )
+
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(state.rows, key = { it.group.id }) { row ->
+                        items(rows, key = { it.group.id }) { row ->
                             ConversationRow(
                                 row = row,
                                 onOpen = { onOpenGroup(row.group.id) },
