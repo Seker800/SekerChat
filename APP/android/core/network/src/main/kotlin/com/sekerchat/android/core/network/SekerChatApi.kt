@@ -30,6 +30,8 @@ import com.sekerchat.android.core.model.TokenSession
 import com.sekerchat.android.core.model.UpdateGroupRequest
 import com.sekerchat.android.core.model.UpdateMemberRoleRequest
 import com.sekerchat.android.core.model.UpdateNotificationsRequest
+import com.sekerchat.android.core.model.AvatarUploadResponse
+import com.sekerchat.android.core.model.ChangePasswordRequest
 import com.sekerchat.android.core.model.UpdateProfileRequest
 import com.sekerchat.android.core.model.UploadPartResponse
 import com.sekerchat.android.core.model.UploadSession
@@ -37,6 +39,7 @@ import com.sekerchat.android.core.model.UploadedParts
 import com.sekerchat.android.core.model.UserOption
 import com.sekerchat.android.core.model.VerifyCodeRequest
 import kotlinx.serialization.json.JsonObject
+import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.Multipart
@@ -95,6 +98,13 @@ interface SekerChatApi {
 
     @PATCH("users/me")
     suspend fun updateProfile(@Body body: UpdateProfileRequest): CurrentUser
+
+    @PATCH("auth/me/password")
+    suspend fun changePassword(@Body body: ChangePasswordRequest)
+
+    @Multipart
+    @POST("avatars/users/me")
+    suspend fun uploadUserAvatar(@Part file: MultipartBody.Part): AvatarUploadResponse
 
     // ---- servers & groups ----
 

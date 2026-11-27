@@ -1,5 +1,6 @@
 package com.sekerchat.android.feature.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,11 +44,13 @@ import com.sekerchat.android.core.ui.InlineNotice
 fun SettingsScreen(
     container: AppContainer,
     onChangeServer: () -> Unit,
+    onOpenProfile: () -> Unit,
     onSignedOut: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = settingsViewModelFactory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmSignOut by remember { mutableStateOf(false) }
+    var showPasswordDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.signedOut) {
         if (state.signedOut) onSignedOut()
@@ -63,7 +66,12 @@ fun SettingsScreen(
         ) {
             if (state.error != null) InlineNotice(state.error.orEmpty(), isError = true)
 
-            Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .clickable { onOpenProfile() },
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -83,6 +91,17 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showPasswordDialog = true }
+                    .padding(vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("修改密码", style = MaterialTheme.typography.bodyLarge)
+            }
+            HorizontalDivider()
 
             Spacer(Modifier.height(16.dp))
             Text("外观", style = MaterialTheme.typography.titleSmall)
@@ -170,6 +189,19 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showPasswordDialog) {
+        PasswordDialog(
+            busy = state.passwordBusy,
+            error = state.passwordError,
+            changed = state.passwordChanged,
+            onSubmit = { current, next -> viewModel.changePassword(current, next) },
+            onDismiss = {
+                showPasswordDialog = false
+                viewModel.clearPasswordState()
+            },
+        )
     }
 
     if (confirmSignOut) {

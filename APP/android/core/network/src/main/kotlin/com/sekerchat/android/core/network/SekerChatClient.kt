@@ -76,12 +76,23 @@ class SekerChatClient(
         }
     }
 
-    private fun build(origin: String): SekerChatApi = Retrofit.Builder()
+    private fun build(origin: String): SekerChatApi = retrofit(origin).create(SekerChatApi::class.java)
+
+    /**
+     * Builds a secondary service (one interface per feature area) on the same authenticated stack,
+     * so feature modules can own their endpoints without growing one giant interface.
+     */
+    fun <T> service(clazz: Class<T>): T {
+        val origin = address.origin
+        check(origin.isNotEmpty()) { "服务器地址尚未配置。" }
+        return retrofit(origin).create(clazz)
+    }
+
+    private fun retrofit(origin: String): Retrofit = Retrofit.Builder()
         .baseUrl("$origin/api/")
         .client(rawClient)
         .addConverterFactory(KotlinxJsonConverterFactory(json, JSON_MEDIA_TYPE.toMediaType()))
         .build()
-        .create(SekerChatApi::class.java)
 
     /** Exchanges the stored refresh token for a new pair. Returns false when refresh is impossible. */
     fun refreshBlocking(): Boolean {

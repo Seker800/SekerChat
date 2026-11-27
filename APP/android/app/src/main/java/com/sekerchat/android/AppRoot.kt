@@ -130,6 +130,9 @@ private fun WorkspaceRoot(
                 onOpenGroupSettings = { groupId ->
                     navController.navigate("groupSettings/$groupId") { launchSingleTop = true }
                 },
+                onOpenProfile = {
+                    navController.navigate("profile") { launchSingleTop = true }
+                },
                 onChangeServer = { navController.navigate("serverSetup") },
             )
         }
@@ -165,6 +168,13 @@ private fun WorkspaceRoot(
             }
         }
 
+        composable("profile") {
+            com.sekerchat.android.feature.settings.ProfileScreen(
+                container = container,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
         composable("serverSetup") {
             ServerSetupScreen(
                 container = container,
@@ -186,6 +196,7 @@ private fun HomeScaffold(
     onTabChange: (Int) -> Unit,
     onOpenGroup: (String) -> Unit,
     onOpenGroupSettings: (String) -> Unit,
+    onOpenProfile: () -> Unit,
     onChangeServer: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -261,6 +272,7 @@ private fun HomeScaffold(
                 else -> SettingsScreen(
                     container = container,
                     onChangeServer = onChangeServer,
+                    onOpenProfile = onOpenProfile,
                     onSignedOut = { scope.launch { container.session.bootstrap() } },
                 )
             }

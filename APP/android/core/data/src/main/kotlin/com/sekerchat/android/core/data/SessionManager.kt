@@ -189,6 +189,12 @@ class SessionManager(
         _state.value = SessionState.LoggedOut
     }
 
+    /** Applies a locally-updated profile (name, avatar, DND) without re-authenticating. */
+    suspend fun updateUser(user: CurrentUser) {
+        cacheUser(user)
+        _state.value = SessionState.LoggedIn(user)
+    }
+
     private suspend fun cacheUser(user: CurrentUser) {
         database.currentUserDao().upsert(
             CurrentUserEntity(

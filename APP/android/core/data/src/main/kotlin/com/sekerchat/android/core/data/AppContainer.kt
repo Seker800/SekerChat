@@ -29,6 +29,7 @@ class AppContainer(context: Context) {
 
     val database: SekerChatDatabase = SekerChatDatabase.build(appContext)
     val drafts: DraftStore = DraftStore()
+    val profile: ProfileRepository by lazy { ProfileRepository(client, session, files) }
     val settings: SettingsStore = SettingsStore(appContext)
     val tokenStore: SecureTokenStore = SecureTokenStore(appContext)
     val address: ServerAddress = ServerAddress("")

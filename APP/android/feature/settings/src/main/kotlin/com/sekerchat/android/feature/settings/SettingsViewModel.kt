@@ -22,6 +22,9 @@ data class SettingsUiState(
     val busy: Boolean = false,
     val error: String? = null,
     val signedOut: Boolean = false,
+    val passwordBusy: Boolean = false,
+    val passwordError: String? = null,
+    val passwordChanged: Boolean = false,
 )
 
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
@@ -85,6 +88,34 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             container.signOut()
             _state.value = _state.value.copy(busy = false, signedOut = true)
         }
+    }
+    /** Validates and applies a password change; the dialog watches [SettingsUiState.passwordChanged]. */
+    fun changePassword(currentPassword: String, newPassword: String) {
+        if (currentPassword.isBlank() || newPassword.isBlank()) {
+            _state.value = _state.value.copy(passwordError = "请填写当前密码和新密码。")
+            return
+        }
+        if (newPassword.length < 8) {
+            _state.value = _state.value.copy(passwordError = "新密码至少 8 位。")
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(passwordBusy = true, passwordError = null)
+            container.profile.changePassword(currentPassword, newPassword)
+                .onSuccess {
+                    _state.value = _state.value.copy(passwordBusy = false, passwordChanged = true)
+                }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(
+                        passwordBusy = false,
+                        passwordError = error.message ?: "修改失败，请检查当前密码。",
+                    )
+                }
+        }
+    }
+
+    fun clearPasswordState() {
+        _state.value = _state.value.copy(passwordError = null, passwordChanged = false)
     }
 }
 

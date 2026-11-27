@@ -406,3 +406,9 @@ enum class ThemeMode { System, Light, Dark }
 
 @kotlinx.serialization.Serializable
 data class AvatarUploadResponse(val avatarUrl: String? = null)
+
+@kotlinx.serialization.Serializable
+data class ChangePasswordRequest(
+    val currentPassword: String,
+    val newPassword: String,
+)
