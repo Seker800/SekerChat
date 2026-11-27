@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -105,10 +106,18 @@ fun MessageScreen(
 
     var draft by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Message?>(null) }
-    var viewingImage by remember { mutableStateOf<String?>(null) }
+    var viewing by remember { mutableStateOf<Attachment?>(null) }
     var confirmRevoke by remember { mutableStateOf<Message?>(null) }
+    var attachSheetOpen by remember { mutableStateOf(false) }
+    var imageActions by remember { mutableStateOf<Attachment?>(null) }
 
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+    // Photos go through the system photo picker (no folder hunting); files keep a document picker.
+    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) viewModel.sendAttachment(uri)
+    }
+    val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) viewModel.sendAttachment(uri)
@@ -167,7 +176,7 @@ fun MessageScreen(
                     viewModel.sendText(draft)
                     draft = ""
                 },
-                onAttach = { picker.launch("*/*") },
+                onAttach = { attachSheetOpen = true },
                 uploadLabel = state.uploadLabel,
                 enabled = !state.sending,
             )
@@ -195,7 +204,8 @@ fun MessageScreen(
                                     message = entry.message,
                                     isMine = entry.message.senderId == state.currentUserId,
                                     resolveUrl = container.files::resolveUrl,
-                                    onOpenImage = { viewingImage = it },
+                                    onOpenImage = { viewing = it },
+                                    onImageLongPress = { imageActions = it },
                                     onOpenFile = { attachment -> downloadAndShare(container, context, groupId, attachment, scope) },
                                     onEdit = { editing = entry.message },
                                     onRevoke = { confirmRevoke = entry.message },
@@ -240,9 +250,43 @@ fun MessageScreen(
         }
     }
 
-    val imageUrl = viewingImage
-    if (imageUrl != null) {
-        ImageViewerDialog(url = imageUrl, onDismiss = { viewingImage = null })
+    val viewingAttachment = viewing
+    if (viewingAttachment != null) {
+        ImageViewerDialog(
+            attachment = viewingAttachment,
+            resolveUrl = container.files::resolveUrl,
+            onDismiss = { viewing = null },
+            onLongPress = {
+                viewing = null
+                imageActions = viewingAttachment
+            },
+        )
+    }
+
+    if (attachSheetOpen) {
+        AttachChoiceSheet(
+            onPickPhoto = {
+                photoPicker.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                    ),
+                )
+            },
+            onPickFile = { filePicker.launch("*/*") },
+            onDismiss = { attachSheetOpen = false },
+        )
+    }
+
+    val actionTarget = imageActions
+    if (actionTarget != null) {
+        ImageActionSheet(
+            attachment = actionTarget,
+            container = container,
+            groupId = groupId,
+            context = context,
+            scope = scope,
+            onDismiss = { imageActions = null },
+        )
     }
 
     val editingMessage = editing
@@ -335,7 +379,8 @@ private fun MessageBubble(
     message: Message,
     isMine: Boolean,
     resolveUrl: (String?) -> String?,
-    onOpenImage: (String) -> Unit,
+    onOpenImage: (Attachment) -> Unit,
+    onImageLongPress: (Attachment) -> Unit,
     onOpenFile: (Attachment) -> Unit,
     onEdit: () -> Unit,
     onRevoke: () -> Unit,
@@ -395,6 +440,7 @@ private fun MessageBubble(
                                 attachment = attachment,
                                 resolveUrl = resolveUrl,
                                 onOpenImage = onOpenImage,
+                                onImageLongPress = onImageLongPress,
                                 onOpenFile = onOpenFile,
                             )
                         }
@@ -501,18 +547,21 @@ private fun PendingBubble(pending: PendingMessage, onRetry: () -> Unit) {
 private fun AttachmentView(
     attachment: Attachment,
     resolveUrl: (String?) -> String?,
-    onOpenImage: (String) -> Unit,
+    onOpenImage: (Attachment) -> Unit,
+    onImageLongPress: (Attachment) -> Unit,
     onOpenFile: (Attachment) -> Unit,
 ) {
     if (attachment.isImage) {
         val url = resolveUrl(attachment.thumbnailUrl ?: attachment.contentUrl)
-        val full = resolveUrl(attachment.contentUrl)
         Box(
             modifier = Modifier
                 .padding(bottom = 6.dp)
                 .size(width = 220.dp, height = 160.dp)
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
-                .clickable { if (full != null) onOpenImage(full) },
+                .combinedClickable(
+                    onClick = { onOpenImage(attachment) },
+                    onLongClick = { onImageLongPress(attachment) },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             RemoteImage(
@@ -597,7 +646,12 @@ private fun Composer(
 }
 
 @Composable
-private fun ImageViewerDialog(url: String, onDismiss: () -> Unit) {
+private fun ImageViewerDialog(
+    attachment: Attachment,
+    resolveUrl: (String?) -> String?,
+    onDismiss: () -> Unit,
+    onLongPress: () -> Unit,
+) {
     var scale by remember { mutableStateOf(1f) }
     var offsetX by remember { mutableStateOf(0f) }
     var offsetY by remember { mutableStateOf(0f) }
@@ -619,12 +673,17 @@ private fun ImageViewerDialog(url: String, onDismiss: () -> Unit) {
                         }
                     }
                 }
-                .clickable(onClick = onDismiss),
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { onDismiss() },
+                        onLongPress = { onLongPress() },
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) {
             RemoteImage(
-                url = url,
-                contentDescription = "图片预览",
+                url = resolveUrl(attachment.contentUrl),
+                contentDescription = attachment.originalName,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
             )
@@ -640,7 +699,11 @@ private fun downloadAndShare(
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
     scope.launch {
-        val result = container.files.download(groupId, attachment.id, attachment.originalName)
+        val result = container.files.download(
+            groupId,
+            attachment.fileId.ifBlank { attachment.id },
+            attachment.originalName,
+        )
         result
             .onSuccess { file -> shareFile(context, file, attachment.mimeType) }
             .onFailure { error ->

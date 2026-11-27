@@ -109,18 +109,14 @@ class FilesRepository(
     suspend fun download(groupId: String, fileId: String, fileName: String): Result<File> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val url = runCatching { apiCall { client.api().fileDownloadUrl(groupId, fileId).url } }
-                    .getOrElse { "${client.address.origin}/api/groups/$groupId/files/$fileId/content" }
-
+                // Stream through the authenticated content route instead of a presigned object URL:
+                // the presigned host (S3_PUBLIC_ENDPOINT) often points at localhost or an internal
+                // address a phone cannot reach, and rebasing it would break the signature.
+                val origin = client.address.origin
+                val url = "$origin/api/groups/$groupId/files/$fileId/content"
                 val request = Request.Builder().url(url).get().build()
-                // Presigned object URLs must not carry the bearer header; the API route may need it.
-                val call = if (url.contains(client.address.origin)) {
-                    client.rawClient.newCall(request)
-                } else {
-                    client.bareClient.newCall(request)
-                }
 
-                call.execute().use { response ->
+                client.rawClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) throw ApiException(response.code, "HTTP_${response.code}", "下载失败（${response.code}）")
                     val target = File(downloadDirectory(), safeName(fileName))
                     target.outputStream().use { output ->
