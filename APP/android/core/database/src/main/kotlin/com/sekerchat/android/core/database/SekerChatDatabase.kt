@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 
 @Database(
     entities = [
@@ -13,8 +14,9 @@ import androidx.room.RoomDatabase
         ReadCursorEntity::class,
         PendingSendEntity::class,
         CurrentUserEntity::class,
+        RemoteSnapshotEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class SekerChatDatabase : RoomDatabase() {
@@ -24,12 +26,33 @@ abstract class SekerChatDatabase : RoomDatabase() {
     abstract fun readCursorDao(): ReadCursorDao
     abstract fun pendingSendDao(): PendingSendDao
     abstract fun currentUserDao(): CurrentUserDao
+    abstract fun remoteSnapshotDao(): RemoteSnapshotDao
 
     companion object {
+        /**
+         * Migrations are explicit and additive.
+         *
+         * The destructive fallback was used while the schema was still moving; from v5 on, a
+         * version bump without a matching migration now fails loudly in debug instead of silently
+         * wiping the user's cached history. Schemas are exported to `schemas/` so every migration
+         * can be written against a committed contract.
+         */
+        /** 4 → 5: add the generic response snapshot table used by the read-only screens. */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `RemoteSnapshot` (" +
+                        "`key` TEXT NOT NULL, `body` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`key`))",
+                )
+            }
+        }
+
+        private val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5)
+
         fun build(context: Context): SekerChatDatabase =
             Room.databaseBuilder(context, SekerChatDatabase::class.java, "sekerchat.db")
-                // Room is a cache for server truth; losing it is recoverable by a resync.
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                .addMigrations(*MIGRATIONS)
                 .build()
     }
 }

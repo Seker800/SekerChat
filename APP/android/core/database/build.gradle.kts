@@ -37,3 +37,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
 }
+
+ksp {
+    // Exported schemas are the contract every future migration is written against.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}

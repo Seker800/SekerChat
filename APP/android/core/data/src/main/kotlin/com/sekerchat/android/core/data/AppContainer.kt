@@ -29,6 +29,7 @@ class AppContainer(context: Context) {
 
     val database: SekerChatDatabase = SekerChatDatabase.build(appContext)
     val drafts: DraftStore = DraftStore()
+    val remoteCache: RemoteCache by lazy { RemoteCache(database.remoteSnapshotDao()) }
     val profile: ProfileRepository by lazy { ProfileRepository(client, session, files) }
     val settings: SettingsStore = SettingsStore(appContext)
     val tokenStore: SecureTokenStore = SecureTokenStore(appContext)
@@ -99,6 +100,7 @@ class AppContainer(context: Context) {
         withContext(Dispatchers.IO) {
             database.clearAllTables()
             files.clearDownloads()
+            remoteCache.clear()
             onSignOutCleanup()
         }
         session.signOut()
