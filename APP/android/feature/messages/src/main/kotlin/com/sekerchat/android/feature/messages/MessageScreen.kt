@@ -50,6 +50,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,6 +88,7 @@ import com.sekerchat.android.core.ui.LoadingBox
 import com.sekerchat.android.core.ui.RemoteImage
 import com.sekerchat.android.core.ui.dayKey
 import com.sekerchat.android.core.ui.formatDayLabel
+import com.sekerchat.android.core.ui.LocalChatColors
 import com.sekerchat.android.core.ui.formatFileSize
 import com.sekerchat.android.core.ui.formatMessageTime
 import com.sekerchat.android.core.ui.messageText
@@ -238,8 +240,9 @@ fun MessageScreen(
     )
 
     Scaffold(
+        containerColor = LocalChatColors.current.listBackground,
         topBar = {
-            TopAppBar(
+            androidx.compose.material3.CenterAlignedTopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -497,29 +500,35 @@ private fun MessageBubble(
                 )
             }
 
+            val chat = LocalChatColors.current
+            val bubbleColor = if (isMine) chat.ownBubble else chat.otherBubble
+            val bubbleText = if (isMine) chat.ownText else chat.otherText
+            val imageOnly = message.attachment?.isImage == true && message.text.isBlank()
             Box {
                 Column(
                     modifier = Modifier
                         .widthIn(max = 280.dp)
-                        .background(
-                            color = if (isMine) {
-                                MaterialTheme.colorScheme.primaryContainer
+                        .then(
+                            if (imageOnly) {
+                                Modifier
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                Modifier.background(color = bubbleColor, shape = RoundedCornerShape(8.dp))
                             },
-                            shape = RoundedCornerShape(14.dp),
                         )
                         .combinedClickable(
                             onClick = {},
                             onLongClick = { menuOpen = true },
                         )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(
+                            horizontal = if (imageOnly) 0.dp else 12.dp,
+                            vertical = if (imageOnly) 0.dp else 8.dp,
+                        ),
                 ) {
                     if (message.isRevoked) {
                         Text(
                             text = "这条消息已撤回",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isMine) chat.ownText.copy(alpha = 0.7f) else chat.otherText.copy(alpha = 0.7f),
                         )
                     } else {
                         val attachment = message.attachment
@@ -536,6 +545,7 @@ private fun MessageBubble(
                             Text(
                                 text = messageText(message.text),
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = bubbleText,
                             )
                         }
                     }
@@ -600,8 +610,8 @@ private fun PendingBubble(pending: PendingMessage, onRetry: () -> Unit) {
     ) {
         Column(horizontalAlignment = Alignment.End) {
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(14.dp),
+                color = LocalChatColors.current.ownBubble.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(8.dp),
             ) {
                 Text(
                     text = pending.text.ifBlank { pending.attachmentName ?: "附件" },
@@ -742,7 +752,11 @@ private fun Composer(
     uploadLabel: String?,
     enabled: Boolean,
 ) {
-    Surface(tonalElevation = 3.dp, modifier = modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        modifier = modifier,
+    ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
             if (uploadLabel != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

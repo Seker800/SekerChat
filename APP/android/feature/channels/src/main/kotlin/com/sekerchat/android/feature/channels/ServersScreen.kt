@@ -82,10 +82,11 @@ fun ServersScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surface)
                                     .then(
                                         if (isActive) {
                                             Modifier.background(
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
                                             )
                                         } else {
                                             Modifier
@@ -114,8 +115,8 @@ fun ServersScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "私聊",
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Normal,
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
@@ -166,22 +167,22 @@ fun ServersScreen(
                                 Avatar(
                                     url = row.server.avatarUrl,
                                     name = row.server.name,
-                                    size = 46.dp,
-                                    shape = RoundedCornerShape(14.dp),
+                                    size = 48.dp,
+                                    shape = RoundedCornerShape(10.dp),
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = row.server.name,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         text = "${row.channelCount} 个频道",
-                                        fontSize = 13.sp,
+                                        fontSize = 14.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }

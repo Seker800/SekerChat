@@ -162,14 +162,15 @@ fun Avatar(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
+            // Neutral placeholder, the way a messenger renders missing avatars.
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .size(size),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = initialOf(name),
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium,
         )
         if (!url.isNullOrBlank()) {
             RemoteImage(

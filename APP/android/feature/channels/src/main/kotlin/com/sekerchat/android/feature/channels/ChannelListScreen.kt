@@ -1,6 +1,7 @@
 package com.sekerchat.android.feature.channels
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -232,16 +233,17 @@ private fun ConversationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Channels wear their server's icon (square); people stay round.
         Avatar(
             url = if (row.isDm) null else row.group.serverAvatarUrl,
             name = if (row.isDm) row.title else (row.serverLabel ?: row.title),
-            size = 46.dp,
-            shape = if (row.isDm) CircleShape else RoundedCornerShape(14.dp),
+            size = 48.dp,
+            shape = if (row.isDm) CircleShape else RoundedCornerShape(10.dp),
         )
 
         Spacer(Modifier.width(12.dp))
@@ -250,8 +252,8 @@ private fun ConversationRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = row.title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -281,7 +283,7 @@ private fun ConversationRow(
                     }
                     append(row.preview)
                 },
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -297,8 +299,8 @@ private fun ConversationRow(
         ) {
             Text(
                 text = formatMessageTime(row.time),
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 maxLines = 1,
             )
             if (row.group.unreadCount > 0) {
