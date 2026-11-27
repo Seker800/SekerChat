@@ -80,6 +80,16 @@ class GroupSettingsViewModel(
         run("已移除成员") { container.groups.removeMember(groupId, userId) }
     }
 
+    fun uploadIcon(uri: android.net.Uri) {
+        val bytes = container.files.readBytes(uri)
+        if (bytes == null) {
+            _state.value = _state.value.copy(error = "图片太大或读取失败，请换一张小于 5MB 的图片。")
+            return
+        }
+        val mime = uri.let { runCatching { container.files.describe(it)?.mimeType }.getOrNull() } ?: "image/png"
+        run("图标已更新") { container.groups.uploadServerIcon(groupId, bytes, mime) }
+    }
+
     fun leave() {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, error = null)

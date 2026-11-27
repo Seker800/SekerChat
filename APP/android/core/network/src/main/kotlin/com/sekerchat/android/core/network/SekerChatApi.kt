@@ -39,6 +39,8 @@ import com.sekerchat.android.core.model.VerifyCodeRequest
 import kotlinx.serialization.json.JsonObject
 import okhttp3.RequestBody
 import retrofit2.http.Body
+import retrofit2.http.Multipart
+import retrofit2.http.Part
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -183,6 +185,13 @@ interface SekerChatApi {
     ): Message
 
     // ---- files ----
+
+    @Multipart
+    @POST("avatars/servers/by-id/{serverId}")
+    suspend fun uploadServerAvatar(
+        @Path("serverId") serverId: String,
+        @Part file: okhttp3.MultipartBody.Part,
+    ): com.sekerchat.android.core.model.AvatarUploadResponse
 
     @GET("groups/{groupId}/files/{fileId}/download-url")
     suspend fun fileDownloadUrl(

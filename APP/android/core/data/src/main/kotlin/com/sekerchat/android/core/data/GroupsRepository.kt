@@ -20,6 +20,8 @@ import com.sekerchat.android.core.network.SekerChatClient
 import com.sekerchat.android.core.network.apiCall
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Server/channel truth is always fetched; Room only mirrors the last successful read. */
 class GroupsRepository(
@@ -95,6 +97,19 @@ class GroupsRepository(
         groupDao.upsert(toGroupEntity(group))
     }
 
+    /** Uploads a new server icon and returns the refreshed group. */
+    suspend fun uploadServerIcon(groupId: String, bytes: ByteArray, mimeType: String) {
+        val serverId = apiCall { client.api().getGroup(groupId) }.serverId
+            ?: throw IllegalStateException("这个频道没有所属服务器，暂时不能设置图标。")
+        val part = okhttp3.MultipartBody.Part.createFormData(
+            "file",
+            "icon",
+            bytes.toRequestBody(mimeType.toMediaTypeOrNull()),
+        )
+        apiCall { client.api().uploadServerAvatar(serverId, part) }
+        refreshGroup(groupId)
+    }
+
     suspend fun leave(groupId: String) {
         apiCall { client.api().leaveGroup(groupId) }
         syncAll()
@@ -103,14 +118,6 @@ class GroupsRepository(
     suspend fun markRead(groupId: String) {
         apiCall { client.api().markGroupRead(groupId) }
         groupDao.setUnread(groupId, 0)
-    }
-
-    fun setUnreadLocally(groupId: String, count: Int) {
-        // Called from the realtime path; the next sync overwrites it with server truth.
-    }
-
-    suspend fun applyUnreadDelta(groupId: String, currentCount: Int, muted: Boolean) {
-        groupDao.setUnread(groupId, currentCount)
     }
 
     private fun toGroup(groupEntity: GroupEntity): Group {
@@ -123,11 +130,16 @@ class GroupsRepository(
         category = groupEntity.category,
         serverId = groupEntity.serverId,
         isDM = groupEntity.isDM,
-        latestMessage = if (latestText == null) {
+        latestMessage = if (latestText == null && latestType == null) {
             null
         } else {
             com.sekerchat.android.core.model.MessagePreview(
-                text = latestText,
+                // A file or image has no text; the list still needs something human-readable.
+                text = latestText?.takeIf { it.isNotBlank() } ?: when (latestType) {
+                    "IMAGE" -> "[图片]"
+                    "FILE" -> "[文件]"
+                    else -> null
+                },
                 senderId = latestSenderId,
                 type = latestType,
             )

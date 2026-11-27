@@ -392,3 +392,6 @@ data class RealtimePull(
 
 /** App-level appearance preference; the system setting is the default. */
 enum class ThemeMode { System, Light, Dark }
+
+@kotlinx.serialization.Serializable
+data class AvatarUploadResponse(val avatarUrl: String? = null)

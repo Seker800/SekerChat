@@ -57,6 +57,10 @@ fun GroupSettingsScreen(
     val group = state.group
     var renameOpen by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<com.sekerchat.android.core.model.GroupMember?>(null) }
+    val iconPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri -> if (uri != null) viewModel.uploadIcon(uri) }
 
     LaunchedEffect(state.leftGroup) {
         if (state.leftGroup) onBack()
@@ -89,6 +93,12 @@ fun GroupSettingsScreen(
                 TextButton(onClick = { renameOpen = true }, enabled = group?.isAdmin == true) {
                     Text("修改")
                 }
+            }
+            SettingRow("服务器图标", if (group?.serverId == null) "这个频道没有所属服务器" else "点右侧更换") {
+                TextButton(
+                    onClick = { iconPicker.launch("image/*") },
+                    enabled = group?.serverId != null && !state.busy,
+                ) { Text("更换") }
             }
             SettingRow("通知", if (group?.notificationsMuted == true) "已静音" else "正常提醒") {
                 Switch(
@@ -137,6 +147,7 @@ fun GroupSettingsScreen(
                             },
                             label = { Text(if (member.role == "ADMIN") "取消管理" else "设为管理") },
                         )
+                        TextButton(onClick = { removing = member }) { Text("移除") }
                     }
                 }
             }
@@ -200,6 +211,26 @@ fun GroupSettingsScreen(
             dismissButton = {
                 TextButton(onClick = { renameOpen = false }) { Text("取消") }
             },
+        )
+    }
+
+    val memberToRemove = removing
+    if (memberToRemove != null) {
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("移除成员") },
+            text = {
+                Text("把 ${memberToRemove.displayName ?: memberToRemove.email} 移出这个频道？")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.removeMember(memberToRemove.userId)
+                        removing = null
+                    },
+                ) { Text("移除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("取消") } },
         )
     }
 
