@@ -28,6 +28,7 @@ class AppContainer(context: Context) {
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val database: SekerChatDatabase = SekerChatDatabase.build(appContext)
+    val drafts: DraftStore = DraftStore()
     val settings: SettingsStore = SettingsStore(appContext)
     val tokenStore: SecureTokenStore = SecureTokenStore(appContext)
     val address: ServerAddress = ServerAddress("")

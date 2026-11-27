@@ -243,7 +243,7 @@ private fun ConversationRow(
             url = if (row.isDm) null else row.group.serverAvatarUrl,
             name = if (row.isDm) row.title else (row.serverLabel ?: row.title),
             size = 48.dp,
-            shape = if (row.isDm) CircleShape else RoundedCornerShape(10.dp),
+            shape = CircleShape,
         )
 
         Spacer(Modifier.width(12.dp))

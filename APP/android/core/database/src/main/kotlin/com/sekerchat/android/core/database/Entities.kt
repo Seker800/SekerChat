@@ -52,6 +52,7 @@ data class MessageEntity(
     val editedAt: String?,
     val mentionedUserIds: String,
     val attachmentJson: String?,
+    val replyToJson: String?,
     val createdAt: String,
     val eventSequence: String?,
 )
@@ -80,6 +81,7 @@ data class PendingSendEntity(
     val failed: Boolean,
     val error: String?,
     val attempts: Int,
+    val replyToMessageId: String?,
 )
 
 @Entity(tableName = "current_user")

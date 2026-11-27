@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.OpenInNew
@@ -81,6 +85,7 @@ import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.data.PendingMessage
 import com.sekerchat.android.core.data.TimelineItem
 import com.sekerchat.android.core.model.Attachment
+import com.sekerchat.android.core.model.GroupMember
 import com.sekerchat.android.core.model.Message
 import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.InlineNotice
@@ -88,6 +93,7 @@ import com.sekerchat.android.core.ui.LoadingBox
 import com.sekerchat.android.core.ui.RemoteImage
 import com.sekerchat.android.core.ui.dayKey
 import com.sekerchat.android.core.ui.formatDayLabel
+import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.LocalChatColors
 import com.sekerchat.android.core.ui.formatFileSize
 import com.sekerchat.android.core.ui.formatMessageTime
@@ -113,8 +119,8 @@ fun MessageScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var draft by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Message?>(null) }
+    var replyTarget by remember { mutableStateOf<Message?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     var confirmRevoke by remember { mutableStateOf<Message?>(null) }
     var attachPanelOpen by remember { mutableStateOf(false) }
@@ -276,6 +282,23 @@ fun MessageScreen(
         },
         bottomBar = {
             Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
+                val mentionMatches = remember(state.draft, state.members) {
+                    mentionSuggestions(state.draft, state.members)
+                }
+                if (mentionMatches.isNotEmpty()) {
+                    MentionSuggestionList(
+                        members = mentionMatches,
+                        onPick = { member -> viewModel.updateDraft(insertMention(state.draft, member)) },
+                    )
+                }
+                val replying = replyTarget
+                if (replying != null) {
+                    ReplyPreviewBar(
+                        name = replying.sender?.displayName ?: "成员",
+                        preview = replying.text.take(80),
+                        onCancel = { replyTarget = null },
+                    )
+                }
                 if (attachPanelOpen) {
                     AttachPanel(
                         entries = attachEntries,
@@ -286,11 +309,11 @@ fun MessageScreen(
                     )
                 }
                 Composer(
-                    draft = draft,
-                    onDraftChange = { draft = it },
+                    draft = state.draft,
+                    onDraftChange = viewModel::updateDraft,
                     onSend = {
-                        viewModel.sendText(draft)
-                        draft = ""
+                        viewModel.sendText(state.draft, replyTarget?.id)
+                        replyTarget = null
                     },
                     onAttach = {
                         keyboard?.hide()
@@ -329,6 +352,7 @@ fun MessageScreen(
                                     onOpenFile = { attachment -> downloadAndOpen(container, context, groupId, attachment, scope) },
                                     onEdit = { editing = entry.message },
                                     onRevoke = { confirmRevoke = entry.message },
+                                    onReply = { replyTarget = entry.message },
                                 )
 
                                 is TimelineItem.Pending -> PendingBubble(
@@ -475,6 +499,7 @@ private fun MessageBubble(
     onOpenFile: (Attachment) -> Unit,
     onEdit: () -> Unit,
     onRevoke: () -> Unit,
+    onReply: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -541,6 +566,33 @@ private fun MessageBubble(
                                 menuActions = menuActions,
                             )
                         }
+                        message.replyTo?.let { quoted ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        color = (if (isMine) Color.Black else MaterialTheme.colorScheme.onSurface)
+                                            .copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(6.dp),
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = quoted.sender?.displayName ?: "成员",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = bubbleText.copy(alpha = 0.7f),
+                                )
+                                Text(
+                                    text = quoted.textPreview.take(80).ifBlank { "[附件]" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = bubbleText.copy(alpha = 0.85f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+
                         if (message.text.isNotBlank()) {
                             Text(
                                 text = messageText(message.text),
@@ -552,6 +604,15 @@ private fun MessageBubble(
                 }
 
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (!message.isRevoked) {
+                        DropdownMenuItem(
+                            text = { Text("引用") },
+                            onClick = {
+                                menuOpen = false
+                                onReply()
+                            },
+                        )
+                    }
                     if (!message.isRevoked && message.text.isNotBlank()) {
                         DropdownMenuItem(
                             text = { Text("复制") },
@@ -868,5 +929,100 @@ private fun downloadAndOpen(
                     android.widget.Toast.LENGTH_LONG,
                 ).show()
             }
+    }
+}
+
+private val mentionPattern = Regex("(?:^|\\s)@([^\\s@]*)$")
+
+/** Members matching the `@` token that is currently being typed (caret assumed at the end). */
+internal fun mentionSuggestions(text: String, members: List<GroupMember>): List<GroupMember> {
+    val query = mentionPattern.find(text)?.groupValues?.get(1)?.lowercase() ?: return emptyList()
+    return members
+        .filter { member ->
+            val label = (member.displayName ?: member.email).lowercase()
+            label.contains(query) || member.email.lowercase().contains(query)
+        }
+        .take(6)
+}
+
+/** Replaces the in-progress `@token` with the picked member, matching the web client's rule. */
+internal fun insertMention(text: String, member: GroupMember): String {
+    val at = text.lastIndexOf('@')
+    if (at < 0) return text
+    val label = member.displayName?.trim().orEmpty().ifEmpty { member.email }
+    val ambiguous = label.any { it.isWhitespace() } || label.contains('@')
+    val token = if (ambiguous) member.email else label
+    return text.substring(0, at) + "@" + token + " "
+}
+
+@Composable
+private fun MentionSuggestionList(members: List<GroupMember>, onPick: (GroupMember) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .heightIn(max = 240.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        members.forEach { member ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPick(member) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(
+                    url = member.avatarUrl,
+                    name = member.displayName ?: member.email,
+                    size = 28.dp,
+                    shape = CircleShape,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = member.displayName ?: member.email,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = member.email,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyPreviewBar(name: String, preview: String, onCancel: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "回复 $name",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = preview.ifBlank { "[附件]" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onCancel) {
+            Icon(Icons.Default.Close, contentDescription = "取消引用")
+        }
     }
 }

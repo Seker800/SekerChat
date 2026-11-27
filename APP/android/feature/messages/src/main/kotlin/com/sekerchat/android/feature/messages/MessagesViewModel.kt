@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.data.TimelineItem
+import com.sekerchat.android.core.model.GroupMember
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,8 @@ data class MessagesUiState(
     val uploadLabel: String? = null,
     val currentUserId: String? = null,
     val muted: Boolean = false,
+    val members: List<GroupMember> = emptyList(),
+    val draft: String = "",
 )
 
 /**
@@ -47,11 +50,14 @@ class MessagesViewModel(
         )
         container.activeGroup.set(groupId)
 
+        _state.value = _state.value.copy(draft = container.drafts.get(groupId))
+
         viewModelScope.launch {
             container.groups.observeGroup(groupId).collect { group ->
                 _state.value = _state.value.copy(
                     groupName = group?.name.orEmpty(),
                     muted = group?.notificationsMuted == true,
+                    members = group?.members.orEmpty(),
                 )
             }
         }
@@ -111,14 +117,21 @@ class MessagesViewModel(
         }
     }
 
-    fun sendText(text: String) {
+    fun updateDraft(text: String) {
+        container.drafts.set(groupId, text)
+        _state.value = _state.value.copy(draft = text)
+    }
+
+    fun sendText(text: String, replyToMessageId: String? = null) {
         val body = text.trim()
         if (body.isEmpty()) return
+        container.drafts.clear(groupId)
+        _state.value = _state.value.copy(draft = "")
         // No "one at a time" guard: each send gets its own pending row, so quick successive
         // messages must not be dropped.
         viewModelScope.launch {
             _state.value = _state.value.copy(sending = true)
-            container.messages.sendText(groupId, body)
+            container.messages.sendText(groupId, body, replyToMessageId)
             _state.value = _state.value.copy(sending = false)
         }
     }

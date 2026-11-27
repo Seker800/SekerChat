@@ -11,6 +11,7 @@ import com.sekerchat.android.core.model.CreateMessageRequest
 import com.sekerchat.android.core.model.EditMessageRequest
 import com.sekerchat.android.core.model.Message
 import com.sekerchat.android.core.model.MessageAttachmentRef
+import com.sekerchat.android.core.model.MessageReply
 import com.sekerchat.android.core.model.MessageSender
 import com.sekerchat.android.core.model.ReadCursorRequest
 import com.sekerchat.android.core.model.SekerChatJson
@@ -96,8 +97,18 @@ class MessagesRepository(
         return true
     }
 
-    suspend fun sendText(groupId: String, text: String): Result<Unit> =
-        enqueue(groupId = groupId, type = "text", text = text, fileId = null, attachmentName = null)
+    suspend fun sendText(
+        groupId: String,
+        text: String,
+        replyToMessageId: String? = null,
+    ): Result<Unit> = enqueue(
+        groupId = groupId,
+        type = "text",
+        text = text,
+        fileId = null,
+        attachmentName = null,
+        replyToMessageId = replyToMessageId,
+    )
 
     suspend fun sendAttachment(
         groupId: String,
@@ -146,6 +157,7 @@ class MessagesRepository(
         text: String,
         fileId: String?,
         attachmentName: String?,
+        replyToMessageId: String? = null,
     ): Result<Unit> {
         val entity = PendingSendEntity(
             clientMessageId = UUID.randomUUID().toString(),
@@ -158,6 +170,7 @@ class MessagesRepository(
             failed = false,
             error = null,
             attempts = 0,
+            replyToMessageId = replyToMessageId,
         )
         pendingDao.upsert(entity)
         return deliver(entity)
@@ -172,6 +185,7 @@ class MessagesRepository(
                     clientMessageId = pending.clientMessageId,
                     text = pending.text.ifBlank { null },
                     attachment = pending.fileId?.let { MessageAttachmentRef(it) },
+                    replyToMessageId = pending.replyToMessageId,
                 ),
             )
         }
@@ -195,6 +209,7 @@ class MessagesRepository(
         editedAt = message.editedAt,
         mentionedUserIds = message.mentionedUserIds.joinToString(","),
         attachmentJson = message.attachment?.let { SekerChatJson.encodeToString(Attachment.serializer(), it) },
+        replyToJson = message.replyTo?.let { SekerChatJson.encodeToString(MessageReply.serializer(), it) },
         createdAt = message.createdAt,
         eventSequence = message.eventSequence,
     )
@@ -211,6 +226,9 @@ class MessagesRepository(
         mentionedUserIds = mentionedUserIds.split(',').filter { it.isNotBlank() },
         attachment = attachmentJson?.let {
             runCatching { SekerChatJson.decodeFromString(Attachment.serializer(), it) }.getOrNull()
+        },
+        replyTo = replyToJson?.let {
+            runCatching { SekerChatJson.decodeFromString(MessageReply.serializer(), it) }.getOrNull()
         },
         createdAt = createdAt,
         sender = MessageSender(

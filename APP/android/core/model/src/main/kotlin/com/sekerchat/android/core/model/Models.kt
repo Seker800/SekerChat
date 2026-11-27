@@ -129,6 +129,16 @@ data class Attachment(
 }
 
 @kotlinx.serialization.Serializable
+data class MessageReply(
+    val id: String,
+    val senderId: String = "",
+    val type: String = "text",
+    val textPreview: String = "",
+    val sender: MessageSender? = null,
+    val attachment: Attachment? = null,
+)
+
+@kotlinx.serialization.Serializable
 data class Message(
     val id: String,
     val eventSequence: String? = null,
@@ -140,6 +150,7 @@ data class Message(
     val editedAt: String? = null,
     val mentionedUserIds: List<String> = emptyList(),
     val attachment: Attachment? = null,
+    val replyTo: MessageReply? = null,
     val createdAt: String,
     val sender: MessageSender? = null,
 ) {

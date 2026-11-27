@@ -101,7 +101,7 @@ fun ServersScreen(
                                         .size(46.dp)
                                         .background(
                                             MaterialTheme.colorScheme.primaryContainer,
-                                            RoundedCornerShape(14.dp),
+                                            androidx.compose.foundation.shape.CircleShape,
                                         ),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -168,7 +168,7 @@ fun ServersScreen(
                                     url = row.server.avatarUrl,
                                     name = row.server.name,
                                     size = 48.dp,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {

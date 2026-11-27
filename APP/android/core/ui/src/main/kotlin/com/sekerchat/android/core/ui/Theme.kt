@@ -17,13 +17,13 @@ import com.sekerchat.android.core.model.ThemeMode
 
 // Fixed palette: the product deliberately mirrors the messenger look instead of deriving colours
 // from the wallpaper, so light and dark are predictable on every device.
-private val WeChatGreen = Color(0xFF07C160)
+private val BrandBlue = Color(0xFF1989FA)
 
 private val LightColors = lightColorScheme(
-    primary = WeChatGreen,
+    primary = BrandBlue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF95EC69),
-    onPrimaryContainer = Color(0xFF191919),
+    primaryContainer = Color(0xFFCFE6FF),
+    onPrimaryContainer = Color(0xFF10233A),
     secondary = Color(0xFF576B95),
     background = Color(0xFFEDEDED),
     onBackground = Color(0xFF191919),
@@ -37,10 +37,10 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = WeChatGreen,
+    primary = Color(0xFF4C9EF0),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF2A5B3A),
-    onPrimaryContainer = Color(0xFFD8F0D0),
+    primaryContainer = Color(0xFF1E3A5F),
+    onPrimaryContainer = Color(0xFFD6E9FF),
     secondary = Color(0xFF7D90B8),
     background = Color(0xFF111111),
     onBackground = Color(0xFFD8D8D8),
@@ -63,16 +63,16 @@ data class ChatColors(
 )
 
 private val LightChatColors = ChatColors(
-    ownBubble = Color(0xFF95EC69),
-    ownText = Color(0xFF191919),
+    ownBubble = Color(0xFFCFE6FF),
+    ownText = Color(0xFF10233A),
     otherBubble = Color.White,
     otherText = Color(0xFF191919),
     listBackground = Color(0xFFEDEDED),
 )
 
 private val DarkChatColors = ChatColors(
-    ownBubble = Color(0xFF2A5B3A),
-    ownText = Color(0xFFD8F0D0),
+    ownBubble = Color(0xFF1E3A5F),
+    ownText = Color(0xFFD6E9FF),
     otherBubble = Color(0xFF2C2C2C),
     otherText = Color(0xFFD8D8D8),
     listBackground = Color(0xFF111111),
