@@ -18,7 +18,6 @@ import com.sekerchat.android.core.network.SekerChatClient
 import com.sekerchat.android.core.network.apiCall
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -73,9 +72,6 @@ class MessagesRepository(
             val pendingItems = pending.sortedByDescending { it.createdAt }.map { TimelineItem.Pending(it.toPending()) }
             pendingItems + confirmed.map { TimelineItem.Confirmed(it.toMessage()) }
         }
-
-    fun observePending(groupId: String): Flow<List<PendingMessage>> =
-        pendingDao.observeForGroup(groupId).map { list -> list.map { it.toPending() } }
 
     /** Loads the newest page. Safe to call on reconnect: it is idempotent and never deletes rows. */
     suspend fun refreshLatest(groupId: String) {
@@ -141,8 +137,6 @@ class MessagesRepository(
         runCatching { apiCall { client.api().advanceReadCursor(groupId, ReadCursorRequest(eventSequence)) } }
     }
 
-    suspend fun localCursor(groupId: String): String? = readCursorDao.cursorFor(groupId)
-
     /** Reads one cached message; used to build a notification preview without an extra request. */
     suspend fun cachedMessage(messageId: String) = messageDao.find(messageId)?.toMessage()
 
@@ -187,15 +181,6 @@ class MessagesRepository(
     } catch (error: Exception) {
         pendingDao.markFailed(pending.clientMessageId, error.message ?: "发送失败")
         Result.failure(error)
-    }
-
-    /** Retries everything still queued for a group; used when connectivity returns. */
-    suspend fun retryAllFailed(groupId: String): Int {
-        var delivered = 0
-        for (pending in pendingDao.listForGroup(groupId)) {
-            if (pending.failed && deliver(pending).isSuccess) delivered += 1
-        }
-        return delivered
     }
 
     private fun toEntity(message: Message): MessageEntity = MessageEntity(

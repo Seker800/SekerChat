@@ -59,18 +59,12 @@ interface GroupDao {
 
     @Query("UPDATE groups SET notificationsMuted = :muted WHERE id = :groupId")
     suspend fun setMuted(groupId: String, muted: Boolean)
-
-    @Query("UPDATE groups SET latestText = :text, latestSenderId = :senderId, latestType = :type, updatedAt = :updatedAt WHERE id = :groupId")
-    suspend fun setLatest(groupId: String, text: String?, senderId: String?, type: String?, updatedAt: String)
 }
 
 @Dao
 interface MessageDao {
     @Query("SELECT * FROM messages WHERE groupId = :groupId ORDER BY createdAt DESC, id DESC LIMIT :limit")
     fun observeLatest(groupId: String, limit: Int): Flow<List<MessageEntity>>
-
-    @Query("SELECT * FROM messages WHERE groupId = :groupId AND createdAt < :before ORDER BY createdAt DESC, id DESC LIMIT :limit")
-    suspend fun pageBefore(groupId: String, before: String, limit: Int): List<MessageEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<MessageEntity>)
@@ -83,24 +77,12 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE id = :messageId")
     suspend fun delete(messageId: String)
-
-    @Query("SELECT MIN(createdAt) FROM messages WHERE groupId = :groupId")
-    suspend fun oldestCreatedAt(groupId: String): String?
-
-    @Query("SELECT MAX(eventSequence) FROM messages WHERE groupId = :groupId")
-    suspend fun maxEventSequence(groupId: String): String?
-
-    @Query("DELETE FROM messages WHERE groupId = :groupId")
-    suspend fun clearGroup(groupId: String)
 }
 
 @Dao
 interface ReadCursorDao {
     @Query("SELECT lastReadEventSequence FROM read_cursors WHERE groupId = :groupId")
     suspend fun cursorFor(groupId: String): String?
-
-    @Query("SELECT * FROM read_cursors")
-    fun observeAll(): Flow<List<ReadCursorEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun set(cursor: ReadCursorEntity)
@@ -113,9 +95,6 @@ interface PendingSendDao {
 
     @Query("SELECT * FROM pending_sends WHERE groupId = :groupId ORDER BY createdAt ASC")
     suspend fun listForGroup(groupId: String): List<PendingSendEntity>
-
-    @Query("SELECT COUNT(*) FROM pending_sends WHERE groupId = :groupId")
-    fun observeCount(groupId: String): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: PendingSendEntity)
@@ -140,7 +119,4 @@ interface CurrentUserDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CurrentUserEntity)
-
-    @Query("DELETE FROM current_user")
-    suspend fun clear()
 }

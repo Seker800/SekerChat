@@ -5,7 +5,6 @@ import com.sekerchat.android.core.database.GroupEntity
 import com.sekerchat.android.core.database.ServerDao
 import com.sekerchat.android.core.database.ServerEntity
 import com.sekerchat.android.core.model.ArchiveGroupRequest
-import com.sekerchat.android.core.model.CreateGroupRequest
 import com.sekerchat.android.core.model.Group
 import com.sekerchat.android.core.model.GroupMember
 import com.sekerchat.android.core.model.SekerChatJson
@@ -48,14 +47,6 @@ class GroupsRepository(
 
     suspend fun refreshGroup(groupId: String): Group {
         val group = apiCall { client.api().getGroup(groupId) }
-        groupDao.upsert(toGroupEntity(group))
-        return group
-    }
-
-    suspend fun createGroup(name: String, serverId: String?): Group {
-        val group = apiCall {
-            client.api().createGroup(CreateGroupRequest(name = name, serverId = serverId))
-        }
         groupDao.upsert(toGroupEntity(group))
         return group
     }
