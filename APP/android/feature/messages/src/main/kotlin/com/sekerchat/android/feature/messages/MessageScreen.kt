@@ -520,6 +520,7 @@ private fun AttachmentView(
                 contentDescription = attachment.originalName,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                failureHint = "图片加载失败",
             )
         }
     } else {

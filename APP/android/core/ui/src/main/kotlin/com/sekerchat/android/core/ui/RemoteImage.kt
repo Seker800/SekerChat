@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -64,6 +65,8 @@ fun RemoteImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    /** Shown inside the frame when loading fails; avatars pass null and fall back to their initial. */
+    failureHint: String? = null,
 ) {
     var image by remember(url) { mutableStateOf(url?.let(BitmapCache::get)) }
     var failed by remember(url) { mutableStateOf(false) }
@@ -87,7 +90,6 @@ fun RemoteImage(
     }
 
     val current = image
-    val placeholder = MaterialTheme.colorScheme.surfaceVariant
     if (current != null) {
         Image(
             bitmap = current,
@@ -95,16 +97,19 @@ fun RemoteImage(
             modifier = modifier,
             contentScale = contentScale,
         )
-    } else {
-        Box(modifier = modifier.background(placeholder)) {
-            if (failed) {
-                Text(
-                    text = "无法显示",
-                    color = Color.White,
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+        return
+    }
+
+    // No image yet (or it failed): stay transparent so the caller's fallback shows through.
+    Box(modifier = modifier) {
+        if (failed && failureHint != null) {
+            Text(
+                text = failureHint,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(4.dp),
+            )
         }
     }
 }
@@ -118,15 +123,8 @@ fun Avatar(
     size: Dp = 40.dp,
     shape: Shape = CircleShape,
 ) {
-    if (!url.isNullOrBlank()) {
-        RemoteImage(
-            url = url,
-            contentDescription = name,
-            modifier = modifier.clip(shape).size(size),
-        )
-        return
-    }
-
+    // The initial is always painted first: a missing or failed avatar degrades to it instead of
+    // an error smudge inside a 46dp square.
     Box(
         modifier = modifier
             .clip(shape)
@@ -139,6 +137,13 @@ fun Avatar(
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             fontWeight = FontWeight.SemiBold,
         )
+        if (!url.isNullOrBlank()) {
+            RemoteImage(
+                url = url,
+                contentDescription = name,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
     }
 }
 
