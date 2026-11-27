@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -122,7 +123,28 @@ private fun WorkspaceRoot(
     // page underneath slides a third of the way the opposite direction (parallax). Fading is what
     // made two layers show through each other, so only translation is used here.
     val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 280)
+    // Android 16 forces predictive back: the manifest opt-out is ignored, so the system animates
+    // its own shrink. Taking over the gesture lets the page follow the finger with a slide instead.
+    var gestureProgress by remember { mutableFloatStateOf(0f) }
+    val gestureWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val gestureDensity = androidx.compose.ui.platform.LocalDensity.current
+    val canGoBack = navController.currentBackStackEntry != null &&
+        navController.previousBackStackEntry != null
+    androidx.activity.compose.PredictiveBackHandler(enabled = canGoBack) { events ->
+        try {
+            events.collect { event -> gestureProgress = event.progress.coerceIn(0f, 1f) }
+        } finally {
+            gestureProgress = 0f
+        }
+    }
+
     NavHost(
+        modifier = androidx.compose.ui.Modifier.offset {
+            androidx.compose.ui.unit.IntOffset(
+                (gestureProgress * with(gestureDensity) { gestureWidth.dp.toPx() }).toInt(),
+                0,
+            )
+        },
         navController = navController,
         startDestination = "home",
         enterTransition = {
@@ -132,10 +154,18 @@ private fun WorkspaceRoot(
             androidx.compose.animation.slideOutHorizontally(slide) { -it / 3 }
         },
         popEnterTransition = {
-            androidx.compose.animation.slideInHorizontally(slide) { -it / 3 }
+            if (gestureProgress > 0.01f) {
+                androidx.compose.animation.EnterTransition.None
+            } else {
+                androidx.compose.animation.slideInHorizontally(slide) { -it / 3 }
+            }
         },
         popExitTransition = {
-            androidx.compose.animation.slideOutHorizontally(slide) { it }
+            if (gestureProgress > 0.01f) {
+                androidx.compose.animation.ExitTransition.None
+            } else {
+                androidx.compose.animation.slideOutHorizontally(slide) { it }
+            }
         },
     ) {
         composable("home") {
