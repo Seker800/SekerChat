@@ -71,11 +71,13 @@ fun RemoteImage(
         if (url.isNullOrBlank() || image != null) return@LaunchedEffect
         val bytes = ImageFetch.fetcher?.fetch(url)
         if (bytes == null) {
+            android.util.Log.w("RemoteImage", "no bytes for $url")
             failed = true
             return@LaunchedEffect
         }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         if (decoded == null) {
+            android.util.Log.w("RemoteImage", "decode failed (${bytes.size} bytes) for $url")
             failed = true
         } else {
             BitmapCache.put(url, decoded)

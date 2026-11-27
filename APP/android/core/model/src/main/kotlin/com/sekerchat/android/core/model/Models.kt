@@ -114,13 +114,18 @@ data class Attachment(
     val metadataUrl: String? = null,
     val uploaderId: String = "",
     val kind: String = "file",
+    @kotlinx.serialization.SerialName("kindLabel")
+    val kindLabel: String? = null,
     val thumbnailUrl: String? = null,
     val thumbnailDirectUrl: String? = null,
     val thumbnailStatus: String? = null,
     val thumbnailError: String? = null,
     val isSharing: Boolean? = null,
 ) {
-    val isImage: Boolean get() = kind == "image"
+    /** Finalized uploads report `kindLabel`; stored message attachments report `kind`. */
+    val resolvedKind: String get() = kindLabel ?: kind
+
+    val isImage: Boolean get() = resolvedKind == "image"
 }
 
 @kotlinx.serialization.Serializable

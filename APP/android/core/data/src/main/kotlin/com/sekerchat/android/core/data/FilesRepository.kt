@@ -134,13 +134,28 @@ class FilesRepository(
     fun downloadDirectory(): File =
         File(context.filesDir, "downloads").apply { mkdirs() }
 
-    /** Absolute URL for a server-provided path such as `/api/groups/.../content`. */
+    /**
+     * Rebases API-owned URLs onto the configured origin.
+     *
+     * Stored avatar and attachment URLs may carry the host they were created with (`localhost:5173`
+     * in development, or an old public host). Only paths under `/api/` are rebased; signed object
+     * storage URLs keep their own host so the signature stays valid. Mirrors the web client's
+     * `resolveApiResourceUrl`.
+     */
     fun resolveUrl(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
-        if (raw.startsWith("http://") || raw.startsWith("https://")) return raw
         val origin = client.address.origin
-        if (origin.isEmpty()) return null
-        return if (raw.startsWith("/")) "$origin$raw" else "$origin/$raw"
+        if (raw.startsWith("/")) return if (origin.isEmpty()) null else "$origin$raw"
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+            return if (origin.isEmpty()) null else "$origin/$raw"
+        }
+
+        val parsed = runCatching { java.net.URI(raw) }.getOrNull() ?: return raw
+        val path = parsed.rawPath ?: return raw
+        if (!path.startsWith("/api/")) return raw
+        if (origin.isEmpty()) return raw
+        val query = parsed.rawQuery?.let { "?$it" }.orEmpty()
+        return "$origin$path$query"
     }
 
     private fun safeName(name: String): String =

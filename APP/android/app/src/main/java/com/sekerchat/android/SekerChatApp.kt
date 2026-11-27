@@ -58,7 +58,7 @@ class SekerChatApp : Application(), SekerChatHost {
         ImageFetch.fetcher = ByteFetcher { rawUrl ->
             kotlinx.coroutines.withContext(Dispatchers.IO) {
                 val origin = container.address.origin
-                val url = if (rawUrl.startsWith("/") && origin.isNotEmpty()) "$origin$rawUrl" else rawUrl
+                val url = container.files.resolveUrl(rawUrl) ?: rawUrl
                 // Only our own API gets the bearer token; presigned object URLs are self-authorising.
                 val client = if (origin.isNotEmpty() && url.startsWith(origin)) {
                     container.client.rawClient

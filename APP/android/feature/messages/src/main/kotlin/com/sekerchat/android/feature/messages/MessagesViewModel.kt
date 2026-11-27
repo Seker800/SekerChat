@@ -124,11 +124,21 @@ class MessagesViewModel(
 
     fun edit(messageId: String, text: String) {
         if (text.isBlank()) return
-        viewModelScope.launch { runCatching { container.messages.editMessage(groupId, messageId, text) } }
+        viewModelScope.launch {
+            runCatching { container.messages.editMessage(groupId, messageId, text) }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(error = error.message ?: "这条消息不能编辑。")
+                }
+        }
     }
 
     fun revoke(messageId: String) {
-        viewModelScope.launch { runCatching { container.messages.revokeMessage(groupId, messageId) } }
+        viewModelScope.launch {
+            runCatching { container.messages.revokeMessage(groupId, messageId) }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(error = error.message ?: "撤回失败。")
+                }
+        }
     }
 
     /** Picks, uploads and sends one attachment, reporting progress in the composer area. */
@@ -150,8 +160,10 @@ class MessagesViewModel(
                         groupId = groupId,
                         fileId = attachment.id,
                         fileName = attachment.originalName,
-                        kind = attachment.kind,
-                    )
+                        kind = attachment.resolvedKind,
+                    ).onFailure { error ->
+                        _state.value = _state.value.copy(error = error.message ?: "发送文件失败。")
+                    }
                 }
                 .onFailure { error ->
                     _state.value = _state.value.copy(error = error.message ?: "上传失败。")
