@@ -74,36 +74,30 @@ fun ServersScreen(
 
     Scaffold(
         topBar = {
-            // Compact action row: same vertical rhythm as the channel list, no oversized title bar.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(44.dp)
-                    .padding(end = 8.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box {
-                    IconButton(onClick = { addMenuOpen = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "新建")
+            com.sekerchat.android.core.ui.CompactTabHeader(
+                title = "服务器",
+                actions = {
+                    Box {
+                        IconButton(onClick = { addMenuOpen = true }) {
+                            Icon(Icons.Default.Add, contentDescription = "新建")
+                        }
+                        SlideDropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("新建频道") },
+                                onClick = { addMenuOpen = false; showCreateChannel = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("发起私聊") },
+                                onClick = { addMenuOpen = false; showStartDm = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("发现频道") },
+                                onClick = { addMenuOpen = false; onOpenDiscover() },
+                            )
+                        }
                     }
-                    SlideDropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("新建频道") },
-                            onClick = { addMenuOpen = false; showCreateChannel = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("发起私聊") },
-                            onClick = { addMenuOpen = false; showStartDm = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("发现频道") },
-                            onClick = { addMenuOpen = false; onOpenDiscover() },
-                        )
-                    }
-                }
-            }
+                },
+            )
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {

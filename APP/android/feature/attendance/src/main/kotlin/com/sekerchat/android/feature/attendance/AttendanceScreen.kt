@@ -61,13 +61,14 @@ fun AttendanceScreen(
     val today = state.today
     val panel = state.panel
 
-    Scaffold { padding ->
+    Scaffold(
+        topBar = { com.sekerchat.android.core.ui.CompactTabHeader(title = "打卡") },
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

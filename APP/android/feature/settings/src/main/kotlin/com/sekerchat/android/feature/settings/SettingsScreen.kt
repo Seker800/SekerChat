@@ -60,13 +60,14 @@ fun SettingsScreen(
         if (state.signedOut) onSignedOut()
     }
 
-    Scaffold { padding ->
+    Scaffold(
+        topBar = { com.sekerchat.android.core.ui.CompactTabHeader(title = "设置") },
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
                 .padding(horizontal = 16.dp),
         ) {
             if (state.error != null) InlineNotice(state.error.orEmpty(), isError = true)

@@ -90,37 +90,20 @@ fun ChannelListScreen(
 
     Scaffold(
         topBar = {
-            // Only present while filtered: with no filter the list owns the whole screen.
-            if (filterName != null) {
-                Surface(tonalElevation = 1.dp) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .height(48.dp)
-                            .padding(start = 16.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = filterName,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+            com.sekerchat.android.core.ui.CompactTabHeader(
+                title = filterName ?: "频道",
+                actions = {
+                    if (filterName != null) {
                         TextButton(onClick = onClearFilter) { Text("看全部") }
                     }
-                }
-            }
+                },
+            )
         },
-        contentWindowInsets = if (filterName == null) WindowInsets(0.dp) else ScaffoldDefaults.contentWindowInsets,
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .then(if (filterName == null) Modifier.statusBarsPadding() else Modifier),
+                .padding(padding),
         ) {
             if (state.error != null) {
                 InlineNotice(state.error.orEmpty(), isError = true)
