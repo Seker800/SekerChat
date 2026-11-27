@@ -1,7 +1,6 @@
 package com.sekerchat.android
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,7 +38,6 @@ import androidx.navigation.navArgument
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.model.ThemeMode
-import com.sekerchat.android.core.notifications.RealtimeService
 import com.sekerchat.android.core.ui.LoadingBox
 import com.sekerchat.android.core.ui.SekerChatTheme
 import com.sekerchat.android.feature.attendance.AttendanceScreen
@@ -53,7 +51,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @Composable
-fun AppRoot(container: AppContainer, pendingGroupId: StateFlow<String?>) {
+fun AppRoot(
+    container: AppContainer,
+    pendingGroupId: StateFlow<String?>,
+    onGroupOpened: () -> Unit,
+) {
     val session by container.sessionState.collectAsStateWithLifecycle()
     val theme by container.settings.themeMode.collectAsStateWithLifecycle(ThemeMode.System)
     val scope = rememberCoroutineScope()
@@ -68,27 +70,21 @@ fun AppRoot(container: AppContainer, pendingGroupId: StateFlow<String?>) {
                 )
 
                 is SessionState.LoggedOut -> LoginScreen(container)
-                is SessionState.LoggedIn -> WorkspaceRoot(container, pendingGroupId)
+                is SessionState.LoggedIn -> WorkspaceRoot(container, pendingGroupId, onGroupOpened)
             }
         }
     }
 }
 
 @Composable
-private fun WorkspaceRoot(container: AppContainer, pendingGroupId: StateFlow<String?>) {
+private fun WorkspaceRoot(
+    container: AppContainer,
+    pendingGroupId: StateFlow<String?>,
+    onGroupOpened: () -> Unit,
+) {
     val navController = rememberNavController()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
-
-    // The socket keeps running while the app is backgrounded, so notifications arrive.
-    LaunchedEffect(Unit) {
-        runCatching {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, RealtimeService::class.java),
-            )
-        }
-    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val permissionLauncher = rememberLauncherForActivityResult(
@@ -103,7 +99,11 @@ private fun WorkspaceRoot(container: AppContainer, pendingGroupId: StateFlow<Str
 
     LaunchedEffect(pendingGroupId) {
         pendingGroupId.collect { groupId ->
-            if (groupId != null) navController.navigate("messages/$groupId")
+            if (groupId != null) {
+                navController.navigate("messages/$groupId") { launchSingleTop = true }
+                // Consume the intent so tapping the same conversation twice still navigates.
+                onGroupOpened()
+            }
         }
     }
 
@@ -113,8 +113,12 @@ private fun WorkspaceRoot(container: AppContainer, pendingGroupId: StateFlow<Str
                 container = container,
                 tab = tab,
                 onTabChange = { tab = it },
-                onOpenGroup = { groupId -> navController.navigate("messages/$groupId") },
-                onOpenGroupSettings = { groupId -> navController.navigate("groupSettings/$groupId") },
+                onOpenGroup = { groupId ->
+                    navController.navigate("messages/$groupId") { launchSingleTop = true }
+                },
+                onOpenGroupSettings = { groupId ->
+                    navController.navigate("groupSettings/$groupId") { launchSingleTop = true }
+                },
                 onChangeServer = { navController.navigate("serverSetup") },
             )
         }
@@ -128,7 +132,9 @@ private fun WorkspaceRoot(container: AppContainer, pendingGroupId: StateFlow<Str
                 container = container,
                 groupId = groupId,
                 onBack = { navController.popBackStack() },
-                onOpenGroupSettings = { navController.navigate("groupSettings/$groupId") },
+                onOpenGroupSettings = {
+                    navController.navigate("groupSettings/$groupId") { launchSingleTop = true }
+                },
             )
         }
 
@@ -148,6 +154,9 @@ private fun WorkspaceRoot(container: AppContainer, pendingGroupId: StateFlow<Str
             ServerSetupScreen(
                 container = container,
                 onReady = {
+                    // Credentials belong to the previous server; switching hosts must sign out.
+                    // Run on the application scope: this destination is about to leave the back stack.
+                    container.applicationScope.launch { container.signOut() }
                     navController.popBackStack()
                 },
             )

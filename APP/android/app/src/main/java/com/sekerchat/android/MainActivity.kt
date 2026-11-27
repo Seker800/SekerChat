@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
             AppRoot(
                 container = container,
                 pendingGroupId = pendingGroupId as StateFlow<String?>,
+                onGroupOpened = { pendingGroupId.value = null },
             )
         }
     }
@@ -35,9 +36,5 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         val groupId = intent?.getStringExtra(Notifications.EXTRA_GROUP_ID) ?: return
         if (groupId.isNotBlank()) pendingGroupId.value = groupId
-    }
-
-    fun consumePendingGroup() {
-        pendingGroupId.value = null
     }
 }

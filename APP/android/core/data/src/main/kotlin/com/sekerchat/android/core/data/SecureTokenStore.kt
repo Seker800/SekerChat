@@ -27,8 +27,10 @@ class SecureTokenStore(context: Context) : SessionStore {
     override fun appDeviceToken(): String? = read(KEY_DEVICE)
 
     override fun saveTokens(accessToken: String, refreshToken: String) {
-        write(KEY_ACCESS, accessToken)
-        write(KEY_REFRESH, refreshToken)
+        // A silent failure here would leave the user "logged in" without credentials, so the
+        // caller must be able to surface it instead of retrying 401s forever.
+        check(write(KEY_ACCESS, accessToken)) { "无法安全保存登录凭据。" }
+        check(write(KEY_REFRESH, refreshToken)) { "无法安全保存登录凭据。" }
     }
 
     override fun saveAppDeviceToken(deviceToken: String) {
@@ -47,9 +49,9 @@ class SecureTokenStore(context: Context) : SessionStore {
         }
     }
 
-    private fun write(name: String, value: String) {
-        runCatching { prefs.edit().putString(name, encrypt(value)).apply() }
-    }
+    private fun write(name: String, value: String): Boolean = runCatching {
+        prefs.edit().putString(name, encrypt(value)).commit()
+    }.getOrElse { false }
 
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }

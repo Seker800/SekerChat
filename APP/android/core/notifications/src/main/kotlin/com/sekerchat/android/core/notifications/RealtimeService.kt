@@ -32,6 +32,11 @@ class RealtimeService : Service() {
             stopSelf()
             return
         }
+        // Never keep a "正在接收消息" notification alive for a signed-out process.
+        if (host.container.session.state.value !is com.sekerchat.android.core.data.SessionState.LoggedIn) {
+            stopSelf()
+            return
+        }
         container = host.container
 
         startForeground(Notifications.SERVICE_NOTIFICATION_ID, Notifications.serviceNotification(this))

@@ -1,10 +1,13 @@
 package com.sekerchat.android
 
-import android.app.Activity
 import android.app.Application
 import android.app.Application.ActivityLifecycleCallbacks
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.notifications.Notifications
+import com.sekerchat.android.core.notifications.RealtimeService
 import com.sekerchat.android.core.notifications.SekerChatHost
 import com.sekerchat.android.core.ui.ByteFetcher
 import com.sekerchat.android.core.ui.ImageFetch
@@ -31,7 +34,29 @@ class SekerChatApp : Application(), SekerChatHost {
         Notifications.ensureChannels(this)
         bindImageLoader()
         trackForeground()
+        trackSessionService()
         scope.launch { container.session.bootstrap() }
+    }
+
+    /**
+     * The connection service exists only while signed in. Starting it here (and nowhere else)
+     * keeps "登录就常驻、退出就消失" true, including after a logout from any screen.
+     */
+    private fun trackSessionService() {
+        scope.launch {
+            container.session.state.collect { state ->
+                if (state is SessionState.LoggedIn) {
+                    runCatching {
+                        ContextCompat.startForegroundService(
+                            this@SekerChatApp,
+                            Intent(this@SekerChatApp, RealtimeService::class.java),
+                        )
+                    }
+                } else {
+                    runCatching { stopService(Intent(this@SekerChatApp, RealtimeService::class.java)) }
+                }
+            }
+        }
     }
 
     private fun trackForeground() {

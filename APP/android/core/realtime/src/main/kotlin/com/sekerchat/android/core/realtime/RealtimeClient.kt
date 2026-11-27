@@ -76,7 +76,7 @@ class RealtimeClient(
         var backoffMs = INITIAL_BACKOFF_MS
         while (scope.isActive) {
             _state.value = RealtimeState.Connecting
-            var opened = false
+            var openedAt = 0L
             try {
                 val ticket = ticketProvider.ticket()
                 val base = wsUrlProvider()
@@ -86,10 +86,9 @@ class RealtimeClient(
                     if (event != null) {
                         _events.tryEmit(event)
                     } else {
-                        opened = true
+                        openedAt = System.currentTimeMillis()
                         _state.value = RealtimeState.Connected
                         _failures.value = 0
-                        backoffMs = INITIAL_BACKOFF_MS
                     }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -99,9 +98,16 @@ class RealtimeClient(
             }
 
             _state.value = RealtimeState.Disconnected
-            if (!opened) _failures.value += 1
-            delay(backoffMs)
-            backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
+            // Only a connection that stayed up counts as healthy; otherwise keep backing off so a
+            // flapping network cannot turn into a reconnect storm.
+            val stayedConnected = openedAt > 0 && System.currentTimeMillis() - openedAt >= STABLE_CONNECTION_MS
+            if (stayedConnected) {
+                backoffMs = INITIAL_BACKOFF_MS
+            } else {
+                _failures.value += 1
+                backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
+            }
+            delay(if (stayedConnected) INITIAL_BACKOFF_MS else backoffMs)
         }
     }
 
@@ -149,5 +155,6 @@ class RealtimeClient(
     private companion object {
         const val INITIAL_BACKOFF_MS = 1_000L
         const val MAX_BACKOFF_MS = 30_000L
+        const val STABLE_CONNECTION_MS = 5_000L
     }
 }
