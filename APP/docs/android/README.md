@@ -212,7 +212,8 @@ L1–L4 只用于内部排序和并行安排，**不是交付边界**：四层�
 - 安卓侧：`./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`
 - 仓库侧：`npm run lint`、`npm run typecheck`、`npm run test:unit`、`npm run build`、
   `npm run architecture:check`、`npm run open-source:check`、`npm run ci:check`、
-  `npm run contracts:check`、`npm run format:check`
+  `npm run contracts:check`、变更文件 `prettier --check`（全仓库 `format:check` 在本次改动前
+  就存在历史未格式化文件，不作为本客户端门禁）
 - 契约漂移：`contracts/openapi.json` 变化后，Kotlin DTO 未重新生成时构建必须失败
 - 真机验收：通知、后台保活、系统分享、文件保存必须在真机上验证，不接受模拟器结论
 
