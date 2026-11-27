@@ -105,22 +105,24 @@ fun SettingsScreen(
             }
             HorizontalDivider()
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenSubscriptions() }
-                    .padding(vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { Text("文章订阅", style = MaterialTheme.typography.bodyLarge) }
-            HorizontalDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenAlbum() }
-                    .padding(vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { Text("相册", style = MaterialTheme.typography.bodyLarge) }
-            HorizontalDivider()
+            if (com.sekerchat.android.core.ui.AppFeatures.CONTENT_SURFACES) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenSubscriptions() }
+                        .padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { Text("文章订阅", style = MaterialTheme.typography.bodyLarge) }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenAlbum() }
+                        .padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { Text("相册", style = MaterialTheme.typography.bodyLarge) }
+                HorizontalDivider()
+            }
 
             Spacer(Modifier.height(16.dp))
             Text("外观", style = MaterialTheme.typography.titleSmall)

@@ -237,6 +237,7 @@ private fun WorkspaceRoot(
             )
         }
 
+        if (com.sekerchat.android.core.ui.AppFeatures.CONTENT_SURFACES) {
         composable("subscriptions") {
             com.sekerchat.android.feature.extra.SubscriptionsScreen(
                 container = container,
@@ -264,6 +265,7 @@ private fun WorkspaceRoot(
                 container = container,
                 onBack = { navController.popBackStack() },
             )
+        }
         }
 
         composable(

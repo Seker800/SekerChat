@@ -325,9 +325,16 @@ data class CheckInRange(
 )
 
 @kotlinx.serialization.Serializable
+data class CheckInAverages(
+    val online: AttendanceAverages = AttendanceAverages(),
+    val checkIn: AttendanceAverages = AttendanceAverages(),
+)
+
+@kotlinx.serialization.Serializable
 data class CheckInPanel(
     val today: CheckInToday = CheckInToday(),
     val summary: CheckInSummary = CheckInSummary(),
+    val averages: CheckInAverages = CheckInAverages(),
     val recentRecords: List<CheckInSeriesItem> = emptyList(),
     val range: CheckInRange = CheckInRange(),
 )
