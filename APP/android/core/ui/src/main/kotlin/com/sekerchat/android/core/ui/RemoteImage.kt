@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -115,19 +116,20 @@ fun Avatar(
     name: String?,
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
+    shape: Shape = CircleShape,
 ) {
     if (!url.isNullOrBlank()) {
         RemoteImage(
             url = url,
             contentDescription = name,
-            modifier = modifier.clip(CircleShape).size(size),
+            modifier = modifier.clip(shape).size(size),
         )
         return
     }
 
     Box(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(shape)
             .background(MaterialTheme.colorScheme.primaryContainer)
             .size(size),
         contentAlignment = Alignment.Center,

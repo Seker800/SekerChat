@@ -1,11 +1,8 @@
 package com.sekerchat.android.feature.channels
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,25 +12,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,7 +39,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -72,63 +63,17 @@ fun ChannelListScreen(
     container: AppContainer,
     onOpenGroup: (String) -> Unit,
     onOpenGroupSettings: (String) -> Unit,
-    onOpenSettings: () -> Unit,
     viewModel: ChannelsViewModel = viewModel(factory = channelsViewModelFactory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var filterMenuOpen by remember { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<ChannelRowModel?>(null) }
     val sheetState = rememberModalBottomSheetState()
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Box {
-                        // The filter is a dropdown on purpose: it must read as "narrow the list",
-                        // not as a tab that changes where you are.
-                        Row(
-                            modifier = Modifier
-                                .clickable { filterMenuOpen = true }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(state.filterTitle, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = "筛选频道")
-                        }
-                        DropdownMenu(
-                            expanded = filterMenuOpen,
-                            onDismissRequest = { filterMenuOpen = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("全部频道") },
-                                onClick = {
-                                    viewModel.selectServer(null)
-                                    filterMenuOpen = false
-                                },
-                            )
-                            if (state.servers.isNotEmpty()) {
-                                HorizontalDivider()
-                            }
-                            state.servers.forEach { server ->
-                                DropdownMenuItem(
-                                    text = { Text(server.name) },
-                                    onClick = {
-                                        viewModel.selectServer(server.id)
-                                        filterMenuOpen = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "设置")
-                    }
-                },
-            )
+            // No actions here: settings has its own tab, and server switching lives in its tab.
+            TopAppBar(title = { Text("所有频道") })
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -148,17 +93,10 @@ fun ChannelListScreen(
                         onRetry = viewModel::refresh,
                     )
 
-                    state.rows.isEmpty() -> EmptyBox(
-                        if (state.filterServerId == null) {
-                            "还没有频道。下拉刷新试试。"
-                        } else {
-                            "这个服务器下还没有频道。点左上角看全部。"
-                        },
-                    )
-
+                    state.rows.isEmpty() -> EmptyBox("还没有频道。下拉刷新试试。")
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(state.rows, key = { it.group.id }) { row ->
-                            ChannelRow(
+                            ConversationRow(
                                 row = row,
                                 onOpen = { onOpenGroup(row.group.id) },
                                 onLongPress = { actionTarget = row },
@@ -183,9 +121,9 @@ fun ChannelListScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
-                if (target.trailingServerName != null) {
+                if (target.serverLabel != null) {
                     Text(
-                        text = target.trailingServerName,
+                        text = target.serverLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp),
@@ -235,7 +173,7 @@ private fun SheetAction(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChannelRow(
+private fun ConversationRow(
     row: ChannelRowModel,
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
@@ -244,10 +182,16 @@ private fun ChannelRow(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ConversationAvatar(row)
+        // Channels wear their server's icon (square); people stay round.
+        Avatar(
+            url = if (row.isDm) null else row.group.serverAvatarUrl,
+            name = if (row.isDm) row.title else (row.serverLabel ?: row.title),
+            size = 46.dp,
+            shape = if (row.isDm) CircleShape else RoundedCornerShape(14.dp),
+        )
 
         Spacer(Modifier.width(12.dp))
 
@@ -255,7 +199,6 @@ private fun ChannelRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = row.title,
-                    // The channel name is the primary thing on this screen.
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -273,43 +216,39 @@ private fun ChannelRow(
                     )
                 }
             }
-            Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = buildAnnotatedString {
-                        row.previewPrefix?.let { prefix ->
-                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                                append(prefix)
-                            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                // Server context reads as a path prefix, so nothing competes with the right edge.
+                text = buildAnnotatedString {
+                    row.serverLabel?.let { label ->
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))) {
+                            append(label)
                         }
-                        append(row.preview)
-                    },
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (row.trailingServerName != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = row.trailingServerName,
-                        // A footnote, not a second title.
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        maxLines = 1,
-                    )
-                }
-            }
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))) {
+                            append(" · ")
+                        }
+                    }
+                    append(row.preview)
+                },
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
 
-        Column(horizontalAlignment = Alignment.End) {
+        // Fixed-width right column: time on top, unread below. One straight edge for the whole list.
+        Column(
+            modifier = Modifier.widthIn(min = 56.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
             Text(
                 text = formatMessageTime(row.time),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                maxLines = 1,
             )
             if (row.group.unreadCount > 0) {
                 Spacer(Modifier.height(4.dp))
@@ -318,32 +257,5 @@ private fun ChannelRow(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ConversationAvatar(row: ChannelRowModel) {
-    if (row.isDm) {
-        // People look like people; channels look like channels. Never the same glyph.
-        Avatar(
-            url = null,
-            name = row.title,
-            size = 44.dp,
-        )
-        return
-    }
-
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = "#",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

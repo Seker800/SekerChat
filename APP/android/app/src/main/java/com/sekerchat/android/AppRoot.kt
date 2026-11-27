@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -45,6 +46,8 @@ import com.sekerchat.android.feature.auth.LoginScreen
 import com.sekerchat.android.feature.auth.ServerSetupScreen
 import com.sekerchat.android.feature.channels.ChannelListScreen
 import com.sekerchat.android.feature.channels.GroupSettingsScreen
+import com.sekerchat.android.feature.channels.ServerChannelsScreen
+import com.sekerchat.android.feature.channels.ServersScreen
 import com.sekerchat.android.feature.messages.MessageScreen
 import com.sekerchat.android.feature.settings.SettingsScreen
 import kotlinx.coroutines.flow.StateFlow
@@ -120,6 +123,9 @@ private fun WorkspaceRoot(
                 onOpenGroupSettings = { groupId ->
                     navController.navigate("groupSettings/$groupId") { launchSingleTop = true }
                 },
+                onOpenServer = { serverId ->
+                    navController.navigate("server/$serverId") { launchSingleTop = true }
+                },
                 onChangeServer = { navController.navigate("serverSetup") },
             )
         }
@@ -151,6 +157,21 @@ private fun WorkspaceRoot(
             )
         }
 
+        composable(
+            route = "server/{serverId}",
+            arguments = listOf(navArgument("serverId") { type = NavType.StringType }),
+        ) { entry ->
+            val serverId = entry.arguments?.getString("serverId") ?: return@composable
+            ServerChannelsScreen(
+                container = container,
+                serverId = serverId,
+                onBack = { navController.popBackStack() },
+                onOpenChannel = { groupId ->
+                    navController.navigate("messages/$groupId") { launchSingleTop = true }
+                },
+            )
+        }
+
         composable("serverSetup") {
             ServerSetupScreen(
                 container = container,
@@ -172,6 +193,7 @@ private fun HomeScaffold(
     onTabChange: (Int) -> Unit,
     onOpenGroup: (String) -> Unit,
     onOpenGroupSettings: (String) -> Unit,
+    onOpenServer: (String) -> Unit,
     onChangeServer: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -183,17 +205,23 @@ private fun HomeScaffold(
                     selected = tab == 0,
                     onClick = { onTabChange(0) },
                     icon = { Icon(Icons.Default.Forum, contentDescription = null) },
-                    label = { Text("消息") },
+                    label = { Text("频道") },
                 )
                 NavigationBarItem(
                     selected = tab == 1,
                     onClick = { onTabChange(1) },
-                    icon = { Icon(Icons.Default.Checklist, contentDescription = null) },
-                    label = { Text("打卡") },
+                    icon = { Icon(Icons.Default.People, contentDescription = null) },
+                    label = { Text("服务器") },
                 )
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { onTabChange(2) },
+                    icon = { Icon(Icons.Default.Checklist, contentDescription = null) },
+                    label = { Text("打卡") },
+                )
+                NavigationBarItem(
+                    selected = tab == 3,
+                    onClick = { onTabChange(3) },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                     label = { Text("设置") },
                 )
@@ -206,10 +234,14 @@ private fun HomeScaffold(
                     container = container,
                     onOpenGroup = onOpenGroup,
                     onOpenGroupSettings = onOpenGroupSettings,
-                    onOpenSettings = { onTabChange(2) },
                 )
 
-                1 -> AttendanceScreen(container = container)
+                1 -> ServersScreen(
+                    container = container,
+                    onOpenServer = onOpenServer,
+                )
+
+                2 -> AttendanceScreen(container = container)
 
                 else -> SettingsScreen(
                     container = container,
