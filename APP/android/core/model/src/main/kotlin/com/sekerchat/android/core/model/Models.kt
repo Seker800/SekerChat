@@ -151,6 +151,7 @@ data class Message(
     val mentionedUserIds: List<String> = emptyList(),
     val attachment: Attachment? = null,
     val replyTo: MessageReply? = null,
+    val readReceipt: MessageReadReceipt? = null,
     val createdAt: String,
     val sender: MessageSender? = null,
 ) {
@@ -221,6 +222,7 @@ data class UserOption(
     val email: String = "",
     val displayName: String? = null,
     val role: String? = null,
+    val avatarUrl: String? = null,
 )
 
 @kotlinx.serialization.Serializable
@@ -411,4 +413,38 @@ data class AvatarUploadResponse(val avatarUrl: String? = null)
 data class ChangePasswordRequest(
     val currentPassword: String,
     val newPassword: String,
+)
+
+
+
+@kotlinx.serialization.Serializable
+data class CreateDmRequest(val targetUserId: String)
+
+@kotlinx.serialization.Serializable
+data class DiscoverableGroup(
+    val id: String,
+    val name: String,
+    val category: String? = null,
+    val serverId: String? = null,
+    val serverAvatarUrl: String? = null,
+    val memberCount: Int = 0,
+    val isCurrentUserMember: Boolean = false,
+    val canSelfJoin: Boolean = false,
+)
+
+@kotlinx.serialization.Serializable
+data class MessageReadReceipt(
+    val totalRecipients: Int = 0,
+    val readCount: Int = 0,
+    val unreadCount: Int = 0,
+    val readBy: List<MessageReadReceiptMember> = emptyList(),
+    val unreadBy: List<MessageReadReceiptMember> = emptyList(),
+)
+
+@kotlinx.serialization.Serializable
+data class MessageReadReceiptMember(
+    val userId: String,
+    val email: String = "",
+    val displayName: String = "",
+    val avatarUrl: String? = null,
 )

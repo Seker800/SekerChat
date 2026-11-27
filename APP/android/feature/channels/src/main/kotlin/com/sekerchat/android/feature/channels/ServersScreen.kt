@@ -11,16 +11,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material3.Badge
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,7 +33,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -53,11 +60,41 @@ fun ServersScreen(
     container: AppContainer,
     activeFilter: String?,
     onSelectFilter: (String?) -> Unit,
+    onOpenGroup: (String) -> Unit,
+    onOpenDiscover: () -> Unit,
     viewModel: ServersViewModel = viewModel(factory = serversViewModelFactory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var addMenuOpen by remember { mutableStateOf(false) }
+    var showCreateChannel by remember { mutableStateOf(false) }
+    var showStartDm by remember { mutableStateOf(false) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("服务器") }) }) { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("服务器") },
+                actions = {
+                    IconButton(onClick = { addMenuOpen = true }) {
+                        Icon(Icons.Default.Add, contentDescription = "新建")
+                    }
+                    DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("新建频道") },
+                            onClick = { addMenuOpen = false; showCreateChannel = true },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("发起私聊") },
+                            onClick = { addMenuOpen = false; showStartDm = true },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("发现频道") },
+                            onClick = { addMenuOpen = false; onOpenDiscover() },
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (state.error != null) {
                 InlineNotice(state.error.orEmpty(), isError = true)
@@ -206,6 +243,66 @@ fun ServersScreen(
                 }
             }
         }
+    }
+
+    if (showCreateChannel) {
+        CreateChannelDialog(
+            busy = state.creating,
+            error = state.actionError,
+            onConfirm = { name ->
+                viewModel.createChannel(name) { groupId ->
+                    showCreateChannel = false
+                    onOpenGroup(groupId)
+                }
+            },
+            onDismiss = { showCreateChannel = false; viewModel.clearActionError() },
+        )
+    }
+
+    if (showStartDm) {
+        StartDirectMessageDialog(
+            candidates = state.dmCandidates,
+            busy = state.creating,
+            error = state.actionError,
+            onLoad = viewModel::loadDmCandidates,
+            onPick = { userId ->
+                viewModel.startDirectMessage(userId) { groupId ->
+                    showStartDm = false
+                    onOpenGroup(groupId)
+                }
+            },
+            onDismiss = { showStartDm = false; viewModel.clearActionError() },
+        )
+    }
+
+    if (showCreateChannel) {
+        CreateChannelDialog(
+            busy = state.creating,
+            error = state.actionError,
+            onConfirm = { name ->
+                viewModel.createChannel(name) { groupId ->
+                    showCreateChannel = false
+                    onOpenGroup(groupId)
+                }
+            },
+            onDismiss = { showCreateChannel = false; viewModel.clearActionError() },
+        )
+    }
+
+    if (showStartDm) {
+        StartDirectMessageDialog(
+            candidates = state.dmCandidates,
+            busy = state.creating,
+            error = state.actionError,
+            onLoad = viewModel::loadDmCandidates,
+            onPick = { userId ->
+                viewModel.startDirectMessage(userId) { groupId ->
+                    showStartDm = false
+                    onOpenGroup(groupId)
+                }
+            },
+            onDismiss = { showStartDm = false; viewModel.clearActionError() },
+        )
     }
 }
 

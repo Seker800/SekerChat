@@ -210,6 +210,9 @@ class MessagesRepository(
         mentionedUserIds = message.mentionedUserIds.joinToString(","),
         attachmentJson = message.attachment?.let { SekerChatJson.encodeToString(Attachment.serializer(), it) },
         replyToJson = message.replyTo?.let { SekerChatJson.encodeToString(MessageReply.serializer(), it) },
+        readReceiptJson = message.readReceipt?.let {
+            SekerChatJson.encodeToString(com.sekerchat.android.core.model.MessageReadReceipt.serializer(), it)
+        },
         createdAt = message.createdAt,
         eventSequence = message.eventSequence,
     )
@@ -229,6 +232,14 @@ class MessagesRepository(
         },
         replyTo = replyToJson?.let {
             runCatching { SekerChatJson.decodeFromString(MessageReply.serializer(), it) }.getOrNull()
+        },
+        readReceipt = readReceiptJson?.let {
+            runCatching {
+                SekerChatJson.decodeFromString(
+                    com.sekerchat.android.core.model.MessageReadReceipt.serializer(),
+                    it,
+                )
+            }.getOrNull()
         },
         createdAt = createdAt,
         sender = MessageSender(

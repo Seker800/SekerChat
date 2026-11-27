@@ -106,6 +106,38 @@ class GroupsRepository(
         refreshGroup(groupId)
     }
 
+    /** Creates a channel and returns it; the caller navigates into it. */
+    suspend fun createGroup(name: String, serverId: String?): Result<String> = runCatching {
+        val group = apiCall {
+            client.api().createGroup(
+                com.sekerchat.android.core.model.CreateGroupRequest(name = name, serverId = serverId),
+            )
+        }
+        syncAll()
+        group.id
+    }
+
+    /** Opens (or creates) the direct conversation with a member. */
+    suspend fun openDirectMessage(targetUserId: String): Result<String> = runCatching {
+        val group = apiCall {
+            client.api().createDm(com.sekerchat.android.core.model.CreateDmRequest(targetUserId))
+        }
+        syncAll()
+        group.id
+    }
+
+    suspend fun directMessageCandidates(): Result<List<com.sekerchat.android.core.model.UserOption>> =
+        runCatching { apiCall { client.api().dmCandidates() } }
+
+    suspend fun discoverGroups(): Result<List<com.sekerchat.android.core.model.DiscoverableGroup>> =
+        runCatching { apiCall { client.api().discoverableGroups() } }
+
+    suspend fun joinGroup(groupId: String): Result<String> = runCatching {
+        val group = apiCall { client.api().joinGroup(groupId) }
+        syncAll()
+        group.id
+    }
+
     suspend fun leave(groupId: String) {
         apiCall { client.api().leaveGroup(groupId) }
         syncAll()

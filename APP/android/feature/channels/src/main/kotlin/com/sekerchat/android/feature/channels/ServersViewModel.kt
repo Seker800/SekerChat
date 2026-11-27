@@ -25,6 +25,9 @@ data class ServersUiState(
     val rows: List<ServerRowModel> = emptyList(),
     val directMessageCount: Int = 0,
     val directMessageUnread: Int = 0,
+    val creating: Boolean = false,
+    val actionError: String? = null,
+    val dmCandidates: List<com.sekerchat.android.core.model.UserOption> = emptyList(),
 )
 
 /** The "contacts" tab: servers are picked here, which is why the home list needs no dropdown. */
@@ -72,6 +75,57 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
                 syncing = false,
                 error = result.exceptionOrNull()?.let { it.message ?: "同步失败，请下拉重试。" },
             )
+        }
+    }
+    fun clearActionError() {
+        _status.value = _status.value.copy(actionError = null)
+    }
+
+    /** Creates a channel and reports the new id so the caller can open it. */
+    fun createChannel(name: String, onCreated: (String) -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || _status.value.creating) return
+        viewModelScope.launch {
+            _status.value = _status.value.copy(creating = true, actionError = null)
+            container.groups.createGroup(trimmed, null)
+                .onSuccess { groupId ->
+                    _status.value = _status.value.copy(creating = false)
+                    onCreated(groupId)
+                }
+                .onFailure { error ->
+                    _status.value = _status.value.copy(
+                        creating = false,
+                        actionError = error.message ?: "创建失败，请重试。",
+                    )
+                }
+        }
+    }
+
+    fun loadDmCandidates() {
+        viewModelScope.launch {
+            container.groups.directMessageCandidates()
+                .onSuccess { people -> _status.value = _status.value.copy(dmCandidates = people) }
+                .onFailure { error ->
+                    _status.value = _status.value.copy(actionError = error.message ?: "加载联系人失败。")
+                }
+        }
+    }
+
+    fun startDirectMessage(userId: String, onOpened: (String) -> Unit) {
+        if (_status.value.creating) return
+        viewModelScope.launch {
+            _status.value = _status.value.copy(creating = true, actionError = null)
+            container.groups.openDirectMessage(userId)
+                .onSuccess { groupId ->
+                    _status.value = _status.value.copy(creating = false)
+                    onOpened(groupId)
+                }
+                .onFailure { error ->
+                    _status.value = _status.value.copy(
+                        creating = false,
+                        actionError = error.message ?: "打开发消息失败。",
+                    )
+                }
         }
     }
 }

@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
         PendingSendEntity::class,
         CurrentUserEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class SekerChatDatabase : RoomDatabase() {

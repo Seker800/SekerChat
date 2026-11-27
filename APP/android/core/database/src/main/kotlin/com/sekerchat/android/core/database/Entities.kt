@@ -53,6 +53,7 @@ data class MessageEntity(
     val mentionedUserIds: String,
     val attachmentJson: String?,
     val replyToJson: String?,
+    val readReceiptJson: String?,
     val createdAt: String,
     val eventSequence: String?,
 )

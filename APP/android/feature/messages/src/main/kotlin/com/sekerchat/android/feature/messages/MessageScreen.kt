@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.OpenInNew
@@ -59,6 +60,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -122,6 +124,7 @@ fun MessageScreen(
 
     var editing by remember { mutableStateOf<Message?>(null) }
     var replyTarget by remember { mutableStateOf<Message?>(null) }
+    var receiptDialog by remember { mutableStateOf<com.sekerchat.android.core.model.MessageReadReceipt?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     var confirmRevoke by remember { mutableStateOf<Message?>(null) }
     var attachPanelOpen by remember { mutableStateOf(false) }
@@ -244,6 +247,23 @@ fun MessageScreen(
             )
         },
         AttachmentMenuAction(Icons.Default.Folder, "文件") { filePicker.launch("*/*") },
+        AttachmentMenuAction(Icons.Default.ContentPaste, "粘贴") {
+            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+            val uri = clipboard?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.uri
+                ?.takeIf { (context.contentResolver.getType(it) ?: "").startsWith("image/") }
+            if (uri != null) {
+                viewModel.sendAttachment(uri)
+            } else {
+                android.widget.Toast.makeText(
+                    context,
+                    "剪贴板里没有图片",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
     )
 
     Scaffold(
@@ -354,6 +374,7 @@ fun MessageScreen(
                                     onEdit = { editing = entry.message },
                                     onRevoke = { confirmRevoke = entry.message },
                                     onReply = { replyTarget = entry.message },
+                                    onShowReceipt = { receiptDialog = it },
                                 )
 
                                 is TimelineItem.Pending -> PendingBubble(
@@ -403,6 +424,10 @@ fun MessageScreen(
             actions = menuFor(viewingAttachment),
             onDismiss = { viewing = null },
         )
+    }
+
+    receiptDialog?.let { receipt ->
+        ReadReceiptDialog(receipt = receipt, onDismiss = { receiptDialog = null })
     }
 
     val editingMessage = editing
@@ -501,6 +526,7 @@ private fun MessageBubble(
     onEdit: () -> Unit,
     onRevoke: () -> Unit,
     onReply: () -> Unit,
+    onShowReceipt: (com.sekerchat.android.core.model.MessageReadReceipt) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -643,6 +669,25 @@ private fun MessageBubble(
                             },
                         )
                     }
+                }
+            }
+
+            if (isMine) {
+                val receipt = message.readReceipt
+                if (receipt != null && receipt.totalRecipients > 0) {
+                    val label = when {
+                        receipt.readCount >= receipt.totalRecipients -> "全部已读"
+                        receipt.readCount > 0 -> "已读 ${receipt.readCount}/${receipt.totalRecipients}"
+                        else -> "未读"
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable { onShowReceipt(receipt) }
+                            .padding(bottom = 2.dp),
+                    )
                 }
             }
 
@@ -1000,6 +1045,58 @@ private fun MentionSuggestionList(members: List<GroupMember>, onPick: (GroupMemb
             }
         }
     }
+}
+
+@Composable
+private fun ReadReceiptDialog(
+    receipt: com.sekerchat.android.core.model.MessageReadReceipt,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("已读回执") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = "已读 ${receipt.readCount}/${receipt.totalRecipients}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                receipt.readBy.forEach { member ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(
+                            url = member.avatarUrl,
+                            name = member.displayName.ifBlank { member.email },
+                            size = 28.dp,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = member.displayName.ifBlank { member.email },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                if (receipt.unreadCount > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "还有 ${receipt.unreadCount} 人未读",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
 }
 
 @Composable

@@ -133,6 +133,9 @@ private fun WorkspaceRoot(
                 onOpenProfile = {
                     navController.navigate("profile") { launchSingleTop = true }
                 },
+                onOpenDiscover = {
+                    navController.navigate("discover") { launchSingleTop = true }
+                },
                 onChangeServer = { navController.navigate("serverSetup") },
             )
         }
@@ -168,6 +171,16 @@ private fun WorkspaceRoot(
             }
         }
 
+        composable("discover") {
+            com.sekerchat.android.feature.channels.DiscoverScreen(
+                container = container,
+                onBack = { navController.popBackStack() },
+                onOpenGroup = { groupId ->
+                    navController.navigate("messages/$groupId") { launchSingleTop = true }
+                },
+            )
+        }
+
         composable("profile") {
             com.sekerchat.android.feature.settings.ProfileScreen(
                 container = container,
@@ -197,6 +210,7 @@ private fun HomeScaffold(
     onOpenGroup: (String) -> Unit,
     onOpenGroupSettings: (String) -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenDiscover: () -> Unit,
     onChangeServer: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -265,6 +279,8 @@ private fun HomeScaffold(
                         filterKey = if (filterKey == key) null else key
                         onTabChange(0)
                     },
+                    onOpenGroup = onOpenGroup,
+                    onOpenDiscover = onOpenDiscover,
                 )
 
                 2 -> AttendanceScreen(container = container)

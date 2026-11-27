@@ -28,15 +28,17 @@ import com.sekerchat.android.core.model.RequestCodeResponse
 import com.sekerchat.android.core.model.Server
 import com.sekerchat.android.core.model.TokenSession
 import com.sekerchat.android.core.model.UpdateGroupRequest
+import com.sekerchat.android.core.model.UserOption
 import com.sekerchat.android.core.model.UpdateMemberRoleRequest
 import com.sekerchat.android.core.model.UpdateNotificationsRequest
 import com.sekerchat.android.core.model.AvatarUploadResponse
+import com.sekerchat.android.core.model.CreateDmRequest
+import com.sekerchat.android.core.model.DiscoverableGroup
 import com.sekerchat.android.core.model.ChangePasswordRequest
 import com.sekerchat.android.core.model.UpdateProfileRequest
 import com.sekerchat.android.core.model.UploadPartResponse
 import com.sekerchat.android.core.model.UploadSession
 import com.sekerchat.android.core.model.UploadedParts
-import com.sekerchat.android.core.model.UserOption
 import com.sekerchat.android.core.model.VerifyCodeRequest
 import kotlinx.serialization.json.JsonObject
 import okhttp3.MultipartBody
@@ -92,6 +94,18 @@ interface SekerChatApi {
     suspend fun revokeAppDevice(@Path("deviceTokenId") deviceTokenId: String)
 
     // ---- users ----
+
+    @GET("users/dm-candidates")
+    suspend fun dmCandidates(): List<UserOption>
+
+    @POST("dm")
+    suspend fun createDm(@Body body: CreateDmRequest): Group
+
+    @GET("groups/admin/discovery")
+    suspend fun discoverableGroups(): List<DiscoverableGroup>
+
+    @POST("groups/{groupId}/admin/join")
+    suspend fun joinGroup(@Path("groupId") groupId: String): Group
 
     @GET("users/me")
     suspend fun currentUser(): CurrentUser
