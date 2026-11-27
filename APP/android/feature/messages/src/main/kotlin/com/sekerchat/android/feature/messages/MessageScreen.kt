@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
@@ -564,6 +565,7 @@ private fun MessageBubble(
                                 onOpenImage = onOpenImage,
                                 onOpenFile = onOpenFile,
                                 menuActions = menuActions,
+                                onQuote = onReply,
                             )
                         }
                         message.replyTo?.let { quoted ->
@@ -709,6 +711,7 @@ private fun AttachmentView(
     onOpenImage: (Attachment) -> Unit,
     onOpenFile: (Attachment) -> Unit,
     menuActions: (Attachment) -> List<AttachmentMenuAction>,
+    onQuote: () -> Unit,
 ) {
     var menuAnchor by remember(attachment.id) { mutableStateOf<Offset?>(null) }
     if (attachment.isImage) {
@@ -796,7 +799,8 @@ private fun AttachmentView(
         AttachmentMenu(
             anchorX = anchor.x,
             anchorY = anchor.y,
-            actions = menuActions(attachment),
+            actions = menuActions(attachment) +
+                AttachmentMenuAction(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Reply, "引用", onQuote),
             onDismiss = { menuAnchor = null },
         )
     }
