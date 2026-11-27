@@ -32,6 +32,7 @@ import com.sekerchat.android.core.model.UserOption
 import com.sekerchat.android.core.model.UpdateMemberRoleRequest
 import com.sekerchat.android.core.model.UpdateNotificationsRequest
 import com.sekerchat.android.core.model.AvatarUploadResponse
+import com.sekerchat.android.core.model.PasswordLoginRequest
 import com.sekerchat.android.core.model.CreateDmRequest
 import com.sekerchat.android.core.model.DiscoverableGroup
 import com.sekerchat.android.core.model.ChangePasswordRequest
@@ -67,6 +68,9 @@ interface SekerChatApi {
 
     @POST("auth/token/request-code")
     suspend fun requestCode(@Body body: EmailRequest): RequestCodeResponse
+
+    @POST("auth/token/login")
+    suspend fun passwordLogin(@Body body: PasswordLoginRequest): TokenSession
 
     @POST("auth/token/verify-code")
     suspend fun verifyCode(@Body body: VerifyCodeRequest): TokenSession

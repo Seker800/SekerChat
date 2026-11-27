@@ -13,6 +13,8 @@ data class AuthUiState(
     val serverUrl: String = "",
     val serverReady: Boolean = false,
     val email: String = "",
+    val password: String = "",
+    val usePassword: Boolean = true,
     val code: String = "",
     val codeRequested: Boolean = false,
     val debugCode: String? = null,
@@ -20,7 +22,7 @@ data class AuthUiState(
     val error: String? = null,
 )
 
-/** Server address + email-code sign-in. Deliberately two steps, mirroring how people log in here. */
+/** Server address + sign-in. Password is the default; the code flow only needs a mail server. */
 class AuthViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _state = MutableStateFlow(AuthUiState(serverUrl = container.address.origin))
@@ -48,6 +50,29 @@ class AuthViewModel(private val container: AppContainer) : ViewModel() {
 
     fun updateEmail(value: String) {
         _state.value = _state.value.copy(email = value, error = null)
+    }
+
+    fun setUsePassword(value: Boolean) {
+        _state.value = _state.value.copy(usePassword = value, error = null)
+    }
+
+    fun updatePassword(value: String) {
+        _state.value = _state.value.copy(password = value, error = null)
+    }
+
+    /** Email + password: the only mode that works on a server without a mail transport. */
+    fun loginWithPassword() {
+        val email = _state.value.email.trim()
+        val password = _state.value.password
+        if (email.isEmpty() || password.isEmpty() || _state.value.busy) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            runCatching { container.session.loginWithPassword(email, password) }
+                .onSuccess { _state.value = _state.value.copy(busy = false, error = null) }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(busy = false, error = error.displayMessage())
+                }
+        }
     }
 
     fun updateCode(value: String) {

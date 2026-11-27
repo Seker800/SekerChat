@@ -351,6 +351,9 @@ data class CurrentUser(
 )
 
 @kotlinx.serialization.Serializable
+data class PasswordLoginRequest(val email: String, val password: String)
+
+@kotlinx.serialization.Serializable
 data class EmailRequest(val email: String)
 
 @kotlinx.serialization.Serializable

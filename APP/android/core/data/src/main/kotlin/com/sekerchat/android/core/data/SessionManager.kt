@@ -4,6 +4,8 @@ import com.sekerchat.android.core.database.CurrentUserEntity
 import com.sekerchat.android.core.database.SekerChatDatabase
 import com.sekerchat.android.core.model.AppDeviceRequest
 import com.sekerchat.android.core.model.CurrentUser
+import com.sekerchat.android.core.model.PasswordLoginRequest
+import com.sekerchat.android.core.model.TokenSession
 import com.sekerchat.android.core.model.EmailRequest
 import com.sekerchat.android.core.model.VerifyCodeRequest
 import com.sekerchat.android.core.network.ApiException
@@ -144,10 +146,22 @@ class SessionManager(
         client.api().requestCode(EmailRequest(email.trim())).debugCode
     }
 
+    /** Email + password, the same flow the web client uses. Works without any mail transport. */
+    suspend fun loginWithPassword(email: String, password: String) {
+        val session = apiCall {
+            client.api().passwordLogin(PasswordLoginRequest(email.trim(), password))
+        }
+        finishSignIn(session)
+    }
+
     suspend fun verifyCode(email: String, code: String) {
         val session = apiCall {
             client.api().verifyCode(VerifyCodeRequest(email.trim(), code.trim()))
         }
+        finishSignIn(session)
+    }
+
+    private suspend fun finishSignIn(session: TokenSession) {
         store.saveTokens(session.accessToken, session.refreshToken)
         ensureAppDevice()
 

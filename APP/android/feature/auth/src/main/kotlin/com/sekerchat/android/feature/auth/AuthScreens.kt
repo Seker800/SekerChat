@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -129,7 +131,37 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (!state.codeRequested) {
+            if (state.usePassword) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = state.password,
+                    onValueChange = viewModel::updatePassword,
+                    label = { Text("密码") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { viewModel.loginWithPassword() }),
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = viewModel::loginWithPassword,
+                    enabled = !state.busy && state.email.contains('@') && state.password.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (state.busy) "正在登录…" else "登录")
+                }
+                TextButton(
+                    onClick = { viewModel.setUsePassword(false) },
+                    enabled = !state.busy,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("改用验证码登录")
+                }
+            } else if (!state.codeRequested) {
                 Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = viewModel::requestCode,
@@ -137,6 +169,13 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(if (state.busy) "正在发送…" else "发送验证码")
+                }
+                TextButton(
+                    onClick = { viewModel.setUsePassword(true) },
+                    enabled = !state.busy,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("改用密码登录")
                 }
             } else {
                 Spacer(Modifier.height(12.dp))
