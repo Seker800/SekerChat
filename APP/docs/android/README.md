@@ -454,3 +454,107 @@ Activity/Subscriptions/Album/Share/AttendanceReport），页面改为依赖 `con
 | 导出的启动页接受任意会话 id | 导航前校验为 UUID，否则忽略                                    |
 | 分享链接进剪贴板            | Android 13+ 标记为敏感内容，系统不显示预览                     |
 | 草稿进程被杀即丢            | `Draft` 表持久化，启动时回填现有的内存 `DraftStore`            |
+
+### 15.9 架构债的修法（设计稿）
+
+原则：**只加接缝，不改形状**。每一项都要求"新增的机制只有一处实现"，不产生并行方案。
+
+#### 一、离线：一个 `RemoteCache` 接缝，而不是每页各写缓存
+
+现状：7 个只读页面直连接口，断网即报错；聊天走 Room 有缓存，两条路径行为不一致。
+
+做法：`core:data` 加一张表和一个函数。
+
+```kotlin
+@Entity(tableName = "RemoteSnapshot")
+data class RemoteSnapshotEntity(
+    @PrimaryKey val key: String,   // "artifacts:<groupId>" / "album:page1"
+    val body: String,
+    val fetchedAt: Long,
+)
+
+class RemoteCache(db: SekerChatDatabase, private val json: Json) {
+    /** 先给缓存，再尝试刷新；刷新失败时保留旧快照。 */
+    suspend fun <T> load(
+        key: String,
+        serializer: KSerializer<T>,
+        fetch: suspend () -> T,
+    ): Cached<T> {
+        val fresh = runCatching { fetch() }
+        return if (fresh.isSuccess) {
+            db.remoteSnapshotDao().put(key, json.encodeToString(serializer, fresh.getOrThrow()))
+            Cached(fresh.getOrThrow(), stale = false)
+        } else {
+            val cached = db.remoteSnapshotDao().get(key)
+                ?: throw fresh.exceptionOrNull()!!
+            Cached(json.decodeFromString(serializer, cached.body), stale = true)
+        }
+    }
+}
+```
+
+页面侧只改一行：
+
+```kotlin
+val result = container.remoteCache.load("artifacts:$groupId", ArtifactList.serializer()) {
+    api.artifacts(groupId)
+}
+```
+
+**为什么优雅**：缓存逻辑只有一份、与页面数量无关；页面不需要变成仓库，也不需要各自的 DAO；
+未来任何只读接口都是同一行代码。附带好处：`Cached.stale` 可以让 UI 显示"离线数据"角标。
+
+#### 二、`MessageScreen` 拆分：按"是否持有状态"切
+
+1200+ 行里混了三类东西，切分依据不是行数而是**状态所有权**：
+
+| 新文件             | 内容                               | 是否持有 ViewModel                  |
+| ------------------ | ---------------------------------- | ----------------------------------- |
+| `MessageList.kt`   | 时间线 + 气泡 + 日期分隔           | 否（纯参数 + 回调）                 |
+| `ComposerBar.kt`   | 输入框、附件面板、引用条、提及候选 | 否（状态由 `ComposerUiState` 传入） |
+| `MessageSheets.kt` | 编辑/撤回/已读/大图                | 否（`visible` 与回调）              |
+| `MessageScreen.kt` | 只保留 VM 接线与"当前显示哪个弹层" | 是                                  |
+
+**为什么优雅**：状态只有一个所有者，抽出去的都是无状态 UI，不会再出现"两处都能改状态"的裂缝。
+
+#### 三、JSON 收敛：DTO 进 `core:model`，解析器只留一份
+
+- 给 `feature:attendance`、`feature:extra` 补 `kotlin-serialization` 插件（extra 已有）。
+- 所有 DTO 放进 `core:model`，与现有模型同源；删除 `ExtraJson.kt`、`ExtraWire.kt`
+  和 `AttendanceReportApi.kt` 里的手写解析。
+- `core:model` 把 `kotlinx-serialization-json` 从 `implementation` 改成 `api`，
+  下游模块不需要各自声明依赖。
+
+**为什么优雅**：契约由编译期保证，字段改名会同时暴露所有使用点，而不是运行时静默变成默认值。
+
+#### 四、数据库：基线上线一次，此后只做增量迁移
+
+1. 开启 schema 导出（Room Gradle 插件，`schemaDirectory` 指向 `core/database/schemas`），把 schema 提交进仓库。
+2. 当前 v4 已经清过数据，所以把 v5 定为**新基线**，`fallbackToDestructiveMigration` 只对"升级到未记录版本"保留一次。
+3. 之后每次改表写 4~6 行 `ALTER TABLE ... ADD COLUMN` 的 `Migration`。
+
+**为什么优雅**：迁移文件随 schema 一起受版本控制，破坏性迁移从"常态"变成"一次性例外"。
+
+#### 五、隐藏功能与死代码：交给 R8，而不是手工删
+
+`AppFeatures` 用 `const val` 声明，Kotlin 会内联常量，release 构建在 `isMinifyEnabled=true`
+且无反射引用时会整体裁掉分支与被引用的类。因此：
+
+- 保留开关，release 包体积不受影响；
+- 只需要在 release 构建配置里确认 `isMinifyEnabled = true` + `isShrinkResources = true`。
+
+**为什么优雅**：功能"关着"与"删掉"的差别只剩一行常量，重开成本为零。
+
+#### 六、@提及光标：输入框用 `TextFieldValue`，草稿仍是 `String`
+
+- `ComposerBar` 内部持有 `TextFieldValue`（光标位置只有它知道）。
+- 草稿仍以 `String` 存进 `DraftStore`，两者用 `LaunchedEffect` 单向同步。
+- 提及查询改用 `value.selection.start` 之前的那段文本。
+
+**为什么优雅**：光标状态留在它该在的地方，草稿层不需要理解光标。
+
+#### 落地顺序
+
+先做 **四（迁移基线）** 和 **三（JSON 收敛）**——它们只动数据层、不改 UI，风险最低；
+再做 **一（RemoteCache）**，页面逐个受益；最后做 **二（拆分 MessageScreen）**，
+纯移动代码、可独立验证。**五、六** 随时可插。
