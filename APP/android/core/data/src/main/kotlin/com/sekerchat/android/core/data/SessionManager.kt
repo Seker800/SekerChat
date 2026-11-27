@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -58,23 +59,62 @@ class SessionManager(
             return
         }
 
-        val user = runCatching { apiCall { client.api().currentUser() } }
-            .getOrElse {
-                val refreshed = withContext(Dispatchers.IO) { client.refreshBlocking() }
-                if (!refreshed) {
-                    store.clear()
-                    _state.value = SessionState.LoggedOut
-                    return
-                }
-                runCatching { apiCall { client.api().currentUser() } }.getOrElse {
-                    store.clear()
-                    _state.value = SessionState.LoggedOut
-                    return
-                }
+        val user = try {
+            apiCall { client.api().currentUser() }
+        } catch (error: ApiException) {
+            if (error.status != 401) {
+                // The server did not reject us; we are just offline. Keep the session.
+                restoreFromCache()
+                return
             }
+            val refreshed = withContext(Dispatchers.IO) { client.refreshBlocking() }
+            if (!refreshed) {
+                store.clear()
+                _state.value = SessionState.LoggedOut
+                return
+            }
+            try {
+                apiCall { client.api().currentUser() }
+            } catch (second: ApiException) {
+                if (second.status == 401) {
+                    store.clear()
+                    _state.value = SessionState.LoggedOut
+                } else {
+                    restoreFromCache()
+                }
+                return
+            } catch (_: Exception) {
+                restoreFromCache()
+                return
+            }
+        } catch (_: Exception) {
+            restoreFromCache()
+            return
+        }
 
         cacheUser(user)
         _state.value = SessionState.LoggedIn(user)
+    }
+
+    /**
+     * Offline start: the cached identity is enough to browse cached conversations.
+     * Tokens are kept so the session recovers as soon as the network returns.
+     */
+    private suspend fun restoreFromCache() {
+        val cached = database.currentUserDao().observe().firstOrNull()
+        _state.value = if (cached == null) {
+            SessionState.LoggedOut
+        } else {
+            SessionState.LoggedIn(
+                CurrentUser(
+                    id = cached.id,
+                    email = cached.email,
+                    displayName = cached.displayName,
+                    avatarUrl = cached.avatarUrl,
+                    role = cached.role,
+                ),
+            )
+        }
     }
 
     /** Validates and saves a new server address. Returns the normalised origin. */
