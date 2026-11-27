@@ -118,7 +118,29 @@ private fun WorkspaceRoot(
         }
     }
 
-    NavHost(navController = navController, startDestination = "home") {
+    // Push/pop horizontally like a native messenger: the next screen slides in from the right,
+    // and dismissing it slides back to the right instead of appearing instantly.
+    val slideSpec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 260)
+    NavHost(
+        navController = navController,
+        startDestination = "home",
+        enterTransition = {
+            androidx.compose.animation.slideInHorizontally(slideSpec) { it } +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))
+        },
+        exitTransition = {
+            androidx.compose.animation.slideOutHorizontally(slideSpec) { -it / 4 } +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+        },
+        popEnterTransition = {
+            androidx.compose.animation.slideInHorizontally(slideSpec) { -it / 4 } +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))
+        },
+        popExitTransition = {
+            androidx.compose.animation.slideOutHorizontally(slideSpec) { it } +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+        },
+    ) {
         composable("home") {
             HomeScaffold(
                 container = container,
