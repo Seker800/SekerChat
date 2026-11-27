@@ -49,6 +49,24 @@ class RemoteCache(
         throw fresh.exceptionOrNull() ?: IllegalStateException("加载失败")
     }
 
+    /**
+     * Raw-payload variant for endpoints whose screens still parse JSON by hand.
+     *
+     * Caching at the transport layer lets those screens get offline behaviour without first
+     * migrating their DTOs; when they move to typed DTOs this call is swapped for [load].
+     */
+    suspend fun loadRaw(key: String, fetch: suspend () -> String): Cached<String> {
+        val fresh = runCatching { fetch() }
+        fresh.onSuccess { body ->
+            runCatching {
+                dao.put(RemoteSnapshotEntity(key = key, body = body, fetchedAt = System.currentTimeMillis()))
+            }
+            return Cached(body, stale = false)
+        }
+        dao.body(key)?.let { return Cached(it, stale = true) }
+        throw fresh.exceptionOrNull() ?: IllegalStateException("加载失败")
+    }
+
     /** Drops every snapshot; called on sign-out so cached server content does not outlive the session. */
     suspend fun clear() {
         dao.clear()

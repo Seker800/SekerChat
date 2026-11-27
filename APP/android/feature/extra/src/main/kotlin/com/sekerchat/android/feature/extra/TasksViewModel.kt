@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.network.apiCall
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -95,7 +96,9 @@ class TasksViewModel(
     }
 
     private suspend fun fetchTasks(): List<ExtraTask> {
-        val body = apiCall { api.listTasks(groupId) }
+        val body = container.remoteCache.loadRaw("tasks:$groupId") {
+            apiCall { api.listTasks(groupId) }.string()
+        }.value.toResponseBody(null)
         val array = body.arrayOrNull() ?: throw IllegalStateException("任务数据解析失败。")
         return parseTasks(array)
     }

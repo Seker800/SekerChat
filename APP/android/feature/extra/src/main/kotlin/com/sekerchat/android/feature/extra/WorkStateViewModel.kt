@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.network.apiCall
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -63,7 +64,9 @@ class WorkStateViewModel(
                 notice = null,
             )
             runCatching {
-                val workState = apiCall { api.getWorkState(groupId) }
+                val workState = container.remoteCache.loadRaw("workstate:$groupId") {
+                    apiCall { api.getWorkState(groupId) }.string()
+                }.value.toResponseBody(null)
                     .objectOrNull()
                     ?.let(ExtraWorkState::fromJson)
                     ?: throw IllegalStateException("工作状态解析失败。")
@@ -156,7 +159,9 @@ class WorkStateViewModel(
                         },
                     )
                 }
-                val workState = apiCall { api.getWorkState(groupId) }
+                val workState = container.remoteCache.loadRaw("workstate:$groupId") {
+                    apiCall { api.getWorkState(groupId) }.string()
+                }.value.toResponseBody(null)
                     .objectOrNull()
                     ?.let(ExtraWorkState::fromJson)
                     ?: throw IllegalStateException("工作状态解析失败。")

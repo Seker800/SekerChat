@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.network.apiCall
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +80,9 @@ class ArtifactsViewModel(
     }
 
     private suspend fun fetchArtifacts(): List<ExtraArtifact> {
-        val body = apiCall { api.listArtifacts(groupId) }
+        val body = container.remoteCache.loadRaw("artifacts:$groupId") {
+            apiCall { api.listArtifacts(groupId) }.string()
+        }.value.toResponseBody(null)
         val array = body.arrayOrNull() ?: throw IllegalStateException("群产物数据解析失败。")
         return parseArtifacts(array)
     }

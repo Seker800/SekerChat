@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.network.apiCall
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +73,9 @@ class ActivityCalendarViewModel(
                 error = null,
             )
             runCatching {
-                val body = apiCall { api.getActivity(groupId) }
+                val body = container.remoteCache.loadRaw("activity:$groupId") {
+                    apiCall { api.getActivity(groupId) }.string()
+                }.value.toResponseBody(null)
                 val payload = body.objectOrNull() ?: throw IllegalStateException("活跃数据解析失败。")
                 parseActivityDays(payload)
             }.onSuccess { days ->

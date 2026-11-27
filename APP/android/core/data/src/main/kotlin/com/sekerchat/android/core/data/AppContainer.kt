@@ -55,7 +55,7 @@ class AppContainer(context: Context) {
     )
 
     val files: FilesRepository = FilesRepository(appContext, client)
-    val attendance: AttendanceRepository = AttendanceRepository(client)
+    val attendance: AttendanceRepository = AttendanceRepository(client, remoteCache)
     val activeGroup: ActiveGroupTracker = ActiveGroupTracker()
 
     /** True while any activity is resumed; notifications are silenced for the visible conversation. */
