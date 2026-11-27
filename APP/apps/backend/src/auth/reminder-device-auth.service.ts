@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,6 +16,10 @@ import type {
 
 const REALTIME_TICKET_TTL_MS = 60_000;
 const TICKET_RETENTION_MS = 24 * 60 * 60 * 1_000;
+
+/** Distinguishes which client family owns a long-lived device credential. */
+export const REMINDER_CLIENT_TYPE = 'reminder';
+export const APP_CLIENT_TYPE = 'android';
 
 @Injectable()
 export class ReminderDeviceAuthService {
@@ -33,22 +42,25 @@ export class ReminderDeviceAuthService {
     userId: string,
     deviceName: string,
     knownUser?: ReminderDeviceSession['user'],
+    clientType: string = REMINDER_CLIENT_TYPE,
   ): Promise<ReminderDeviceSession> {
     const normalizedDeviceName = this.normalizeDeviceName(deviceName);
     const deviceToken = randomBytes(32).toString('base64url');
     const tokenHash = this.hashToken(deviceToken);
-    const user = knownUser ?? await this.prismaService.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { id: true, email: true, displayName: true, role: true },
-    });
+    const user =
+      knownUser ??
+      (await this.prismaService.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { id: true, email: true, displayName: true, role: true },
+      }));
 
     const reminderDevice = await this.prismaService.$transaction(async (tx) => {
       await tx.reminderDeviceToken.updateMany({
-        where: { userId, deviceName: normalizedDeviceName, revokedAt: null },
+        where: { userId, deviceName: normalizedDeviceName, clientType, revokedAt: null },
         data: { revokedAt: new Date() },
       });
       return tx.reminderDeviceToken.create({
-        data: { userId, deviceName: normalizedDeviceName, tokenHash },
+        data: { userId, deviceName: normalizedDeviceName, tokenHash, clientType },
       });
     });
 
@@ -138,9 +150,9 @@ export class ReminderDeviceAuthService {
     });
   }
 
-  async listDevices(userId: string) {
+  async listDevices(userId: string, clientType: string = REMINDER_CLIENT_TYPE) {
     return this.prismaService.reminderDeviceToken.findMany({
-      where: { userId },
+      where: { userId, clientType },
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
@@ -153,21 +165,30 @@ export class ReminderDeviceAuthService {
     });
   }
 
-  async revokeDevice(userId: string, deviceTokenId: string, now = new Date()): Promise<void> {
+  async revokeDevice(
+    userId: string,
+    deviceTokenId: string,
+    now = new Date(),
+    clientType: string = REMINDER_CLIENT_TYPE,
+  ): Promise<void> {
     const revoked = await this.prismaService.reminderDeviceToken.updateMany({
-      where: { id: deviceTokenId, userId, revokedAt: null },
+      where: { id: deviceTokenId, userId, clientType, revokedAt: null },
       data: { revokedAt: now },
     });
     if (revoked.count !== 1) throw new NotFoundException('Reminder device not found.');
   }
 
-  async rotateDevice(userId: string, deviceTokenId: string): Promise<ReminderDeviceSession> {
+  async rotateDevice(
+    userId: string,
+    deviceTokenId: string,
+    clientType: string = REMINDER_CLIENT_TYPE,
+  ): Promise<ReminderDeviceSession> {
     const device = await this.prismaService.reminderDeviceToken.findFirst({
-      where: { id: deviceTokenId, userId, revokedAt: null },
+      where: { id: deviceTokenId, userId, clientType, revokedAt: null },
       select: { deviceName: true },
     });
     if (!device) throw new NotFoundException('Reminder device not found.');
-    return this.createReminderDeviceToken(userId, device.deviceName);
+    return this.createReminderDeviceToken(userId, device.deviceName, undefined, clientType);
   }
 
   @Cron('43 3 * * *')

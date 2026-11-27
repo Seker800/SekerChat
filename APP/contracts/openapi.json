@@ -2444,6 +2444,110 @@
         ]
       }
     },
+    "/api/auth/app/devices": {
+      "post": {
+        "operationId": "AuthController_createAppDevice",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReminderDeviceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderDeviceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth-legacy-reminder"
+        ]
+      },
+      "get": {
+        "operationId": "AuthController_listAppDevices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReminderDeviceSummaryResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth-legacy-reminder"
+        ]
+      }
+    },
+    "/api/auth/app/realtime-ticket": {
+      "post": {
+        "operationId": "AuthController_issueAppRealtimeTicket",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderRealtimeTicketResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth-legacy-reminder"
+        ]
+      }
+    },
+    "/api/auth/app/devices/{deviceTokenId}": {
+      "delete": {
+        "operationId": "AuthController_revokeAppDevice",
+        "parameters": [
+          {
+            "name": "deviceTokenId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth-legacy-reminder"
+        ]
+      }
+    },
     "/api/auth/refresh": {
       "post": {
         "operationId": "AuthController_refresh",

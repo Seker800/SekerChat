@@ -230,6 +230,44 @@ export class AuthController {
     return this.authService.rotateReminderDevice(request.user.sub, deviceTokenId);
   }
 
+  // Native app device credentials. Same mechanics as the reminder family, separate client type,
+  // so revoking a phone never touches a desktop reminder (and vice versa).
+
+  @UseGuards(JwtAuthGuard)
+  @Post('app/devices')
+  @ApiCreatedResponse({ type: ReminderDeviceResponseDto })
+  createAppDevice(@Req() request: AuthenticatedRequest, @Body() body: CreateReminderDeviceDto) {
+    return this.authService.createAppDeviceToken(request.user.sub, body.deviceName.trim());
+  }
+
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @UseGuards(ReminderSecureTransportGuard)
+  @Post('app/realtime-ticket')
+  @ApiCreatedResponse({ type: ReminderRealtimeTicketResponseDto })
+  issueAppRealtimeTicket(@Headers('x-app-device-token') deviceToken: string | undefined) {
+    const token = deviceToken?.trim();
+    if (!token || token.length > 200) throw new UnauthorizedException('Missing app device token.');
+    return this.authService.issueAppRealtimeTicket(token);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('app/devices')
+  @ApiOkResponse({ type: ReminderDeviceSummaryResponseDto, isArray: true })
+  listAppDevices(@Req() request: AuthenticatedRequest) {
+    return this.authService.listAppDevices(request.user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('app/devices/:deviceTokenId')
+  @ApiOkResponse({ type: LogoutResponseDto })
+  async revokeAppDevice(
+    @Req() request: AuthenticatedRequest,
+    @Param('deviceTokenId', new ParseUUIDPipe()) deviceTokenId: string,
+  ) {
+    await this.authService.revokeAppDevice(request.user.sub, deviceTokenId);
+    return { success: true };
+  }
+
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post('refresh')
   @ApiCreatedResponse({ type: BrowserSessionResponseDto })

@@ -134,7 +134,13 @@ test('devices can be listed, revoked by owner, and rotated without exposing old 
   const devices = await service.listDevices('user-1');
   assert.equal(devices[0].lastUsedAt instanceof Date, true);
   await service.revokeDevice('user-1', 'device-1');
-  assert.deepEqual(updates[0].where, { id: 'device-1', userId: 'user-1', revokedAt: null });
+  // Reminder-scoped: rotating or revoking here must never touch an app device with the same name.
+  assert.deepEqual(updates[0].where, {
+    id: 'device-1',
+    userId: 'user-1',
+    clientType: 'reminder',
+    revokedAt: null,
+  });
 
   const rotated = await service.rotateDevice('user-1', 'device-1');
   assert.equal(rotated.deviceTokenId, 'device-2');
@@ -143,6 +149,7 @@ test('devices can be listed, revoked by owner, and rotated without exposing old 
   assert.deepEqual(updates[1].where, {
     userId: 'user-1',
     deviceName: 'desktop',
+    clientType: 'reminder',
     revokedAt: null,
   });
 });

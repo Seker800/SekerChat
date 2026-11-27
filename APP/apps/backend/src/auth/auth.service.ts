@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { EmailCodeAuthService } from './email-code-auth.service';
 import { OidcAuthService } from './oidc-auth.service';
 import { PasswordAuthService } from './password-auth.service';
-import { ReminderDeviceAuthService } from './reminder-device-auth.service';
+import { APP_CLIENT_TYPE, ReminderDeviceAuthService } from './reminder-device-auth.service';
 import { SessionTokenService } from './session-token.service';
 import type { ReminderDeviceSession } from './reminder-device-auth.types';
 import type { AuthSession } from './auth-session.types';
@@ -37,8 +37,16 @@ export class AuthService {
     return this.sessionTokenService.createSession(user);
   }
 
-  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<AuthSession> {
-    const user = await this.passwordAuthService.changePassword(userId, currentPassword, newPassword);
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<AuthSession> {
+    const user = await this.passwordAuthService.changePassword(
+      userId,
+      currentPassword,
+      newPassword,
+    );
     return this.sessionTokenService.createSession(user, undefined, true);
   }
 
@@ -81,7 +89,10 @@ export class AuthService {
     return this.reminderDeviceAuthService.verifyReminderDeviceCode(email, code, deviceName, ip);
   }
 
-  async createReminderDeviceToken(userId: string, deviceName: string): Promise<ReminderDeviceSession> {
+  async createReminderDeviceToken(
+    userId: string,
+    deviceName: string,
+  ): Promise<ReminderDeviceSession> {
     return this.reminderDeviceAuthService.createReminderDeviceToken(userId, deviceName);
   }
 
@@ -99,6 +110,35 @@ export class AuthService {
 
   rotateReminderDevice(userId: string, deviceTokenId: string): Promise<ReminderDeviceSession> {
     return this.reminderDeviceAuthService.rotateDevice(userId, deviceTokenId);
+  }
+
+  // App clients (the native Android app) share the device-credential mechanics but own a
+  // separate client type, so reminder device listings and revocation stay untouched.
+
+  createAppDeviceToken(userId: string, deviceName: string): Promise<ReminderDeviceSession> {
+    return this.reminderDeviceAuthService.createReminderDeviceToken(
+      userId,
+      deviceName,
+      undefined,
+      APP_CLIENT_TYPE,
+    );
+  }
+
+  issueAppRealtimeTicket(deviceToken: string) {
+    return this.reminderDeviceAuthService.issueRealtimeTicket(deviceToken);
+  }
+
+  listAppDevices(userId: string) {
+    return this.reminderDeviceAuthService.listDevices(userId, APP_CLIENT_TYPE);
+  }
+
+  async revokeAppDevice(userId: string, deviceTokenId: string): Promise<void> {
+    await this.reminderDeviceAuthService.revokeDevice(
+      userId,
+      deviceTokenId,
+      new Date(),
+      APP_CLIENT_TYPE,
+    );
   }
 
   async refreshSession(refreshToken: string): Promise<AuthSession> {
