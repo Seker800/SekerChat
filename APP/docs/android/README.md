@@ -397,3 +397,60 @@ L1–L4 只用于内部排序和并行安排，**不是交付边界**：四层�
   同时打开系统预测性返回（`enableOnBackInvokedCallback`）。
 - **列表度量**：行高约 72dp、头像 48dp（频道取服务器头像为圆角方形、私聊为圆形），
   频道名 17sp、预览 14sp、时间 12sp，与微信列表一致。
+
+### 15.8 技术债整改方案
+
+体检发现的问题按"先加接缝、再搬东西"的顺序处理：每一步只动一个边界，改完可独立验证，
+行为不变的重构与功能改动分开提交。不引入新框架，新增抽象必须至少被两处使用。
+
+#### 一、统一数据访问层（解决"新页面绕过仓库"与"断网即废"）
+
+现状：7 个新页面在 feature 模块里自建 `client.service(...)` 接口，共 8 个；聊天链路走
+`core:data` 仓库 + Room 缓存，两条路径行为不一致。
+
+做法：在 `core:data` 里补一层薄的 **`RemoteCache`**：一张 `RemoteSnapshot(url, body, fetchedAt)`
+表 + 一个 `cached(key) { apiCall { ... } }` 帮助函数。每加一个只读页面只需一行即可获得
+"在线刷新、离线回退上一份快照"；随后为每个域补 30～60 行的仓库（Artifacts/Tasks/WorkState/
+Activity/Subscriptions/Album/Share/AttendanceReport），页面改为依赖 `container.xxx`。
+
+收益：断网可用、错误处理统一、ViewModel 可以注入假仓库做单测。
+
+#### 二、收敛 JSON 解析（现在有三套）
+
+现状：主链路 kotlinx.serialization；考勤模块与 `feature:extra` 用手写 `org.json`，且 extra 里
+还有两份重复的解析工具。
+
+做法：给 `feature:attendance` 加 kotlin-serialization 插件（extra 已加），把
+`ExtraJson`、`ExtraWire` 与考勤里的手写解析全部替换成 `@Serializable` DTO；DTO 统一放进
+`core:model`，与其它模型同源。
+
+收益：一份解析规则，字段契约由编译期保证。
+
+#### 三、拆 `MessageScreen`（1161 行）
+
+做法：纯提取，不改行为——`MessageList.kt`（时间线 + 气泡）、`ComposerArea.kt`（输入框、附件面板、
+引用条、提及候选）、`MessageActions.kt`（编辑/撤回/已读/大图弹窗），`MessageScreen.kt` 只保留接线。
+每个文件控制在 300 行上下。
+
+#### 四、Room 改成真实迁移
+
+做法：开启 schema 导出，写 `MIGRATION_3_4`（加列），此后每次改表都写迁移，不再用
+`fallbackToDestructiveMigration`。
+
+#### 五、模块收敛
+
+`feature:extra` 目前 25 个文件装 7 个互不相关的功能。先在模块内按 `workspace/`（产物/任务/
+工作状态/活跃日历）与 `content/`（订阅/相册/分享）分目录；等第三处复用出现再拆成两个 Gradle 模块。
+
+#### 六、小改动清单
+
+| 问题                        | 做法                                                           |
+| --------------------------- | -------------------------------------------------------------- |
+| 分享链接没有撤销            | 补 `DELETE .../share` 的调用与"撤销"入口                       |
+| 相册视频无法播放            | 不再假装内置播放，改为交给系统播放器（`ACTION_VIEW`）          |
+| 考勤"请假"永远不出现        | 后端没有该字段，先从枚举里去掉，等后端补齐再加回               |
+| @提及只在光标末尾生效       | 输入框状态改为 `TextFieldValue`，用 `selection.start` 计算查询 |
+| 左滑返回与转场叠加          | 滑动过阈值后不再把偏移归零，交给 NavHost 的 pop 动画收尾       |
+| 导出的启动页接受任意会话 id | 导航前校验为 UUID，否则忽略                                    |
+| 分享链接进剪贴板            | Android 13+ 标记为敏感内容，系统不显示预览                     |
+| 草稿进程被杀即丢            | `Draft` 表持久化，启动时回填现有的内存 `DraftStore`            |
