@@ -31,6 +31,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Settings
@@ -58,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -109,8 +115,8 @@ fun MessageScreen(
     var editing by remember { mutableStateOf<Message?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     var confirmRevoke by remember { mutableStateOf<Message?>(null) }
-    var attachSheetOpen by remember { mutableStateOf(false) }
-    var imageActions by remember { mutableStateOf<Attachment?>(null) }
+    var attachPanelOpen by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var pendingSaveFile by remember { mutableStateOf<java.io.File?>(null) }
 
     // "Save to phone" uses the system document picker so the user chooses the destination.
@@ -155,6 +161,82 @@ fun MessageScreen(
 
     val rows = remember(state.items) { buildRows(state.items) }
 
+    fun saveAttachment(attachment: Attachment) {
+        scope.launch {
+            container.files
+                .download(groupId, attachment.fileId.ifBlank { attachment.id }, attachment.originalName, attachment.size)
+                .onSuccess { file ->
+                    if (attachment.isImage) {
+                        val saved = saveImageToGallery(
+                            context,
+                            file,
+                            attachment.originalName.ifBlank { "image.jpg" },
+                            attachment.mimeType,
+                        )
+                        android.widget.Toast.makeText(
+                            context,
+                            if (saved) "已保存到相册" else "保存失败",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        pendingSaveFile = file
+                        createDocument.launch(attachment.originalName)
+                    }
+                }
+                .onFailure { error ->
+                    android.widget.Toast.makeText(
+                        context,
+                        error.message ?: "下载失败，请稍后再试。",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
+        }
+    }
+
+    fun shareAttachment(attachment: Attachment) {
+        scope.launch {
+            container.files
+                .download(groupId, attachment.fileId.ifBlank { attachment.id }, attachment.originalName, attachment.size)
+                .onSuccess { file -> shareFile(context, file, attachment.mimeType) }
+                .onFailure { error ->
+                    android.widget.Toast.makeText(
+                        context,
+                        error.message ?: "下载失败，请稍后再试。",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
+        }
+    }
+
+    fun openAttachment(attachment: Attachment) {
+        downloadAndOpen(container, context, groupId, attachment, scope)
+    }
+
+    fun menuFor(attachment: Attachment): List<AttachmentMenuAction> =
+        if (attachment.isImage) {
+            listOf(
+                AttachmentMenuAction(Icons.Default.Share, "转发") { shareAttachment(attachment) },
+                AttachmentMenuAction(Icons.Default.Download, "保存") { saveAttachment(attachment) },
+            )
+        } else {
+            listOf(
+                AttachmentMenuAction(Icons.Default.OpenInNew, "打开") { openAttachment(attachment) },
+                AttachmentMenuAction(Icons.Default.Download, "保存") { saveAttachment(attachment) },
+                AttachmentMenuAction(Icons.Default.Share, "转发") { shareAttachment(attachment) },
+            )
+        }
+
+    val attachEntries = listOf(
+        AttachmentMenuAction(Icons.Default.PhotoLibrary, "相册") {
+            photoPicker.launch(
+                androidx.activity.result.PickVisualMediaRequest(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        },
+        AttachmentMenuAction(Icons.Default.Folder, "文件") { filePicker.launch("*/*") },
+    )
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -190,18 +272,31 @@ fun MessageScreen(
             )
         },
         bottomBar = {
-            Composer(
-                modifier = Modifier.navigationBarsPadding().imePadding(),
-                draft = draft,
-                onDraftChange = { draft = it },
-                onSend = {
-                    viewModel.sendText(draft)
-                    draft = ""
-                },
-                onAttach = { attachSheetOpen = true },
-                uploadLabel = state.uploadLabel,
-                enabled = !state.sending,
-            )
+            Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
+                if (attachPanelOpen) {
+                    AttachPanel(
+                        entries = attachEntries,
+                        onSelected = { entry ->
+                            attachPanelOpen = false
+                            entry.onClick()
+                        },
+                    )
+                }
+                Composer(
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    onSend = {
+                        viewModel.sendText(draft)
+                        draft = ""
+                    },
+                    onAttach = {
+                        keyboard?.hide()
+                        attachPanelOpen = !attachPanelOpen
+                    },
+                    uploadLabel = state.uploadLabel,
+                    enabled = !state.sending,
+                )
+            }
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -227,7 +322,7 @@ fun MessageScreen(
                                     isMine = entry.message.senderId == state.currentUserId,
                                     resolveUrl = container.files::resolveUrl,
                                     onOpenImage = { viewing = it },
-                                    onImageLongPress = { imageActions = it },
+                                    menuActions = ::menuFor,
                                     onOpenFile = { attachment -> downloadAndOpen(container, context, groupId, attachment, scope) },
                                     onEdit = { editing = entry.message },
                                     onRevoke = { confirmRevoke = entry.message },
@@ -277,41 +372,8 @@ fun MessageScreen(
         ImageViewerDialog(
             attachment = viewingAttachment,
             resolveUrl = container.files::resolveUrl,
+            actions = menuFor(viewingAttachment),
             onDismiss = { viewing = null },
-            onLongPress = {
-                viewing = null
-                imageActions = viewingAttachment
-            },
-        )
-    }
-
-    if (attachSheetOpen) {
-        AttachChoiceSheet(
-            onPickPhoto = {
-                photoPicker.launch(
-                    androidx.activity.result.PickVisualMediaRequest(
-                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
-                    ),
-                )
-            },
-            onPickFile = { filePicker.launch("*/*") },
-            onDismiss = { attachSheetOpen = false },
-        )
-    }
-
-    val actionTarget = imageActions
-    if (actionTarget != null) {
-        AttachmentActionSheet(
-            attachment = actionTarget,
-            container = container,
-            groupId = groupId,
-            context = context,
-            scope = scope,
-            onSaveToDevice = { file, name ->
-                pendingSaveFile = file
-                createDocument.launch(name)
-            },
-            onDismiss = { imageActions = null },
         )
     }
 
@@ -406,7 +468,7 @@ private fun MessageBubble(
     isMine: Boolean,
     resolveUrl: (String?) -> String?,
     onOpenImage: (Attachment) -> Unit,
-    onImageLongPress: (Attachment) -> Unit,
+    menuActions: (Attachment) -> List<AttachmentMenuAction>,
     onOpenFile: (Attachment) -> Unit,
     onEdit: () -> Unit,
     onRevoke: () -> Unit,
@@ -466,8 +528,8 @@ private fun MessageBubble(
                                 attachment = attachment,
                                 resolveUrl = resolveUrl,
                                 onOpenImage = onOpenImage,
-                                onImageLongPress = onImageLongPress,
                                 onOpenFile = onOpenFile,
+                                menuActions = menuActions,
                             )
                         }
                         if (message.text.isNotBlank()) {
@@ -574,9 +636,10 @@ private fun AttachmentView(
     attachment: Attachment,
     resolveUrl: (String?) -> String?,
     onOpenImage: (Attachment) -> Unit,
-    onImageLongPress: (Attachment) -> Unit,
     onOpenFile: (Attachment) -> Unit,
+    menuActions: (Attachment) -> List<AttachmentMenuAction>,
 ) {
+    var menuAnchor by remember(attachment.id) { mutableStateOf<Offset?>(null) }
     if (attachment.isImage) {
         // Prefer the server thumbnail; a large original is only fetched when the user taps it.
         val thumbnail = resolveUrl(attachment.thumbnailUrl)
@@ -587,10 +650,12 @@ private fun AttachmentView(
                 .padding(bottom = 6.dp)
                 .size(width = 220.dp, height = 160.dp)
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
-                .combinedClickable(
-                    onClick = { onOpenImage(attachment) },
-                    onLongClick = { onImageLongPress(attachment) },
-                ),
+                .pointerInput(attachment.id) {
+                    detectTapGestures(
+                        onTap = { onOpenImage(attachment) },
+                        onLongPress = { offset -> menuAnchor = offset },
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) {
             if (autoPreview) {
@@ -625,10 +690,12 @@ private fun AttachmentView(
             modifier = Modifier
                 .padding(bottom = 6.dp)
                 .widthIn(max = 260.dp)
-                .combinedClickable(
-                    onClick = { onOpenFile(attachment) },
-                    onLongClick = { onImageLongPress(attachment) },
-                )
+                .pointerInput(attachment.id) {
+                    detectTapGestures(
+                        onTap = { onOpenFile(attachment) },
+                        onLongPress = { offset -> menuAnchor = offset },
+                    )
+                }
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -652,6 +719,15 @@ private fun AttachmentView(
                 )
             }
         }
+    }
+
+    menuAnchor?.let { anchor ->
+        AttachmentMenu(
+            anchorX = anchor.x,
+            anchorY = anchor.y,
+            actions = menuActions(attachment),
+            onDismiss = { menuAnchor = null },
+        )
     }
 }
 
@@ -700,12 +776,13 @@ private fun Composer(
 private fun ImageViewerDialog(
     attachment: Attachment,
     resolveUrl: (String?) -> String?,
+    actions: List<AttachmentMenuAction>,
     onDismiss: () -> Unit,
-    onLongPress: () -> Unit,
 ) {
     var scale by remember { mutableStateOf(1f) }
     var offsetX by remember { mutableStateOf(0f) }
     var offsetY by remember { mutableStateOf(0f) }
+    var menuAnchor by remember { mutableStateOf<Offset?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -727,7 +804,7 @@ private fun ImageViewerDialog(
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { onDismiss() },
-                        onLongPress = { onLongPress() },
+                        onLongPress = { offset -> menuAnchor = offset },
                     )
                 },
             contentAlignment = Alignment.Center,
@@ -738,6 +815,15 @@ private fun ImageViewerDialog(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
                 targetPx = 1536,
+            )
+        }
+
+        menuAnchor?.let { anchor ->
+            AttachmentMenu(
+                anchorX = anchor.x,
+                anchorY = anchor.y,
+                actions = actions,
+                onDismiss = { menuAnchor = null },
             )
         }
     }
