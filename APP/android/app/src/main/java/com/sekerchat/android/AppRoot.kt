@@ -183,7 +183,7 @@ private fun HomeScaffold(
                     selected = tab == 0,
                     onClick = { onTabChange(0) },
                     icon = { Icon(Icons.Default.Forum, contentDescription = null) },
-                    label = { Text("频道") },
+                    label = { Text("消息") },
                 )
                 NavigationBarItem(
                     selected = tab == 1,

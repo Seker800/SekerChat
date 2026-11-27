@@ -104,6 +104,10 @@ interface SekerChatApi {
     @GET("groups")
     suspend fun listGroups(@Query("view") view: String? = null): List<Group>
 
+    /** Direct messages live outside the channel list, so they need their own call. */
+    @GET("dm")
+    suspend fun listDms(): List<Group>
+
     @GET("groups/{groupId}")
     suspend fun getGroup(@Path("groupId") groupId: String): Group
 

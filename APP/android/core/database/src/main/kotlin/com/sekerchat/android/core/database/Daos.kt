@@ -39,6 +39,9 @@ interface GroupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<GroupEntity>)
 
+    @Query("SELECT * FROM groups WHERE isDM = 1")
+    suspend fun cachedDms(): List<GroupEntity>
+
     @Query("DELETE FROM groups WHERE id NOT IN (:ids)")
     suspend fun deleteMissing(ids: List<String>)
 

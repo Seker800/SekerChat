@@ -41,8 +41,13 @@ class GroupsRepository(
         val servers = apiCall { client.api().listServers() }
         serverDao.replaceAll(servers.map(::toServerEntity))
 
-        val groups = apiCall { client.api().listGroups() }
-        groupDao.replaceAll(groups.map(::toGroupEntity))
+        val channels = apiCall { client.api().listGroups() }
+        // `GET /groups` excludes DMs by design; a failed DM read keeps the cached conversations
+        // instead of silently deleting them from the list.
+        val dms = runCatching { apiCall { client.api().listDms() } }
+            .map { list -> list.map(::toGroupEntity) }
+            .getOrElse { groupDao.cachedDms() }
+        groupDao.replaceAll(channels.map(::toGroupEntity) + dms)
     }
 
     suspend fun refreshGroup(groupId: String): Group {

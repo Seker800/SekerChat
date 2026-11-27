@@ -55,6 +55,7 @@ fun GroupSettingsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val group = state.group
+    val isDm = group?.isDM == true
     var renameOpen by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<com.sekerchat.android.core.model.GroupMember?>(null) }
@@ -69,7 +70,7 @@ fun GroupSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(group?.name ?: "频道设置") },
+                title = { Text(group?.name ?: if (isDm) "会话设置" else "频道设置") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -89,16 +90,18 @@ fun GroupSettingsScreen(
             if (state.notice != null) InlineNotice(state.notice.orEmpty())
 
             Spacer(Modifier.height(8.dp))
-            SettingRow("频道名称", group?.name ?: "") {
+            SettingRow(if (isDm) "会话名称" else "频道名称", group?.name ?: "") {
                 TextButton(onClick = { renameOpen = true }, enabled = group?.isAdmin == true) {
                     Text("修改")
                 }
             }
-            SettingRow("服务器图标", if (group?.serverId == null) "这个频道没有所属服务器" else "点右侧更换") {
-                TextButton(
-                    onClick = { iconPicker.launch("image/*") },
-                    enabled = group?.serverId != null && !state.busy,
-                ) { Text("更换") }
+            if (!isDm) {
+                SettingRow("服务器图标", if (group?.serverId == null) "这个频道没有所属服务器" else "点右侧更换") {
+                    TextButton(
+                        onClick = { iconPicker.launch("image/*") },
+                        enabled = group?.serverId != null && !state.busy,
+                    ) { Text("更换") }
+                }
             }
             SettingRow("通知", if (group?.notificationsMuted == true) "已静音" else "正常提醒") {
                 Switch(
@@ -107,12 +110,14 @@ fun GroupSettingsScreen(
                     enabled = group != null,
                 )
             }
-            SettingRow("归档", if (group?.isArchived == true) "已归档" else "正常显示") {
-                Switch(
-                    checked = group?.isArchived == true,
-                    onCheckedChange = { viewModel.setArchived(it) },
-                    enabled = group != null,
-                )
+            if (!isDm) {
+                SettingRow("归档", if (group?.isArchived == true) "已归档" else "正常显示") {
+                    Switch(
+                        checked = group?.isArchived == true,
+                        onCheckedChange = { viewModel.setArchived(it) },
+                        enabled = group != null,
+                    )
+                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -153,7 +158,7 @@ fun GroupSettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            if (group?.isAdmin == true) {
+            if (group?.isAdmin == true && !isDm) {
                 Text("邀请成员", style = MaterialTheme.typography.titleSmall)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -176,12 +181,14 @@ fun GroupSettingsScreen(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
-            OutlinedButton(
-                onClick = { confirmLeave = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("退出频道", color = MaterialTheme.colorScheme.error)
+            if (!isDm) {
+                Spacer(Modifier.height(24.dp))
+                OutlinedButton(
+                    onClick = { confirmLeave = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("退出频道", color = MaterialTheme.colorScheme.error)
+                }
             }
             Spacer(Modifier.height(32.dp))
         }
