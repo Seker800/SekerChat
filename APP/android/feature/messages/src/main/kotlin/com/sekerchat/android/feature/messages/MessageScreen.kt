@@ -57,6 +57,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Surface
@@ -133,6 +134,7 @@ fun MessageScreen(
 
     var editing by remember { mutableStateOf<Message?>(null) }
     var replyTarget by remember { mutableStateOf<Message?>(null) }
+    var caret by remember { mutableStateOf(0) }
     var receiptDialog by remember { mutableStateOf<com.sekerchat.android.core.model.MessageReadReceipt?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     var confirmRevoke by remember { mutableStateOf<Message?>(null) }
@@ -337,8 +339,8 @@ fun MessageScreen(
         },
         bottomBar = {
             Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
-                val mentionMatches = remember(state.draft, state.members) {
-                    mentionSuggestions(state.draft, state.members)
+                val mentionMatches = remember(state.draft, state.members, caret) {
+                    mentionSuggestions(state.draft, state.members, caret = caret)
                 }
                 if (mentionMatches.isNotEmpty()) {
                     MentionSuggestionList(
@@ -356,7 +358,8 @@ fun MessageScreen(
                 }
                 Composer(
                     draft = state.draft,
-                    onDraftChange = viewModel::updateDraft,
+                    onDraftChange = { text -> caret = text.length; viewModel.updateDraft(text) },
+                    onCaretChange = { caret = it },
                     onSend = {
                         viewModel.sendText(state.draft, replyTarget?.id)
                         replyTarget = null
@@ -891,6 +894,7 @@ private fun Composer(
     modifier: Modifier = Modifier,
     draft: String,
     onDraftChange: (String) -> Unit,
+    onCaretChange: (Int) -> Unit = {},
     onSend: () -> Unit,
     onAttach: () -> Unit,
     uploadLabel: String?,
@@ -913,9 +917,20 @@ private fun Composer(
                 IconButton(onClick = onAttach) {
                     Icon(Icons.Default.AttachFile, contentDescription = "添加附件")
                 }
+                // TextFieldValue keeps the caret; the draft itself stays a plain String upstream.
+                val field = remember { mutableStateOf(TextFieldValue(draft)) }
+                LaunchedEffect(draft) {
+                    if (field.value.text != draft) {
+                        field.value = field.value.copy(text = draft)
+                    }
+                }
                 OutlinedTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
+                    value = field.value,
+                    onValueChange = { value ->
+                        field.value = value
+                        onCaretChange(value.selection.start)
+                        onDraftChange(value.text)
+                    },
                     placeholder = { Text("发消息…") },
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 140.dp),
                     maxLines = 5,
@@ -1018,8 +1033,13 @@ private fun downloadAndOpen(
 private val mentionPattern = Regex("(?:^|\\s)@([^\\s@]*)$")
 
 /** Members matching the `@` token that is currently being typed (caret assumed at the end). */
-internal fun mentionSuggestions(text: String, members: List<GroupMember>): List<GroupMember> {
-    val query = mentionPattern.find(text)?.groupValues?.get(1)?.lowercase() ?: return emptyList()
+internal fun mentionSuggestions(
+    text: String,
+    members: List<GroupMember>,
+    caret: Int = text.length,
+): List<GroupMember> {
+    val prefix = text.take(caret.coerceIn(0, text.length))
+    val query = mentionPattern.find(prefix)?.groupValues?.get(1)?.lowercase() ?: return emptyList()
     return members
         .filter { member ->
             val label = (member.displayName ?: member.email).lowercase()
