@@ -216,6 +216,14 @@ private fun ChannelRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (group.isArchived) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "已归档",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (group.notificationsMuted) {
                     Spacer(Modifier.width(4.dp))
                     Icon(

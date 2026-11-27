@@ -1,6 +1,5 @@
 package com.sekerchat.android.feature.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -165,7 +164,7 @@ fun SettingsScreen(
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             TextButton(
                 onClick = { confirmSignOut = true },
-                modifier = Modifier.fillMaxWidth().clickable { confirmSignOut = true },
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("退出登录", color = MaterialTheme.colorScheme.error)
             }

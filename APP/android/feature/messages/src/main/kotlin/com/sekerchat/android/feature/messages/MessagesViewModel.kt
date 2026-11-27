@@ -86,6 +86,9 @@ class MessagesViewModel(
         viewModelScope.launch {
             _state.value = _state.value.copy(error = null)
             runCatching { container.messages.refreshLatest(groupId) }
+                .onSuccess {
+                    runCatching { container.groups.markRead(groupId) }
+                }
                 .onFailure { error ->
                     Log.w("MessagesViewModel", "refreshLatest failed for $groupId", error)
                     _state.value = _state.value.copy(
@@ -110,7 +113,9 @@ class MessagesViewModel(
 
     fun sendText(text: String) {
         val body = text.trim()
-        if (body.isEmpty() || _state.value.sending) return
+        if (body.isEmpty()) return
+        // No "one at a time" guard: each send gets its own pending row, so quick successive
+        // messages must not be dropped.
         viewModelScope.launch {
             _state.value = _state.value.copy(sending = true)
             container.messages.sendText(groupId, body)

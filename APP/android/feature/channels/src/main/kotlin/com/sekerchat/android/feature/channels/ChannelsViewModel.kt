@@ -3,7 +3,6 @@ package com.sekerchat.android.feature.channels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
-import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.model.Group
 import com.sekerchat.android.core.model.Server
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +45,11 @@ class ChannelsViewModel(private val container: AppContainer) : ViewModel() {
             servers = servers.filterNot { it.isArchived },
             groups = groups
                 .filter { group -> selectedServerId == null || group.serverId == selectedServerId }
-                .sortedWith(compareByDescending<Group> { it.unreadCount > 0 }.thenByDescending { it.updatedAt ?: "" }),
+                .sortedWith(
+                    compareBy<Group> { it.isArchived }
+                        .thenByDescending { it.unreadCount > 0 }
+                        .thenByDescending { it.updatedAt ?: "" },
+                ),
             selectedServerId = selectedServerId,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChannelsUiState())
@@ -83,6 +86,4 @@ class ChannelsViewModel(private val container: AppContainer) : ViewModel() {
     fun leave(groupId: String) {
         viewModelScope.launch { runCatching { container.groups.leave(groupId) } }
     }
-
-    fun currentUserId(): String? = (container.session.state.value as? SessionState.LoggedIn)?.user?.id
 }

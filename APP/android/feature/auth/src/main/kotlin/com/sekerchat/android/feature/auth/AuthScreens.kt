@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +40,9 @@ fun ServerSetupScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    if (state.serverReady) onReady()
+    LaunchedEffect(state.serverReady) {
+        if (state.serverReady) onReady()
+    }
 
     Scaffold { padding ->
         Column(
@@ -103,7 +106,7 @@ fun LoginScreen(
             Text("SekerChat", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = container.address.origin,
+                text = state.serverUrl,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -184,6 +187,9 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 ) {
                     Text("保存并检查")
+                }
+                if (state.serverReady) {
+                    InlineNotice("已连接到 ${state.serverUrl}")
                 }
             }
         }

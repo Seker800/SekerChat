@@ -98,9 +98,9 @@ fun RemoteImage(
         Box(modifier = modifier.background(placeholder)) {
             if (failed) {
                 Text(
-                    text = "!",
+                    text = "无法显示",
                     color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.Center),
                 )
             }

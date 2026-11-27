@@ -30,7 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -128,7 +128,23 @@ fun MessageScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(state.groupName.ifBlank { "频道" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = state.groupName.ifBlank { "频道" },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (state.muted) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Default.NotificationsOff,
+                                contentDescription = "已静音",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -325,6 +341,7 @@ private fun MessageBubble(
     onRevoke: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val senderName = message.sender?.displayName ?: message.sender?.email ?: "未知用户"
 
     Row(
@@ -391,6 +408,18 @@ private fun MessageBubble(
                 }
 
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (!message.isRevoked && message.text.isNotBlank()) {
+                        DropdownMenuItem(
+                            text = { Text("复制") },
+                            onClick = {
+                                menuOpen = false
+                                val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                                clipboard?.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("消息", message.text),
+                                )
+                            },
+                        )
+                    }
                     if (isMine && !message.isRevoked) {
                         DropdownMenuItem(
                             text = { Text("编辑") },
@@ -555,8 +584,8 @@ private fun Composer(
                     placeholder = { Text("发消息…") },
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 140.dp),
                     maxLines = 5,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                    keyboardActions = KeyboardActions(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank()) onSend() }),
                 )
                 IconButton(onClick = onSend, enabled = enabled && draft.isNotBlank()) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送")
@@ -611,6 +640,14 @@ private fun downloadAndShare(
 ) {
     scope.launch {
         val result = container.files.download(groupId, attachment.id, attachment.originalName)
-        result.onSuccess { file -> com.sekerchat.android.feature.messages.shareFile(context, file, attachment.mimeType) }
+        result
+            .onSuccess { file -> shareFile(context, file, attachment.mimeType) }
+            .onFailure { error ->
+                android.widget.Toast.makeText(
+                    context,
+                    error.message ?: "下载失败，请稍后再试。",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
     }
 }
