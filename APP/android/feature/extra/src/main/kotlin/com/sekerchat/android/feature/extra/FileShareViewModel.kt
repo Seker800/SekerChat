@@ -134,6 +134,42 @@ class FileShareViewModel(
         }
     }
 
+    /** Revokes the link entirely; the file stays in the channel. */
+    fun revoke() {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null, notice = null)
+            runCatching { api.revoke(groupId, fileId) }
+                .onSuccess {
+                    load()
+                    _state.value = _state.value.copy(busy = false, notice = "分享已撤销。")
+                }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(
+                        busy = false,
+                        error = error.message ?: "撤销失败，请重试。",
+                    )
+                }
+        }
+    }
+
+    /** Fills a random 16-character password that satisfies the server policy. */
+    fun generatePassword() {
+        val random = java.security.SecureRandom()
+        val upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        val lower = "abcdefghijklmnopqrstuvwxyz"
+        val digits = "0123456789"
+        val all = upper + lower + digits
+        val chars = mutableListOf(
+            upper[random.nextInt(upper.length)],
+            lower[random.nextInt(lower.length)],
+            digits[random.nextInt(digits.length)],
+        )
+        while (chars.size < 16) chars.add(all[random.nextInt(all.length)])
+        chars.shuffle(random)
+        _state.value = _state.value.copy(password = chars.joinToString(""))
+    }
+
     fun clearNotice() {
         if (_state.value.notice != null) _state.value = _state.value.copy(notice = null)
     }

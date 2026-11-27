@@ -135,6 +135,9 @@ fun FileShareScreen(
                     onValueChange = viewModel::setPassword,
                     label = { Text("访问密码") },
                     supportingText = { Text("12-64 位字母和数字，需同时包含大写、小写和数字") },
+                    trailingIcon = {
+                        TextButton(onClick = viewModel::generatePassword) { Text("随机") }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -182,6 +185,14 @@ fun FileShareScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
                     )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = viewModel::revoke,
+                        enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("撤销分享", color = MaterialTheme.colorScheme.error)
+                    }
                 } else {
                     Button(
                         onClick = viewModel::createOrSave,

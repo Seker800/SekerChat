@@ -118,27 +118,20 @@ private fun WorkspaceRoot(
         }
     }
 
-    // Push/pop horizontally like a native messenger: the next screen slides in from the right,
-    // and dismissing it slides back to the right instead of appearing instantly.
-    val slideSpec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 260)
+    // Pure horizontal push/pop, no fades: a fade makes the outgoing screen translucent, so both
+    // layers show through each other mid-animation. The outgoing page moves, the page underneath
+    // stays put and is simply uncovered.
+    val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 260)
     NavHost(
         navController = navController,
         startDestination = "home",
         enterTransition = {
-            androidx.compose.animation.slideInHorizontally(slideSpec) { it } +
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))
+            androidx.compose.animation.slideInHorizontally(slide) { it }
         },
-        exitTransition = {
-            androidx.compose.animation.slideOutHorizontally(slideSpec) { -it / 4 } +
-                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
-        },
-        popEnterTransition = {
-            androidx.compose.animation.slideInHorizontally(slideSpec) { -it / 4 } +
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))
-        },
+        exitTransition = { androidx.compose.animation.ExitTransition.None },
+        popEnterTransition = { androidx.compose.animation.EnterTransition.None },
         popExitTransition = {
-            androidx.compose.animation.slideOutHorizontally(slideSpec) { it } +
-                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+            androidx.compose.animation.slideOutHorizontally(slide) { it }
         },
     ) {
         composable("home") {
@@ -172,16 +165,29 @@ private fun WorkspaceRoot(
             arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
         ) { entry ->
             val groupId = entry.arguments?.getString("groupId") ?: return@composable
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                MessageScreen(
-                    container = container,
-                    groupId = groupId,
-                    onBack = { navController.popBackStack() },
-                    onOpenGroupSettings = {
-                        navController.navigate("groupSettings/$groupId") { launchSingleTop = true }
-                    },
-                )
-            }
+            MessageScreen(
+                container = container,
+                groupId = groupId,
+                onBack = { navController.popBackStack() },
+                onOpenGroupSettings = {
+                    navController.navigate("groupSettings/$groupId") { launchSingleTop = true }
+                },
+                onOpenFileShare = { fileId, _ ->
+                    navController.navigate("fileShare/$groupId/$fileId") { launchSingleTop = true }
+                },
+                onOpenArtifacts = {
+                    navController.navigate("groupArtifacts/$groupId") { launchSingleTop = true }
+                },
+                onOpenTasks = {
+                    navController.navigate("groupTasks/$groupId") { launchSingleTop = true }
+                },
+                onOpenWorkState = {
+                    navController.navigate("groupWorkState/$groupId") { launchSingleTop = true }
+                },
+                onOpenActivity = {
+                    navController.navigate("groupActivity/$groupId") { launchSingleTop = true }
+                },
+            )
         }
 
         composable(
@@ -189,13 +195,11 @@ private fun WorkspaceRoot(
             arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
         ) { entry ->
             val groupId = entry.arguments?.getString("groupId") ?: return@composable
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                GroupSettingsScreen(
-                    container = container,
-                    groupId = groupId,
-                    onBack = { navController.popBackStack() },
-                )
-            }
+            GroupSettingsScreen(
+                container = container,
+                groupId = groupId,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable("discover") {
@@ -234,15 +238,13 @@ private fun WorkspaceRoot(
         }
 
         composable("subscriptions") {
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                com.sekerchat.android.feature.extra.SubscriptionsScreen(
-                    container = container,
-                    onBack = { navController.popBackStack() },
-                    onOpenPost = { postId ->
-                        navController.navigate("subscriptions/post/$postId") { launchSingleTop = true }
-                    },
-                )
-            }
+            com.sekerchat.android.feature.extra.SubscriptionsScreen(
+                container = container,
+                onBack = { navController.popBackStack() },
+                onOpenPost = { postId ->
+                    navController.navigate("subscriptions/post/$postId") { launchSingleTop = true }
+                },
+            )
         }
 
         composable(
@@ -250,22 +252,18 @@ private fun WorkspaceRoot(
             arguments = listOf(navArgument("postId") { type = NavType.StringType }),
         ) { entry ->
             val postId = entry.arguments?.getString("postId") ?: return@composable
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                com.sekerchat.android.feature.extra.SubscriptionPostScreen(
-                    container = container,
-                    postId = postId,
-                    onBack = { navController.popBackStack() },
-                )
-            }
+            com.sekerchat.android.feature.extra.SubscriptionPostScreen(
+                container = container,
+                postId = postId,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable("album") {
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                com.sekerchat.android.feature.extra.AlbumScreen(
-                    container = container,
-                    onBack = { navController.popBackStack() },
-                )
-            }
+            com.sekerchat.android.feature.extra.AlbumScreen(
+                container = container,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable(
@@ -277,14 +275,12 @@ private fun WorkspaceRoot(
         ) { entry ->
             val groupId = entry.arguments?.getString("groupId") ?: return@composable
             val fileId = entry.arguments?.getString("fileId") ?: return@composable
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                com.sekerchat.android.feature.extra.FileShareScreen(
-                    container = container,
-                    groupId = groupId,
-                    fileId = fileId,
-                    onBack = { navController.popBackStack() },
-                )
-            }
+            com.sekerchat.android.feature.extra.FileShareScreen(
+                container = container,
+                groupId = groupId,
+                fileId = fileId,
+                onBack = { navController.popBackStack() },
+            )
         }
 
 
@@ -293,13 +289,11 @@ private fun WorkspaceRoot(
             arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
         ) { entry ->
             val groupId = entry.arguments?.getString("groupId") ?: return@composable
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                com.sekerchat.android.feature.extra.ArtifactsScreen(
-                    container = container,
-                    groupId = groupId,
-                    onBack = { navController.popBackStack() },
-                )
-            }
+            com.sekerchat.android.feature.extra.ArtifactsScreen(
+                container = container,
+                groupId = groupId,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable(
@@ -307,13 +301,11 @@ private fun WorkspaceRoot(
             arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
         ) { entry ->
             val groupId = entry.arguments?.getString("groupId") ?: return@composable
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                com.sekerchat.android.feature.extra.TasksScreen(
-                    container = container,
-                    groupId = groupId,
-                    onBack = { navController.popBackStack() },
-                )
-            }
+            com.sekerchat.android.feature.extra.TasksScreen(
+                container = container,
+                groupId = groupId,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable(
@@ -321,13 +313,11 @@ private fun WorkspaceRoot(
             arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
         ) { entry ->
             val groupId = entry.arguments?.getString("groupId") ?: return@composable
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                com.sekerchat.android.feature.extra.WorkStateScreen(
-                    container = container,
-                    groupId = groupId,
-                    onBack = { navController.popBackStack() },
-                )
-            }
+            com.sekerchat.android.feature.extra.WorkStateScreen(
+                container = container,
+                groupId = groupId,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable(
@@ -335,13 +325,11 @@ private fun WorkspaceRoot(
             arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
         ) { entry ->
             val groupId = entry.arguments?.getString("groupId") ?: return@composable
-            com.sekerchat.android.core.ui.SwipeBackBox(onBack = { navController.popBackStack() }) {
-                com.sekerchat.android.feature.extra.ActivityCalendarScreen(
-                    container = container,
-                    groupId = groupId,
-                    onBack = { navController.popBackStack() },
-                )
-            }
+            com.sekerchat.android.feature.extra.ActivityCalendarScreen(
+                container = container,
+                groupId = groupId,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable("serverSetup") {

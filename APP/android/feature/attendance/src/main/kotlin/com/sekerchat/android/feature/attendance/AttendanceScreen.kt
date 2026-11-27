@@ -92,6 +92,12 @@ fun AttendanceScreen(
                                             modifier = Modifier.weight(1f),
                                         ) { Text("签退") }
                                     }
+
+                                    Spacer(Modifier.height(8.dp))
+                                    OutlinedButton(
+                                        onClick = onOpenTeamReport,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("团队考勤统计") }
                                 }
                             }
                         }

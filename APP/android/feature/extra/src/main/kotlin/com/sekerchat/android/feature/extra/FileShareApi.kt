@@ -6,6 +6,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import org.json.JSONObject
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -19,6 +20,13 @@ import retrofit2.http.Path
 internal interface FileShareApi {
 
     /** Current managed share, or a generated draft (password + expiry, empty url) when none exists. */
+    /** Revokes the link; the backend deletes the share row. */
+    @DELETE("groups/{groupId}/files/{fileId}/share")
+    suspend fun revoke(
+        @Path("groupId") groupId: String,
+        @Path("fileId") fileId: String,
+    ): ResponseBody
+
     @GET("groups/{groupId}/files/{fileId}/share")
     suspend fun share(
         @Path("groupId") groupId: String,
