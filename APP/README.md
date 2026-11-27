@@ -8,7 +8,7 @@
 - `apps/backend` - NestJS + Prisma 业务服务
 - `apps/frontend-react` - 正式前端，React + Vite + React Router + TanStack Query + Zustand
 - `apps/reminder` - Electron 托盘提醒客户端，独立构建
-- `apps/mobile-shell` - Capacitor Android 外壳，独立 `package-lock` 与 CI 审计 job
+- `apps/mobile-shell` - 已废弃的 Capacitor Android 外壳，待删除；安卓客户端计划见 `docs/android/README.md`
 - `apps/ui-lab` - Vue 设计实验台，只用于视觉探索，不参与 build / typecheck / test
 - `packages/contracts` - 生成的 OpenAPI 类型与实时事件契约
 - `packages/shared` - 前后端共享的权限与工作状态常量
@@ -50,6 +50,7 @@ docker compose --env-file deploy/local-dev/.env \
 ```
 
 说明：
+
 - `apps/frontend-react/.env` 已带本地默认值。
 - 如果你要覆盖代理地址、开发登录邮箱等值，优先写到 `apps/frontend-react/.env.local`。
 - 真实开发密钥放在本机 `.env.development.local`；生产密钥只放在部署主机的
@@ -57,6 +58,7 @@ docker compose --env-file deploy/local-dev/.env \
 - 当前正式口径是“群晖纯生产，本机纯开发”；开发环境不要直连群晖生产数据面。
 
 Required backend env highlights:
+
 - `DATABASE_URL`
 - `JWT_ACCESS_SECRET`
 - `JWT_REFRESH_SECRET`
@@ -88,6 +90,7 @@ npm run dev:frontend
 ```
 
 Frontend default flow:
+
 1. 打开前端登录页
 2. 使用已配置的 OIDC 提供方或本地认证方式登录
 3. 登录后调用 `/users/me`、群组列表和消息列表验证受保护接口
@@ -103,6 +106,7 @@ Frontend default flow:
 - Do not expose backend `3100` directly when using this single-port mode
 
 如果你的局域网 IP 变化了，更新这几个值后重启前后端：
+
 - `apps/backend/.env.development.local` 的 `APP_BASE_URL`
 - `apps/backend/.env.development.local` 的 `API_BASE_URL`
 - `apps/backend/.env.development.local` 的 `OIDC_REDIRECT_URI`
@@ -120,17 +124,20 @@ npm run review:web
 ```
 
 这条命令会：
+
 - 启动前端测试服务器
 - 执行关键页面 smoke
 - 校验截图基线
 - 在失败时保留截图、trace 和视频
 
 当前已覆盖：
+
 - 未登录首页
 - 已登录工作台
 - 管理页
 
 注意：
+
 - `npm run review:web` 主要是 mocked 页面 review，用于验证页面结构、状态文案和截图基线。
 - 它不会证明真实后端登录链路一定可用；现有工作台 smoke 默认通过 Playwright fixture 直接注入已登录 session。
 - 如果要验证“主页可打开并且真的能完成登录”，请额外运行真实浏览器登录 smoke：
@@ -146,11 +153,13 @@ npm run smoke:web-login
 - 这条用例会从首页真实填写登录表单，不再伪造 session。
 
 版本库中提交的是：
+
 - Playwright 配置
 - E2E 用例
 - 少量稳定页面的截图基线
 
 不会提交的是运行产物：
+
 - `playwright-report/`
 - `test-results/`
 - 失败截图、trace、video

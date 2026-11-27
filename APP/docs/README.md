@@ -21,30 +21,30 @@
 
 后端 `apps/backend/src/`：
 
-| 区域 | 入口 | 说明 |
-|---|---|---|
-| 应用装配 | `app.module.ts` | 30 个模块的总清单 |
-| 消息 | `messages/messages.controller.ts` → `messages/messages.service.ts` | 发送、编辑、撤回、历史分页 |
-| 实时 | `realtime/realtime.controller.ts`、`realtime/realtime.service.ts` | WebSocket 与拉取接口 |
-| 可靠事件 | `outbox/` | 事务内写入、至少一次投递、去重 |
-| 上传 | `uploads/uploads.controller.ts` → `uploads.service.ts` | 分片上传、完成、恢复、清理 |
-| 服务器与频道 | `servers/`、`groups/` | 服务器身份、频道成员与查询 |
-| 出勤 | `attendance/` | 打卡、投影、月报、重算 |
-| 文章 | `subscriptions/` | 发布、浏览记录、附件 |
-| 相册 | `album/` | 照片、标签、媒体任务 |
-| 扩展 | `extensions/qq-bridge/` | QQ 桥接，默认关闭 |
+| 区域         | 入口                                                               | 说明                           |
+| ------------ | ------------------------------------------------------------------ | ------------------------------ |
+| 应用装配     | `app.module.ts`                                                    | 30 个模块的总清单              |
+| 消息         | `messages/messages.controller.ts` → `messages/messages.service.ts` | 发送、编辑、撤回、历史分页     |
+| 实时         | `realtime/realtime.controller.ts`、`realtime/realtime.service.ts`  | WebSocket 与拉取接口           |
+| 可靠事件     | `outbox/`                                                          | 事务内写入、至少一次投递、去重 |
+| 上传         | `uploads/uploads.controller.ts` → `uploads.service.ts`             | 分片上传、完成、恢复、清理     |
+| 服务器与频道 | `servers/`、`groups/`                                              | 服务器身份、频道成员与查询     |
+| 出勤         | `attendance/`                                                      | 打卡、投影、月报、重算         |
+| 文章         | `subscriptions/`                                                   | 发布、浏览记录、附件           |
+| 相册         | `album/`                                                           | 照片、标签、媒体任务           |
+| 扩展         | `extensions/qq-bridge/`                                            | QQ 桥接，默认关闭              |
 
 前端 `apps/frontend-react/src/`：
 
-| 区域 | 入口 | 说明 |
-|---|---|---|
-| 启动 | `main.tsx` → `App.tsx` | 路由与登录边界 |
-| 工作区 | `components/workspace/WorkspaceShell.tsx` | 四区布局：服务器栏 / 频道栏 / 消息栏 / 信息栏 |
-| 视图模型 | `components/workspace/useWorkspaceShellModel.ts` | 工作区状态组合层 |
-| 消息流 | `components/workspace/MessagePane.tsx` → `MessageList.tsx` → `MessageItem.tsx` | 虚拟列表、滚动锚点、右键菜单 |
-| 数据访问 | `lib/*-api.ts` | 所有 HTTP 调用；认证统一走 `lib/api-core.ts` |
-| 本地状态 | `store/workspace-store.ts` | 仅存 UI 草稿、隐藏会话、待发送计数 |
-| 实时 | `hooks/useRealtime.ts` | 事件解析与查询失效 |
+| 区域     | 入口                                                                           | 说明                                          |
+| -------- | ------------------------------------------------------------------------------ | --------------------------------------------- |
+| 启动     | `main.tsx` → `App.tsx`                                                         | 路由与登录边界                                |
+| 工作区   | `components/workspace/WorkspaceShell.tsx`                                      | 四区布局：服务器栏 / 频道栏 / 消息栏 / 信息栏 |
+| 视图模型 | `components/workspace/useWorkspaceShellModel.ts`                               | 工作区状态组合层                              |
+| 消息流   | `components/workspace/MessagePane.tsx` → `MessageList.tsx` → `MessageItem.tsx` | 虚拟列表、滚动锚点、右键菜单                  |
+| 数据访问 | `lib/*-api.ts`                                                                 | 所有 HTTP 调用；认证统一走 `lib/api-core.ts`  |
+| 本地状态 | `store/workspace-store.ts`                                                     | 仅存 UI 草稿、隐藏会话、待发送计数            |
+| 实时     | `hooks/useRealtime.ts`                                                         | 事件解析与查询失效                            |
 
 共享包：
 
@@ -63,6 +63,7 @@
 ## 文档索引
 
 **架构与契约**
+
 - [Architecture](./architecture.md)
 - [HTTP API Contract](./http-api-contract.md)
 - [Realtime Contract](./realtime-contract.md)
@@ -71,6 +72,7 @@
 - [Message History Scroll State Machine](./message-history-scroll-state-machine.md)
 
 **运行与部署**
+
 - [Environment Model](./environment-model.md)
 - [Local Dev Runbook](./local-dev-runbook.md)
 - [Synology Deployment](./synology-deployment.md)
@@ -80,7 +82,12 @@
 - [Dependency Branch Integration](./dependency-branch-integration.md)
 - [Dependency Risk Register](./dependency-risk-register.md)
 
+**客户端**
+
+- [Android 原生客户端总体计划](./android/README.md) — 唯一计划与边界来源（旧 Capacitor 壳作废）
+
 **功能与边界**
+
 - [Bot User Boundary](./bot-user-boundary.md)
 - [Group Notifications](./group-notifications.md)
 - [Network Reminder](./network-reminder.md)
@@ -95,9 +102,11 @@
 - [Server Identity Migration](./server-identity-migration.md)
 
 **决策记录**
+
 - [ADR 目录](./adr)
 
 **历史记录（不是当前真相）**
+
 - `production-release-v0.9.*.md`、`version-notes-*.md`、`release-preflight-*.md`、`performance-follow-up-*.md`、`prod-dev-sync-idea.md`
 - 早期 slice 的实现报告与 runner 脚本在 `../notes/archive/`
 
