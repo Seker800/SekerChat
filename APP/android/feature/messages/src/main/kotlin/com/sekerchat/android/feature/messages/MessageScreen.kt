@@ -403,11 +403,8 @@ fun MessageScreen(
                     state = listState,
                     reverseLayout = true,
                     modifier = Modifier.fillMaxSize(),
-                    // Wide screens keep a readable column instead of pinning bubbles to the edge.
-                    contentPadding = PaddingValues(
-                        horizontal = chatSidePadding(screenWidth),
-                        vertical = 8.dp,
-                    ),
+                    // Bubbles hug both edges like the messenger; the row itself owns the 12dp margin.
+                    contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
                     items(rows.size) { index ->
                         when (val row = rows[index]) {
@@ -580,13 +577,6 @@ private fun formatChatTimeLabel(raw: String): String {
         today.minusDays(1) -> "昨天 $clock"
         else -> java.time.format.DateTimeFormatter.ofPattern("M月d日").format(date) + " " + clock
     }
-}
-
-/** Keeps the conversation readable on tablets: side padding grows so the column stays ~720dp. */
-private fun chatSidePadding(screenWidth: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
-    val column = 720.dp
-    val side = ((screenWidth - column) / 2).coerceAtLeast(12.dp)
-    return side
 }
 
 @Composable
