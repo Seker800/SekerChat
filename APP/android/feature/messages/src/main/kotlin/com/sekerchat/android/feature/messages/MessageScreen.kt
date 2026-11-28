@@ -86,6 +86,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -112,8 +113,8 @@ import com.sekerchat.android.core.ui.messageText
 import kotlinx.coroutines.launch
 
 private sealed interface Row {
-    data class Item(val entry: TimelineItem) : Row
-    data class Day(val key: String, val label: String) : Row
+    data class Item(val entry: TimelineItem, val showSender: Boolean) : Row
+    data class Time(val key: String, val label: String) : Row
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -410,10 +411,12 @@ fun MessageScreen(
                 ) {
                     items(rows.size) { index ->
                         when (val row = rows[index]) {
-                            is Row.Day -> DaySeparator(row.label)
+                            is Row.Time -> DaySeparator(row.label)
                             is Row.Item -> when (val entry = row.entry) {
                                 is TimelineItem.Confirmed -> MessageBubble(
                                     message = entry.message,
+                                    showSender = row.showSender,
+                                    maxBubbleWidth = (screenWidth * 0.62f).coerceAtMost(560.dp),
                                     isMine = entry.message.senderId == state.currentUserId,
                                     resolveUrl = container.files::resolveUrl,
                                     onOpenImage = { viewing = it },
@@ -523,6 +526,9 @@ fun MessageScreen(
     }
 }
 
+private const val TIME_GAP_MILLIS = 5 * 60 * 1000L
+
+/** WeChat-style rows: a centred time label on a >=5 minute gap or a new day; nothing per message. */
 private fun buildRows(items: List<TimelineItem>): List<Row> {
     val rows = mutableListOf<Row>()
     items.forEachIndexed { index, item ->
@@ -530,19 +536,50 @@ private fun buildRows(items: List<TimelineItem>): List<Row> {
             is TimelineItem.Confirmed -> item.message.createdAt
             is TimelineItem.Pending -> item.pending.createdAt
         }
-        val current = dayKey(createdAt)
-        val previousOlder = items.getOrNull(index + 1)?.let {
+        val olderCreatedAt = items.getOrNull(index + 1)?.let {
             when (it) {
                 is TimelineItem.Confirmed -> it.message.createdAt
                 is TimelineItem.Pending -> it.pending.createdAt
             }
         }
-        rows += Row.Item(item)
-        if (current != null && current != dayKey(previousOlder)) {
-            rows += Row.Day(current, formatDayLabel(createdAt))
+        val current = dayKey(createdAt)
+        val previousDay = dayKey(olderCreatedAt)
+        val gap = runCatching {
+            java.time.Instant.parse(createdAt).toEpochMilli() -
+                java.time.Instant.parse(olderCreatedAt ?: "").toEpochMilli()
+        }.getOrNull()
+        val showTime = olderCreatedAt == null ||
+            current != previousDay ||
+            (gap != null && gap >= TIME_GAP_MILLIS)
+
+        val senderId = when (item) {
+            is TimelineItem.Confirmed -> item.message.senderId
+            is TimelineItem.Pending -> null
         }
+        val olderSenderId = items.getOrNull(index + 1)?.let {
+            when (it) {
+                is TimelineItem.Confirmed -> it.message.senderId
+                is TimelineItem.Pending -> "pending"
+            }
+        }
+        rows += Row.Item(item, showSender = senderId != olderSenderId)
+        if (showTime) rows += Row.Time(current ?: createdAt, formatChatTimeLabel(createdAt))
     }
     return rows
+}
+
+/** `HH:mm` today, `昨天 HH:mm` yesterday, otherwise `M月d日 HH:mm`. */
+private fun formatChatTimeLabel(raw: String): String {
+    val instant = runCatching { java.time.Instant.parse(raw) }.getOrNull() ?: return raw
+    val zone = java.time.ZoneId.systemDefault()
+    val date = instant.atZone(zone).toLocalDate()
+    val today = java.time.LocalDate.now(zone)
+    val clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(instant.atZone(zone))
+    return when (date) {
+        today -> clock
+        today.minusDays(1) -> "昨天 $clock"
+        else -> java.time.format.DateTimeFormatter.ofPattern("M月d日").format(date) + " " + clock
+    }
 }
 
 /** Keeps the conversation readable on tablets: side padding grows so the column stays ~720dp. */
@@ -573,6 +610,8 @@ private fun DaySeparator(label: String) {
 @Composable
 private fun MessageBubble(
     message: Message,
+    showSender: Boolean = true,
+    maxBubbleWidth: androidx.compose.ui.unit.Dp = 280.dp,
     isMine: Boolean,
     resolveUrl: (String?) -> String?,
     onOpenImage: (Attachment) -> Unit,
@@ -612,12 +651,12 @@ private fun MessageBubble(
         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
     ) {
         if (!isMine) {
-            Avatar(url = message.sender?.avatarUrl, name = senderName, size = 34.dp)
+            Avatar(url = message.sender?.avatarUrl, name = senderName, size = 40.dp)
             Spacer(Modifier.width(8.dp))
         }
 
         Column(horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
-            if (!isMine) {
+            if (!isMine && showSender) {
                 Text(
                     text = senderName,
                     style = MaterialTheme.typography.labelSmall,
@@ -632,12 +671,12 @@ private fun MessageBubble(
             Box {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = 280.dp)
+                        .widthIn(max = maxBubbleWidth)
                         .then(
                             if (imageOnly) {
                                 Modifier
                             } else {
-                                Modifier.background(color = bubbleColor, shape = RoundedCornerShape(8.dp))
+                                Modifier.background(color = bubbleColor, shape = RoundedCornerShape(6.dp))
                             },
                         )
                         .combinedClickable(
@@ -646,7 +685,7 @@ private fun MessageBubble(
                         )
                         .padding(
                             horizontal = if (imageOnly) 0.dp else 12.dp,
-                            vertical = if (imageOnly) 0.dp else 8.dp,
+                            vertical = if (imageOnly) 0.dp else 9.dp,
                         ),
                 ) {
                     if (message.isRevoked) {
@@ -699,6 +738,8 @@ private fun MessageBubble(
                                 text = messageText(message.text),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = bubbleText,
+                                fontSize = 16.sp,
+                                lineHeight = 22.sp,
                             )
                         }
                     }
@@ -764,21 +805,20 @@ private fun MessageBubble(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (message.isEdited) {
                 Text(
-                    text = formatMessageTime(message.createdAt),
+                    text = "已编辑",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
-                if (message.isEdited) {
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "已编辑",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
+        }
+
+        if (isMine) {
+            // Own messages carry the avatar on the right, the way the messenger does.
+            Spacer(Modifier.width(8.dp))
+            Avatar(url = message.sender?.avatarUrl, name = senderName, size = 40.dp)
         }
     }
 }
