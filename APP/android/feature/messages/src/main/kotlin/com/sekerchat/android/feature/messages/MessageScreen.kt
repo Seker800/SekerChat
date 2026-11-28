@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +75,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -81,6 +83,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -383,7 +386,10 @@ fun MessageScreen(
             }
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            val screenWidth = maxWidth
             when {
                 state.loadingInitial && state.items.isEmpty() -> LoadingBox(label = "正在加载消息…")
                 state.items.isEmpty() -> Text(
@@ -396,6 +402,11 @@ fun MessageScreen(
                     state = listState,
                     reverseLayout = true,
                     modifier = Modifier.fillMaxSize(),
+                    // Wide screens keep a readable column instead of pinning bubbles to the edge.
+                    contentPadding = PaddingValues(
+                        horizontal = chatSidePadding(screenWidth),
+                        vertical = 8.dp,
+                    ),
                 ) {
                     items(rows.size) { index ->
                         when (val row = rows[index]) {
@@ -534,6 +545,13 @@ private fun buildRows(items: List<TimelineItem>): List<Row> {
     return rows
 }
 
+/** Keeps the conversation readable on tablets: side padding grows so the column stays ~720dp. */
+private fun chatSidePadding(screenWidth: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
+    val column = 720.dp
+    val side = ((screenWidth - column) / 2).coerceAtLeast(12.dp)
+    return side
+}
+
 @Composable
 private fun DaySeparator(label: String) {
     Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -568,6 +586,24 @@ private fun MessageBubble(
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val senderName = message.sender?.displayName ?: message.sender?.email ?: "未知用户"
+
+    // SYSTEM rows are notices ("X 创建了任务"), not somebody's message: centre them, no bubble.
+    if (message.type.equals("SYSTEM", ignoreCase = true) || message.type.equals("system", ignoreCase = true)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = message.text,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
+    }
 
     Row(
         modifier = Modifier
@@ -805,6 +841,7 @@ private fun AttachmentView(
             modifier = Modifier
                 .padding(bottom = 6.dp)
                 .size(width = 220.dp, height = 160.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
                 .pointerInput(attachment.id) {
                     detectTapGestures(
