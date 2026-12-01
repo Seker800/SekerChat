@@ -10,6 +10,19 @@ case "$SEKERCHAT_TRUSTED_EDGE_PROXY" in
 esac
 export SEKERCHAT_TRUSTED_EDGE_PROXY
 
+# Public entry scheme. TLS often terminates before this container (DSM reverse proxy,
+# router, tunnel), so nginx would otherwise tell the backend every request is plain
+# HTTP and the device-credential endpoints would refuse with 403.
+SEKERCHAT_PUBLIC_SCHEME=${SEKERCHAT_PUBLIC_SCHEME:-}
+case "$SEKERCHAT_PUBLIC_SCHEME" in
+  ''|http|https) ;;
+  *)
+    printf '%s\n' 'SEKERCHAT_PUBLIC_SCHEME must be empty, http, or https.' >&2
+    exit 1
+    ;;
+esac
+export SEKERCHAT_PUBLIC_SCHEME
+
 S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-}
 if [ -n "$S3_PUBLIC_ENDPOINT" ]; then
   if ! printf '%s\n' "$S3_PUBLIC_ENDPOINT" | grep -Eq "^https?://[^[:space:];\"']+$"; then

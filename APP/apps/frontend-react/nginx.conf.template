@@ -22,6 +22,15 @@ server {
   resolver_timeout 5s;
   set $backend_origin http://sekerchat-backend:3100;
 
+  # 对外入口的真实协议。TLS 在 nginx 之前终结时（例如 DSM/路由器反向代理），
+  # nginx 自己看到的是 http，必须用配置告诉后端真实协议；否则后端的设备凭据接口
+  # 会按"明文传输"处理并返回 403，安卓端就永远换不到 realtime ticket。
+  # 留空时退回 $scheme，直接 HTTP 部署维持原有行为。
+  set $sekerchat_forwarded_proto "${SEKERCHAT_PUBLIC_SCHEME}";
+  if ($sekerchat_forwarded_proto = "") {
+    set $sekerchat_forwarded_proto $scheme;
+  }
+
   # Every large upload is chunked into 32 MB parts; 64 MB covers any one request
   # while still bounding a slow or oversized body.
   client_max_body_size 64m;
@@ -74,7 +83,7 @@ server {
     proxy_set_header X-Real-IP $remote_addr;
     # Forward only the address resolved through the explicit edge trust boundary.
     proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $sekerchat_forwarded_proto;
 
     # 文件下载：关缓冲立即流式传输，大文件不被超时切断
     proxy_buffering off;
@@ -93,7 +102,7 @@ server {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $sekerchat_forwarded_proto;
     proxy_read_timeout 600s;
   }
 }

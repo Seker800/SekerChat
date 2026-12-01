@@ -151,6 +151,27 @@ WebSocket 请求头，回源 HTTP 1.1，连接超时 60 秒，发送/读取超�
 旧过期证书对象保留用于回滚，但已无服务引用。
 证书北京时间 2026-12-09 到期；直接使用 NAS IP 访问不属于域名证书的覆盖范围。
 
+### 前端必须知道对外协议（SEKERCHAT_PUBLIC_SCHEME）
+
+TLS 在 DSM 终结，frontend 容器看到的是 `http://127.0.0.1:8080`，nginx 会把
+`X-Forwarded-Proto: http` 传给 backend。backend 的设备凭据接口
+（`/api/auth/app/realtime-ticket`、`/api/realtime/events` 等）由
+`ReminderSecureTransportGuard` 强制 HTTPS，于是这一类请求在 `NODE_ENV=production`
+下恒定返回 `403 Reminder device credentials require HTTPS.`，安卓端就永远换不到
+realtime ticket，界面一直显示"实时连接已断开"，通知也不会推送。
+
+因此生产私有 `.env` 必须显式声明对外协议：
+
+```env
+SEKERCHAT_PUBLIC_SCHEME=https
+```
+
+compose 会把该值传给 frontend 容器，容器启动时校验取值只能是 `http` / `https` / 留空，
+再由 nginx 用真实协议设置 `X-Forwarded-Proto`。留空时退回 `$scheme`（nginx 自己看到的协议），
+适用于 nginx 前面没有 TLS 终结的部署。改动只涉及 frontend 镜像与容器，不需要重建 backend
+或迁移数据库；验证方式是对换票接口发一次空请求，返回 `401`（缺少 token）说明已恢复，
+仍是 `403` 说明该变量没生效。
+
 生产私有 `.env` 的入口配置如下（域名为占位示例，真实值仅保留在私有配置）：
 
 ```env
