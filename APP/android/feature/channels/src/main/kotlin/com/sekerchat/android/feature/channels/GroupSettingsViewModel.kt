@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.model.Group
+import com.sekerchat.android.core.model.UserOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,7 +13,11 @@ import kotlinx.coroutines.launch
 
 data class GroupSettingsUiState(
     val group: Group? = null,
-    val emailDraft: String = "",
+    /** 可邀请的人：服务端已经排除了自己、机器人、已禁用的账号和本频道现有成员。 */
+    val inviteCandidates: List<UserOption> = emptyList(),
+    val inviteQuery: String = "",
+    val inviteCandidatesLoading: Boolean = false,
+    val inviteCandidatesError: String? = null,
     val busy: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
@@ -46,8 +51,48 @@ class GroupSettingsViewModel(
         }
     }
 
-    fun updateEmailDraft(value: String) {
-        _state.value = _state.value.copy(emailDraft = value, error = null)
+    /**
+     * 打开邀请面板：先清掉上一轮的提示和搜索词，再拉一次候选人。
+     * 邀请按人进行，邮箱只在内部使用，用户只需要认出昵称。
+     */
+    fun openInvitePicker() {
+        _state.value = _state.value.copy(inviteQuery = "", notice = null, error = null)
+        loadInviteCandidates()
+    }
+
+    fun updateInviteQuery(value: String) {
+        _state.value = _state.value.copy(inviteQuery = value)
+    }
+
+    fun loadInviteCandidates() {
+        if (_state.value.inviteCandidatesLoading) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(inviteCandidatesLoading = true, inviteCandidatesError = null)
+            val result = runCatching { container.groups.inviteCandidates(groupId) }
+            _state.value = _state.value.copy(
+                inviteCandidatesLoading = false,
+                // 读取失败时保留上一次的列表，用户还能看到上一次的结果而不是整屏空白。
+                inviteCandidates = result.getOrDefault(_state.value.inviteCandidates),
+                inviteCandidatesError = result.exceptionOrNull()?.let {
+                    it.message ?: "读取可邀请成员失败，请重试。"
+                },
+            )
+        }
+    }
+
+    fun invite(user: UserOption) {
+        val email = user.email.trim()
+        if (email.isEmpty()) {
+            _state.value = _state.value.copy(error = "这个成员没有可用的邮箱，换一个人试试。")
+            return
+        }
+        run("已邀请 " + inviteLabel(user)) {
+            container.groups.invite(groupId, email)
+            // 邀请成功就把这个人从候选里拿掉，避免同一个名字被重复点。
+            _state.value = _state.value.copy(
+                inviteCandidates = _state.value.inviteCandidates.filterNot { it.id == user.id },
+            )
+        }
     }
 
     fun rename(name: String) {
@@ -61,15 +106,6 @@ class GroupSettingsViewModel(
 
     fun setArchived(archived: Boolean) {
         run(if (archived) "已归档" else "已取消归档") { container.groups.setArchived(groupId, archived) }
-    }
-
-    fun invite() {
-        val email = _state.value.emailDraft.trim()
-        if (email.isEmpty()) return
-        run("已邀请 $email") {
-            container.groups.invite(groupId, email)
-            _state.value = _state.value.copy(emailDraft = "")
-        }
     }
 
     fun setRole(userId: String, role: String) {
@@ -107,6 +143,34 @@ class GroupSettingsViewModel(
                 .onFailure { _state.value = _state.value.copy(busy = false, error = it.message) }
         }
     }
+}
+
+/** 邀请面板上的显示名：有昵称就用昵称，没有才退回邮箱。 */
+internal fun inviteLabel(user: UserOption): String =
+    user.displayName?.trim().orEmpty().ifEmpty { user.email.trim() }.ifEmpty { "这个成员" }
+
+/**
+ * 候选人的匹配规则：昵称优先、邮箱兜底，空查询返回全部。
+ * 排序稳定——昵称前缀命中排最前，只命中邮箱的排最后，方便用户直接往下点。
+ */
+internal fun matchInviteCandidates(candidates: List<UserOption>, query: String): List<UserOption> {
+    val needle = query.trim().lowercase()
+    if (needle.isEmpty()) return candidates
+    return candidates
+        .mapNotNull { candidate ->
+            val name = candidate.displayName?.trim().orEmpty().lowercase()
+            val email = candidate.email.lowercase()
+            val rank = when {
+                name.startsWith(needle) -> 0
+                name.contains(needle) -> 1
+                email.startsWith(needle) -> 2
+                email.contains(needle) -> 3
+                else -> null
+            }
+            rank?.let { it to candidate }
+        }
+        .sortedBy { it.first }
+        .map { it.second }
 }
 
 fun groupSettingsViewModelFactory(

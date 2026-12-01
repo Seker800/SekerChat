@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,6 +58,7 @@ fun GroupSettingsScreen(
     val isDm = group?.isDM == true
     var renameOpen by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var invitePickerOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<com.sekerchat.android.core.model.GroupMember?>(null) }
     val iconPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
@@ -160,25 +160,14 @@ fun GroupSettingsScreen(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             if (group?.isAdmin == true && !isDm) {
-                Text("邀请成员", style = MaterialTheme.typography.titleSmall)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = state.emailDraft,
-                        onValueChange = viewModel::updateEmailDraft,
-                        label = { Text("邮箱") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = viewModel::invite,
-                        enabled = state.emailDraft.contains('@') && !state.busy,
-                    ) {
-                        Text("邀请")
-                    }
+                SettingRow("邀请成员", "搜索昵称，选中的人直接加入频道") {
+                    TextButton(
+                        onClick = {
+                            invitePickerOpen = true
+                            viewModel.openInvitePicker()
+                        },
+                        enabled = !state.busy,
+                    ) { Text("添加") }
                 }
             }
 
@@ -193,6 +182,21 @@ fun GroupSettingsScreen(
             }
             Spacer(Modifier.height(32.dp))
         }
+    }
+
+    if (invitePickerOpen) {
+        InviteMemberDialog(
+            candidates = state.inviteCandidates,
+            query = state.inviteQuery,
+            loading = state.inviteCandidatesLoading,
+            error = state.inviteCandidatesError,
+            notice = state.notice,
+            busy = state.busy,
+            onQueryChange = viewModel::updateInviteQuery,
+            onRetry = viewModel::loadInviteCandidates,
+            onInvite = viewModel::invite,
+            onDismiss = { invitePickerOpen = false },
+        )
     }
 
     if (renameOpen && group != null) {
