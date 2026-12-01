@@ -2,10 +2,12 @@ package com.sekerchat.android.core.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,3 +81,24 @@ fun InlineNotice(text: String, isError: Boolean = false) {
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
     )
 }
+
+/**
+ * 空态和错误态自己不会滚动，PullToRefreshBox 就收不到下拉手势，
+ * "下拉刷新试试"这句话就成了空话。套一层 LazyColumn 让手势有接收者。
+ */
+@Composable
+fun RefreshableStateBox(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    LazyColumn(modifier = modifier.fillMaxSize()) {
+        item {
+            Box(
+                modifier = Modifier.fillParentMaxSize(),
+                contentAlignment = Alignment.Center,
+                content = content,
+            )
+        }
+    }
+}
+

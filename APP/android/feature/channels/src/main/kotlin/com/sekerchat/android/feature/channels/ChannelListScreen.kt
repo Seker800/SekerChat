@@ -58,6 +58,7 @@ import com.sekerchat.android.core.ui.EmptyBox
 import com.sekerchat.android.core.ui.ErrorBox
 import com.sekerchat.android.core.ui.InlineNotice
 import com.sekerchat.android.core.ui.LoadingBox
+import com.sekerchat.android.core.ui.RefreshableStateBox
 import com.sekerchat.android.core.ui.formatMessageTime
 import kotlinx.coroutines.launch
 
@@ -110,24 +111,28 @@ fun ChannelListScreen(
             }
 
             PullToRefreshBox(
-                isRefreshing = state.syncing,
+                isRefreshing = state.refreshing,
                 onRefresh = viewModel::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
                     state.loading && state.rows.isEmpty() -> LoadingBox()
-                    state.error != null && state.rows.isEmpty() -> ErrorBox(
-                        message = state.error.orEmpty(),
-                        onRetry = viewModel::refresh,
-                    )
+                    state.error != null && state.rows.isEmpty() -> RefreshableStateBox {
+                        ErrorBox(
+                            message = state.error.orEmpty(),
+                            onRetry = viewModel::refresh,
+                        )
+                    }
 
-                    rows.isEmpty() -> EmptyBox(
-                        when {
-                            filterName == null -> "还没有频道。下拉刷新试试。"
-                            filterKey == DIRECT_MESSAGE_FILTER -> "还没有私聊会话。"
-                            else -> "这个服务器下还没有频道。"
-                        },
-                    )
+                    rows.isEmpty() -> RefreshableStateBox {
+                        EmptyBox(
+                            when {
+                                filterName == null -> "还没有频道。下拉刷新试试。"
+                                filterKey == DIRECT_MESSAGE_FILTER -> "还没有私聊会话。"
+                                else -> "这个服务器下还没有频道。"
+                            },
+                        )
+                    }
 
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(rows, key = { it.group.id }) { row ->

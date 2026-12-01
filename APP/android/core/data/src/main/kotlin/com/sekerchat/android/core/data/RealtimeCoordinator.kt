@@ -58,18 +58,44 @@ class RealtimeCoordinator(
     val notices: SharedFlow<IncomingNotice> = _notices.asSharedFlow()
 
     private var job: Job? = null
+    private var catchUpJob: Job? = null
 
     fun start() {
         realtime.start()
-        if (job?.isActive == true) return
-        job = scope.launch {
-            realtime.events.collect { event -> handle(event) }
+        if (job?.isActive != true) {
+            job = scope.launch {
+                realtime.events.collect { event -> handle(event) }
+            }
+        }
+        if (catchUpJob?.isActive != true) {
+            catchUpJob = scope.launch { catchUpAfterReconnect() }
+        }
+    }
+
+    /**
+     * 断线期间的消息服务端不会重放，所以连接一恢复就用 HTTP 回源一次。
+     *
+     * 否则用户只能靠下拉刷新或重新进频道才看得到断线期间的消息——看起来就像"刷新没反应"。
+     */
+    private suspend fun catchUpAfterReconnect() {
+        var wasConnected = false
+        realtime.state.collect { state ->
+            val connected = state == com.sekerchat.android.core.realtime.RealtimeState.Connected
+            if (connected && !wasConnected) {
+                runCatching { groups.syncAll() }
+                activeGroup.groupId.value?.let { groupId ->
+                    runCatching { messages.refreshLatest(groupId) }
+                }
+            }
+            wasConnected = connected
         }
     }
 
     fun stop() {
         job?.cancel()
         job = null
+        catchUpJob?.cancel()
+        catchUpJob = null
         realtime.stop()
     }
 

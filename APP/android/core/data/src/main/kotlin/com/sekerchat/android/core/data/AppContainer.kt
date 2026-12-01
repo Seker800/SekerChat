@@ -95,6 +95,17 @@ class AppContainer(context: Context) {
 
     fun stopRealtime() = coordinator.stop()
 
+    /**
+     * Drops the current connection and reconnects from the shortest backoff.
+     *
+     * Used when the user taps "同步" on the disconnected banner: a半开 socket can look connected
+     * while delivering nothing, and waiting for the backoff to notice takes too long.
+     */
+    fun reconnectRealtime() {
+        stopRealtime()
+        startRealtime()
+    }
+
     suspend fun signOut() {
         stopRealtime()
         withContext(Dispatchers.IO) {

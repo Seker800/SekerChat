@@ -68,11 +68,25 @@ class SekerChatApp : Application(), SekerChatHost {
         }
     }
 
+    /** 只有登录态才需要长连接；重复调用是幂等的，服务被系统杀掉后这里会把它拉回来。 */
+    private fun ensureRealtimeService() {
+        if (container.session.state.value !is SessionState.LoggedIn) return
+        runCatching {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, RealtimeService::class.java),
+            )
+        }
+    }
+
     private fun trackForeground() {
         registerActivityLifecycleCallbacks(
             object : ActivityLifecycleCallbacks {
                 override fun onActivityResumed(activity: android.app.Activity) {
                     container.setForeground(true)
+                    // 回到前台时顺手确认长连接服务还活着：系统清理过后台服务时，
+                    // 界面看起来一切正常，但其实一条消息都收不到。
+                    ensureRealtimeService()
                 }
 
                 override fun onActivityPaused(activity: android.app.Activity) {

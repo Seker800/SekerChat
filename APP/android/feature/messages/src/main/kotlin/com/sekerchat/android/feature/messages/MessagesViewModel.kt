@@ -20,6 +20,8 @@ data class MessagesUiState(
     val items: List<TimelineItem> = emptyList(),
     val loadingInitial: Boolean = true,
     val loadingOlder: Boolean = false,
+    /** True while a sync of the newest page is running (pull/manual/reconnect). */
+    val syncing: Boolean = false,
     val canLoadOlder: Boolean = false,
     val error: String? = null,
     val sending: Boolean = false,
@@ -43,6 +45,8 @@ class MessagesViewModel(
 
     private val _state = MutableStateFlow(MessagesUiState())
     val state: StateFlow<MessagesUiState> = _state.asStateFlow()
+
+    private var lastRefreshAtMs = 0L
 
     init {
         _state.value = _state.value.copy(
@@ -88,20 +92,29 @@ class MessagesViewModel(
         refresh()
     }
 
+    /**
+     * Fetches the newest page over HTTP and marks the conversation read.
+     *
+     * This is the only real "refresh" a chat has: the WebSocket is a delivery optimisation, so a
+     * manual sync (or coming back to the screen) must always be able to rebuild the list.
+     */
     fun refresh() {
+        val now = System.currentTimeMillis()
+        // 进入页面时的 init 同步和随后的 ON_RESUME 会前后脚各来一次，合并成一次请求。
+        if (now - lastRefreshAtMs < REFRESH_COALESCE_MS) return
+        lastRefreshAtMs = now
         viewModelScope.launch {
-            _state.value = _state.value.copy(error = null)
-            runCatching { container.messages.refreshLatest(groupId) }
-                .onSuccess {
-                    runCatching { container.groups.markRead(groupId) }
-                }
-                .onFailure { error ->
-                    Log.w("MessagesViewModel", "refreshLatest failed for $groupId", error)
-                    _state.value = _state.value.copy(
-                        loadingInitial = false,
-                        error = error.message ?: "加载消息失败，请下拉重试。",
-                    )
-                }
+            _state.value = _state.value.copy(syncing = true, error = null)
+            val result = runCatching { container.messages.refreshLatest(groupId) }
+            if (result.isSuccess) runCatching { container.groups.markRead(groupId) }
+            _state.value = result.exceptionOrNull()?.let { error ->
+                Log.w("MessagesViewModel", "refreshLatest failed for $groupId", error)
+                _state.value.copy(
+                    syncing = false,
+                    loadingInitial = false,
+                    error = error.message ?: "同步消息失败，请重试。",
+                )
+            } ?: _state.value.copy(syncing = false)
         }
     }
 
@@ -211,3 +224,6 @@ fun messagesViewModelFactory(
     override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
         MessagesViewModel(container, groupId) as T
 }
+
+/** Same-request entry sync and resume sync collapse into one round trip. */
+private const val REFRESH_COALESCE_MS = 1_000L

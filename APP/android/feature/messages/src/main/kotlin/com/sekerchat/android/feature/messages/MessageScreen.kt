@@ -89,6 +89,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
@@ -97,6 +99,7 @@ import com.sekerchat.android.core.data.TimelineItem
 import com.sekerchat.android.core.model.Attachment
 import com.sekerchat.android.core.model.GroupMember
 import com.sekerchat.android.core.model.Message
+import com.sekerchat.android.core.realtime.RealtimeState
 import com.sekerchat.android.core.ui.SlideDropdownMenu
 import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.Avatar
@@ -132,7 +135,12 @@ fun MessageScreen(
     viewModel: MessagesViewModel = viewModel(factory = messagesViewModelFactory(container, groupId)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // 新消息平时靠长连接推送；连不上时用户必须看得见，而不是以为频道没人说话。
+    val realtimeState by container.realtime.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+
+    // 回到聊天页（含从后台回来）时补拉一次最新消息，避免断线期间的消息一直不出现。
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -387,77 +395,92 @@ fun MessageScreen(
             }
         },
     ) { padding ->
-        androidx.compose.foundation.layout.BoxWithConstraints(
+        androidx.compose.foundation.layout.Column(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            val screenWidth = maxWidth
-            when {
-                state.loadingInitial && state.items.isEmpty() -> LoadingBox(label = "正在加载消息…")
-                state.items.isEmpty() -> Text(
-                    text = "还没有消息，打个招呼吧。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center),
+            if (realtimeState != RealtimeState.Connected) {
+                RealtimeBanner(
+                    connecting = realtimeState == RealtimeState.Connecting,
+                    syncing = state.syncing,
+                    onSync = {
+                        container.reconnectRealtime()
+                        viewModel.refresh()
+                    },
                 )
-                else -> LazyColumn(
-                    state = listState,
-                    reverseLayout = true,
-                    modifier = Modifier.fillMaxSize(),
-                    // Bubbles hug both edges like the messenger; the row itself owns the 12dp margin.
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                ) {
-                    items(rows.size) { index ->
-                        when (val row = rows[index]) {
-                            is Row.Time -> DaySeparator(row.label)
-                            is Row.Item -> when (val entry = row.entry) {
-                                is TimelineItem.Confirmed -> MessageBubble(
-                                    message = entry.message,
-                                    showSender = row.showSender,
-                                    maxBubbleWidth = (screenWidth * 0.62f).coerceAtMost(560.dp),
-                                    isMine = entry.message.senderId == state.currentUserId,
-                                    resolveUrl = container.files::resolveUrl,
-                                    onOpenImage = { viewing = it },
-                                    menuActions = ::menuFor,
-                                    onOpenFile = { attachment -> downloadAndOpen(container, context, groupId, attachment, scope) },
-                                    onEdit = { editing = entry.message },
-                                    onRevoke = { confirmRevoke = entry.message },
-                                    onReply = { replyTarget = entry.message },
-                                    onShowReceipt = { receiptDialog = it },
-                                )
+            }
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                val screenWidth = maxWidth
+                when {
+                    state.loadingInitial && state.items.isEmpty() -> LoadingBox(label = "正在加载消息…")
+                    state.items.isEmpty() -> Text(
+                        text = "还没有消息，打个招呼吧。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    else -> LazyColumn(
+                        state = listState,
+                        reverseLayout = true,
+                        modifier = Modifier.fillMaxSize(),
+                        // Bubbles hug both edges like the messenger; the row itself owns the 12dp margin.
+                        contentPadding = PaddingValues(vertical = 8.dp),
+                    ) {
+                        items(rows.size) { index ->
+                            when (val row = rows[index]) {
+                                is Row.Time -> DaySeparator(row.label)
+                                is Row.Item -> when (val entry = row.entry) {
+                                    is TimelineItem.Confirmed -> MessageBubble(
+                                        message = entry.message,
+                                        showSender = row.showSender,
+                                        maxBubbleWidth = (screenWidth * 0.62f).coerceAtMost(560.dp),
+                                        isMine = entry.message.senderId == state.currentUserId,
+                                        resolveUrl = container.files::resolveUrl,
+                                        onOpenImage = { viewing = it },
+                                        menuActions = ::menuFor,
+                                        onOpenFile = { attachment -> downloadAndOpen(container, context, groupId, attachment, scope) },
+                                        onEdit = { editing = entry.message },
+                                        onRevoke = { confirmRevoke = entry.message },
+                                        onReply = { replyTarget = entry.message },
+                                        onShowReceipt = { receiptDialog = it },
+                                    )
 
-                                is TimelineItem.Pending -> PendingBubble(
-                                    pending = entry.pending,
-                                    onRetry = { viewModel.retry(entry.pending.clientMessageId) },
-                                )
+                                    is TimelineItem.Pending -> PendingBubble(
+                                        pending = entry.pending,
+                                        onRetry = { viewModel.retry(entry.pending.clientMessageId) },
+                                    )
+                                }
                             }
                         }
-                    }
-                    if (state.loadingOlder) {
-                        item {
-                            Box(Modifier.fillMaxWidth().padding(12.dp)) {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        if (state.loadingOlder) {
+                            item {
+                                Box(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (state.error != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                if (state.error != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
                     ) {
-                        Text(
-                            text = state.error.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = viewModel::clearError) { Text("知道了") }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = state.error.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = viewModel::refresh) { Text("重试") }
+                            TextButton(onClick = viewModel::clearError) { Text("知道了") }
+                        }
                     }
                 }
             }
@@ -1245,6 +1268,46 @@ private fun ReplyPreviewBar(name: String, preview: String, onCancel: () -> Unit)
         }
         IconButton(onClick = onCancel) {
             Icon(Icons.Default.Close, contentDescription = "取消引用")
+        }
+    }
+}
+
+/**
+ * 只有长连接不在时才出现的同步条。
+ *
+ * 新消息平时靠 WebSocket 推送，连接断了就直说、并给一个真的会发 HTTP 请求的按钮，
+ * 而不是让用户下拉几次只看到拉伸动画。
+ */
+@Composable
+private fun RealtimeBanner(
+    connecting: Boolean,
+    syncing: Boolean,
+    onSync: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !syncing) { onSync() }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = when {
+                    syncing -> "正在同步最新消息…"
+                    connecting -> "正在重新连接…点这里立即同步"
+                    else -> "实时连接已断开，新消息可能延迟 · 点这里同步"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            if (syncing) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            }
         }
     }
 }

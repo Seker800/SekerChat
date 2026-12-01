@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class ServerRowModel(
     val server: Server,
@@ -20,7 +22,8 @@ data class ServerRowModel(
 
 data class ServersUiState(
     val loading: Boolean = true,
-    val syncing: Boolean = false,
+    /** True only while a pull-to-refresh the user started is running. */
+    val refreshing: Boolean = false,
     val error: String? = null,
     val rows: List<ServerRowModel> = emptyList(),
     val directMessageCount: Int = 0,
@@ -35,6 +38,10 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _status = MutableStateFlow(ServersUiState())
     val status: StateFlow<ServersUiState> = _status.asStateFlow()
+
+    // Same rule as the channel list: a sync the user asked for waits for the one in flight and
+    // then fetches again, instead of being dropped while the spinner still animates.
+    private val syncMutex = Mutex()
 
     val state: StateFlow<ServersUiState> = combine(
         _status,
@@ -62,17 +69,23 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServersUiState())
 
     init {
-        refresh()
+        sync(fromPull = false)
     }
 
-    fun refresh() {
-        if (_status.value.syncing) return
+    /** Pull-to-refresh: always performs a real fetch. */
+    fun refresh() = sync(fromPull = true)
+
+    private fun sync(fromPull: Boolean) {
         viewModelScope.launch {
-            _status.value = _status.value.copy(syncing = true, error = null)
-            val result = runCatching { container.groups.syncAll() }
+            _status.value = if (fromPull) {
+                _status.value.copy(refreshing = true, error = null)
+            } else {
+                _status.value.copy(error = null)
+            }
+            val result = runCatching { syncMutex.withLock { container.groups.syncAll() } }
             _status.value = _status.value.copy(
                 loading = false,
-                syncing = false,
+                refreshing = false,
                 error = result.exceptionOrNull()?.let { it.message ?: "同步失败，请下拉重试。" },
             )
         }

@@ -55,6 +55,7 @@ import com.sekerchat.android.core.ui.EmptyBox
 import com.sekerchat.android.core.ui.ErrorBox
 import com.sekerchat.android.core.ui.InlineNotice
 import com.sekerchat.android.core.ui.LoadingBox
+import com.sekerchat.android.core.ui.RefreshableStateBox
 import com.sekerchat.android.core.ui.formatMessageTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,18 +106,22 @@ fun ServersScreen(
                 InlineNotice(state.error.orEmpty(), isError = true)
             }
             PullToRefreshBox(
-                isRefreshing = state.syncing,
+                isRefreshing = state.refreshing,
                 onRefresh = viewModel::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
                     state.loading && state.rows.isEmpty() -> LoadingBox()
-                    state.error != null && state.rows.isEmpty() -> ErrorBox(
-                        message = state.error.orEmpty(),
-                        onRetry = viewModel::refresh,
-                    )
+                    state.error != null && state.rows.isEmpty() -> RefreshableStateBox {
+                        ErrorBox(
+                            message = state.error.orEmpty(),
+                            onRetry = viewModel::refresh,
+                        )
+                    }
 
-                    state.rows.isEmpty() -> EmptyBox("还没有加入任何服务器。")
+                    state.rows.isEmpty() -> RefreshableStateBox {
+                        EmptyBox("还没有加入任何服务器。")
+                    }
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         item {
                             // Direct messages are a first-class filter, not a server.
