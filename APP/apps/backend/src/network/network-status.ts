@@ -100,7 +100,8 @@ function remember(ip: string, location: Omit<NetworkStatus, 'ip'>): void {
 }
 
 export function getNetworkStatus(ip: string | undefined): NetworkStatus {
-  if (!ip || !isIP(ip)) return { ip: ip ?? '', ...UNKNOWN };
+  // Unparseable input is reported without an address so callers can skip it.
+  if (!ip || !isIP(ip)) return { ip: '', ...UNKNOWN };
 
   let address: ipaddr.IPv4 | ipaddr.IPv6;
   try {

@@ -29,6 +29,7 @@ import { PresenceLogModule } from './presence-log/presence-log.module';
 import { UsersModule } from './users/users.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { AttendanceTrackingInterceptor } from './common/attendance-tracking.interceptor';
+import { NetworkExitInterceptor } from './network/network-exit.interceptor';
 import { RequestLoggingInterceptor } from './common/request-logging.interceptor';
 import { UploadsModule } from './uploads/uploads.module';
 import { WorkspaceModule } from './workspace/workspace.module';
@@ -78,6 +79,7 @@ import { DownloadLogsModule } from './download-logs/download-logs.module';
     ThrottlerGuard,
     { provide: APP_GUARD, useExisting: ThrottlerGuard },
     AttendanceTrackingInterceptor,
+    NetworkExitInterceptor,
     RequestLoggingInterceptor,
     HealthReadinessService,
   ],

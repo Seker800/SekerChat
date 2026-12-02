@@ -13,6 +13,7 @@ import { RequestLoggingInterceptor } from './common/request-logging.interceptor'
 import { RealtimeService } from './realtime/realtime.service';
 import { QqBridgeAvailabilityService } from './extensions/qq-bridge/qq-bridge-availability.service';
 import { preloadNetworkStatus } from './network/network-status';
+import { NetworkExitInterceptor } from './network/network-exit.interceptor';
 import { DndConfigService } from './system-config/dnd-config.service';
 import { UPLOAD_PART_SIZE_BYTES } from './uploads/upload-limits';
 import { resolveTrustedProxyCidrs } from './common/trusted-proxies';
@@ -83,6 +84,7 @@ async function bootstrap(): Promise<void> {
 
   app.useGlobalInterceptors(
     app.get(AttendanceTrackingInterceptor),
+    app.get(NetworkExitInterceptor),
     app.get(RequestLoggingInterceptor),
   );
   app.useGlobalFilters(new HttpExceptionLoggingFilter());

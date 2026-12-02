@@ -1,3 +1,9 @@
+import {
+  NETWORK_EXIT_HEADER,
+  parseNetworkExitHeader,
+  publishNetworkExit,
+} from './network-exit';
+
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 export const BROWSER_COOKIE_CREDENTIAL = 'browser-cookie-session';
 
@@ -68,6 +74,9 @@ export async function fetchApi(
     const transport = internalOptions?.transport ?? fetch;
     const response = await transport(url, { credentials: 'include', ...init, signal: controller.signal });
     controller.signal.throwIfAborted();
+    // The exit address rides along on responses the app is already making, so the
+    // badge stays current without polling.
+    publishNetworkExit(parseNetworkExitHeader(response.headers.get(NETWORK_EXIT_HEADER)));
     if (response.status === 401 && !internalOptions?.authRetryAttempted &&
       !internalOptions?.disableAuthRetry && !isAuthRefreshRequest(url)) {
       const refreshed = await refreshBrowserSession();

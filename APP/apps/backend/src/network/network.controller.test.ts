@@ -7,25 +7,32 @@ import { Test } from '@nestjs/testing';
 import { AddressInfo } from 'node:net';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { NetworkModule } from './network.module';
+import { NetworkExitInterceptor, NETWORK_EXIT_HEADER } from './network-exit.interceptor';
 
 test('network endpoint requires auth, prevents caching and respects only trusted proxy IPs', async () => {
   const module = await Test.createTestingModule({ imports: [NetworkModule] })
     .overrideGuard(JwtAuthGuard)
     .useValue({
       canActivate(context: ExecutionContext) {
-        if (context.switchToHttp().getRequest().headers.authorization === 'Bearer test')
+        const request = context.switchToHttp().getRequest();
+        if (request.headers.authorization === 'Bearer test') {
+          request.user = { sub: 'user-test' };
           return true;
+        }
         throw new UnauthorizedException();
       },
     })
     .compile();
   const app = module.createNestApplication<NestExpressApplication>();
+  app.useGlobalInterceptors(new NetworkExitInterceptor());
   app.setGlobalPrefix('api');
   app.set('trust proxy', false);
   await app.listen(0, '127.0.0.1');
   const url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/api/network/status`;
   try {
-    assert.equal((await fetch(url)).status, 401);
+    const anonymous = await fetch(url);
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.headers.get(NETWORK_EXIT_HEADER), null);
     const getStatus = (ip: string) =>
       fetch(url, {
         headers: { authorization: 'Bearer test', 'x-forwarded-for': ip },
@@ -33,11 +40,14 @@ test('network endpoint requires auth, prevents caching and respects only trusted
     const untrusted = await getStatus('8.8.8.8');
     assert.equal(untrusted.status, 200);
     assert.equal(untrusted.headers.get('cache-control'), 'private, no-store');
+    assert.equal(untrusted.headers.get(NETWORK_EXIT_HEADER), '127.0.0.1|0');
     const untrustedBody = (await untrusted.json()) as { showWarning: boolean; country: unknown };
     assert.equal(untrustedBody.showWarning, false);
     assert.equal(untrustedBody.country, null);
     app.set('trust proxy', ['loopback']);
-    const overseas = (await (await getStatus('8.8.8.8')).json()) as Record<string, unknown>;
+    const overseasResponse = await getStatus('8.8.8.8');
+    assert.equal(overseasResponse.headers.get(NETWORK_EXIT_HEADER), '8.8.8.8|1');
+    const overseas = (await overseasResponse.json()) as Record<string, unknown>;
     assert.equal(overseas.showWarning, true);
     assert.equal(overseas.country, 'US');
     assert.equal(overseas.ip, '8.8.8.8');

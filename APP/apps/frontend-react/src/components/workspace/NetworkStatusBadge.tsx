@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiBaseUrl, fetchApi } from '../../lib/api-core';
+import { subscribeNetworkExit } from '../../lib/network-exit';
 import styles from './NetworkStatusBadge.module.css';
 
 export interface NetworkStatus {
@@ -13,8 +14,12 @@ export interface NetworkStatus {
   showWarning: boolean;
 }
 
-/** Detection is cheap but not free: one lookup every half hour is plenty. */
-export const NETWORK_STATUS_REFRESH_MS = 30 * 60 * 1000;
+/**
+ * A response carrying the exit header only says "this is your IP, warning on/off".
+ * Details (province/city) are fetched once per exit address, never on a timer.
+ * The visible fallback below covers pages that stay open without any request.
+ */
+export const VISIBILITY_RECHECK_MS = 60_000;
 
 const NetworkStatusContext = createContext<NetworkStatus | null>(null);
 
@@ -37,17 +42,28 @@ function parseStatus(value: unknown): NetworkStatus | null {
   };
 }
 
-// Lives above the workspace routes so the badge survives navigation and the
-// 30 minute schedule keeps running while the user moves around the app.
+// Lives above the workspace routes so the badge survives navigation. Every
+// authenticated response already carries the exit address, so there is no timer:
+// the badge follows the app's own traffic and refreshes as soon as it changes.
 export function NetworkStatusProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<NetworkStatus | null>(null);
-  const lastLoadedAt = useRef(0);
+  const detailIp = useRef<string | null>(null);
+  const lastCheckAt = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
     let disposed = false;
+    // Per-mount, so a StrictMode remount always starts a fresh request.
+    let loading = false;
+    let pendingReload = false;
 
-    const load = async () => {
+    const loadDetail = async () => {
+      if (loading) {
+        pendingReload = true;
+        return;
+      }
+      loading = true;
+      lastCheckAt.current = Date.now();
       try {
         const response = await fetchApi(
           `${apiBaseUrl}/network/status`,
@@ -59,36 +75,49 @@ export function NetworkStatusProvider({ children }: { children: ReactNode }) {
           return;
         }
         const parsed = parseStatus(await response.json());
-        if (disposed || controller.signal.aborted) return;
-        lastLoadedAt.current = Date.now();
-        // A failed or empty response keeps the previous reading instead of flashing.
-        if (parsed) setStatus(parsed);
+        if (disposed || controller.signal.aborted || !parsed) return;
+        detailIp.current = parsed.ip;
+        setStatus(parsed);
       } catch {
         // This indicator is advisory; a failed detection must not interrupt chat.
+      } finally {
+        loading = false;
+        if (pendingReload) {
+          pendingReload = false;
+          void loadDetail();
+        }
       }
     };
 
-    void load();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      void load();
-    }, NETWORK_STATUS_REFRESH_MS);
+    void loadDetail();
 
-    // Coming back after a long break should not wait for the next tick.
-    const refreshWhenStale = () => {
+    // A new address on any response updates the badge immediately. A local exit
+    // hides it right away without asking the server for details.
+    const unsubscribe = subscribeNetworkExit((signal) => {
+      if (disposed) return;
+      if (!signal.showWarning) {
+        detailIp.current = null;
+        setStatus(null);
+        return;
+      }
+      if (signal.ip !== detailIp.current) void loadDetail();
+    });
+
+    // Pages without background traffic still catch up when the user comes back.
+    const refreshWhenVisible = () => {
       if (document.visibilityState === 'hidden') return;
-      if (Date.now() - lastLoadedAt.current < NETWORK_STATUS_REFRESH_MS) return;
-      void load();
+      if (Date.now() - lastCheckAt.current < VISIBILITY_RECHECK_MS) return;
+      void loadDetail();
     };
-    document.addEventListener('visibilitychange', refreshWhenStale);
-    window.addEventListener('online', refreshWhenStale);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('online', refreshWhenVisible);
 
     return () => {
       disposed = true;
+      unsubscribe();
       controller.abort();
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshWhenStale);
-      window.removeEventListener('online', refreshWhenStale);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('online', refreshWhenVisible);
     };
   }, []);
 

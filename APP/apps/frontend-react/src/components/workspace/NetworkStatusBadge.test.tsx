@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchApi } from '../../lib/api-core';
+import { publishNetworkExit, resetNetworkExitStore } from '../../lib/network-exit';
 import {
-  NETWORK_STATUS_REFRESH_MS,
+  VISIBILITY_RECHECK_MS,
   NetworkStatusBadge,
   NetworkStatusProvider,
   describeNetworkLocation,
@@ -31,6 +32,15 @@ const local: NetworkStatus = {
   showWarning: false,
 };
 
+const hongKong: NetworkStatus = {
+  ...overseas,
+  ip: '43.198.210.60',
+  country: 'CN',
+  countryName: '中国',
+  province: '香港特别行政区',
+  city: '香港',
+};
+
 function renderBadge() {
   return render(
     <NetworkStatusProvider>
@@ -46,6 +56,7 @@ function setVisibility(state: 'visible' | 'hidden') {
 describe('network status badge', () => {
   beforeEach(() => {
     vi.mocked(fetchApi).mockReset();
+    resetNetworkExitStore();
     setVisibility('visible');
   });
 
@@ -83,49 +94,53 @@ describe('network status badge', () => {
     },
   );
 
-  it('refreshes on its own every half hour', async () => {
-    vi.useFakeTimers();
+  it('hides right away when a later response reports a local exit', async () => {
     vi.mocked(fetchApi).mockResolvedValue(Response.json(overseas));
     renderBadge();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(fetchApi).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NETWORK_STATUS_REFRESH_MS);
-    });
-    expect(fetchApi).toHaveBeenCalledTimes(2);
-  });
-
-  it('skips the scheduled refresh while the page is hidden', async () => {
-    vi.useFakeTimers();
-    setVisibility('hidden');
-    vi.mocked(fetchApi).mockResolvedValue(Response.json(overseas));
-    renderBadge();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NETWORK_STATUS_REFRESH_MS * 2);
-    });
+    await screen.findByRole('status', { name: '网络出口' });
+    act(() => publishNetworkExit({ ip: '61.179.126.147', showWarning: false }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(fetchApi).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the last reading when a later refresh fails', async () => {
-    vi.useFakeTimers();
+  it('follows a changed exit reported on ordinary responses and fetches details once', async () => {
     vi.mocked(fetchApi)
       .mockResolvedValueOnce(Response.json(overseas))
-      .mockResolvedValueOnce(new Response('', { status: 503 }));
+      .mockResolvedValueOnce(Response.json(hongKong));
+    renderBadge();
+    await screen.findByRole('status', { name: '网络出口' });
+
+    act(() => publishNetworkExit({ ip: '43.198.210.60', showWarning: true }));
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('43.198.210.60'));
+
+    // The same address arriving on every response never triggers another lookup.
+    act(() => publishNetworkExit({ ip: '43.198.210.60', showWarning: true }));
+    expect(fetchApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not re-check on every tab switch, only after the fallback window', async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetchApi).mockResolvedValue(Response.json(overseas));
     renderBadge();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByRole('status')).toHaveTextContent('85.159.93.146');
+    expect(fetchApi).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(fetchApi).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.setSystemTime(Date.now() + VISIBILITY_RECHECK_MS + 1_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(NETWORK_STATUS_REFRESH_MS);
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(fetchApi).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('status')).toHaveTextContent('85.159.93.146');
   });
 });
 

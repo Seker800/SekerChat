@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getNetworkExit, resetNetworkExitStore } from './network-exit';
 import {
   fetchApi,
   authHeaders,
@@ -295,5 +296,31 @@ describe('fetchApi response-body lifetime', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('done'));
     expect(await (await fetchApi('/body')).text()).toBe('done');
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('network exit header', () => {
+  afterEach(() => {
+    resetNetworkExitStore();
+    vi.restoreAllMocks();
+  });
+
+  it('publishes the exit carried by any authenticated response', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('{}', {
+        status: 200,
+        headers: { 'x-sekerchat-network-exit': '85.159.93.146|1' },
+      }),
+    );
+    await fetchApi('/api/users/me');
+    expect(getNetworkExit()).toEqual({ ip: '85.159.93.146', showWarning: true });
+  });
+
+  it('ignores a malformed exit header', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('{}', { status: 200, headers: { 'x-sekerchat-network-exit': 'nonsense' } }),
+    );
+    await fetchApi('/api/users/me');
+    expect(getNetworkExit()).toBeNull();
   });
 });
