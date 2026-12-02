@@ -123,6 +123,18 @@ const discoverableGroups = [
 
 const allGroups = [...groups, ...discoverableGroups];
 
+/**
+ * The channel list endpoint returns a summary shape: an empty member array plus
+ * an explicit membership flag. Tests use it to reproduce the placeholder window
+ * that exists before the channel detail request resolves.
+ */
+export const groupSummaries = groups.map((group) => ({
+  ...group,
+  members: [],
+  memberCount: group.members.length,
+  isMember: true,
+}));
+
 const messagesByGroupId = {
   'group-1': {
     groupId: 'group-1',

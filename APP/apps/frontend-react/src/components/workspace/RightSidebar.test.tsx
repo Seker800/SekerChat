@@ -112,6 +112,18 @@ function renderSidebar(overrides: Partial<React.ComponentProps<typeof RightSideb
   );
 }
 
+describe('RightSidebar membership before the channel detail resolves', () => {
+  it('does not offer to join when the summary already reports membership', () => {
+    renderSidebar({ group: { ...baseGroup, members: [], isMember: true } });
+    expect(screen.queryByRole('button', { name: '加入频道' })).not.toBeInTheDocument();
+  });
+
+  it('still offers to join when the summary reports the user is not a member', () => {
+    renderSidebar({ group: { ...baseGroup, members: [], isMember: false } });
+    expect(screen.getByRole('button', { name: '加入频道' })).toBeInTheDocument();
+  });
+});
+
 describe('RightSidebar invite members menu', () => {
   afterEach(() => {
     delete (window as Window & typeof globalThis & { showOpenFilePicker?: unknown }).showOpenFilePicker;

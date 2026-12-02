@@ -512,7 +512,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
               <div className={styles.headerActions}>
                 {model.selectedGroup &&
                 !model.selectedGroup.isDM &&
-                model.selectedGroup.members.some((member) => member.userId === currentUser.id) ? (
+                model.isSelectedGroupMember ? (
                   <GroupMuteButton
                     key={model.selectedGroupId}
                     group={model.selectedGroup}

@@ -99,7 +99,10 @@ export function RightSidebar({
   const resolvedAccessToken = useResolvedAccessToken(accessToken);
   const rp = rolePermissions ?? getDefaultRolePermissions();
   const canManageArtifacts = hasSystemPermission(rp, currentUserRole, 'manage_artifacts');
-  const isMember = group.members.some((member) => member.userId === currentUserId);
+  // The channel list is a summary with an empty member array; trust its
+  // membership flag so the join button never flashes while the detail loads.
+  const isMember =
+    group.isMember ?? group.members.some((member) => member.userId === currentUserId);
   const canJoinAnyGroup = hasSystemPermission(rp, currentUserRole, 'join_any_group');
   const canViewAllGroups = hasSystemPermission(rp, currentUserRole, 'view_all_groups');
   const isNarrowViewport = useMediaQuery('(max-width: 880px)');
