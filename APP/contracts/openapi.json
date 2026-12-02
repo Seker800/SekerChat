@@ -6065,9 +6065,33 @@
                 "schema": {
                   "type": "object",
                   "required": [
+                    "ip",
                     "showWarning"
                   ],
                   "properties": {
+                    "ip": {
+                      "type": "string"
+                    },
+                    "country": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "countryName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "province": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "city": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "isp": {
+                      "type": "string",
+                      "nullable": true
+                    },
                     "showWarning": {
                       "type": "boolean"
                     }

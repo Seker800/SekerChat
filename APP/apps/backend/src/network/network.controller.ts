@@ -4,6 +4,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { getNetworkStatus } from './network-status';
 import { ApiCookieAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
+const nullableString = { type: 'string', nullable: true } as const;
+
 @ApiTags('network')
 @ApiCookieAuth()
 @UseGuards(JwtAuthGuard)
@@ -14,8 +16,16 @@ export class NetworkController {
   @ApiOkResponse({
     schema: {
       type: 'object',
-      required: ['showWarning'],
-      properties: { showWarning: { type: 'boolean' } },
+      required: ['ip', 'showWarning'],
+      properties: {
+        ip: { type: 'string' },
+        country: nullableString,
+        countryName: nullableString,
+        province: nullableString,
+        city: nullableString,
+        isp: nullableString,
+        showWarning: { type: 'boolean' },
+      },
     },
   })
   getStatus(@Req() request: Request) {

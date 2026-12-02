@@ -1,0 +1,45 @@
+/* Fixed connection badge: always top-right, always topmost, never intercepts
+   clicks so it can sit above dialogs without covering their controls. */
+.badge {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 2147483000;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: calc(100vw - 20px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  user-select: none;
+}
+
+.ip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.01em;
+}
+
+.location {
+  max-width: 45vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  opacity: 0.94;
+}
+
+@media (max-width: 480px) {
+  .badge {
+    font-size: 11px;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+}

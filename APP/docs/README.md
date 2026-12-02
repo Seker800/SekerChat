@@ -90,7 +90,7 @@
 
 - [Bot User Boundary](./bot-user-boundary.md)
 - [Group Notifications](./group-notifications.md)
-- [Network Reminder](./network-reminder.md)
+- [Network Status Badge](./network-status-badge.md)
 - [QQ Bridge](./qq-bridge.md)
 - [Desktop Pet](./desktop-pet.md)
 - [Clipboard Paste](./clipboard-paste.md)

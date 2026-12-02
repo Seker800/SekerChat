@@ -2,7 +2,10 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { WorkspaceStartupScreen } from '../components/shared/WorkspaceStartupScreen';
 import { SmartWorkspaceLanding } from './SmartWorkspaceLanding';
-import { NetworkReminderProvider } from '../components/workspace/NetworkReminder';
+import {
+  NetworkStatusBadge,
+  NetworkStatusProvider,
+} from '../components/workspace/NetworkStatusBadge';
 
 const AdminPage = lazy(async () => ({
   default: (await import('../components/admin/AdminPage')).AdminPage,
@@ -14,7 +17,8 @@ const WorkspaceShell = lazy(async () => ({
 
 export function AuthenticatedApp() {
   return (
-    <NetworkReminderProvider>
+    <NetworkStatusProvider>
+      <NetworkStatusBadge />
       <Suspense fallback={<WorkspaceStartupScreen message="正在加载工作区..." />}>
         <Routes>
           <Route path="/" element={<SmartWorkspaceLanding />} />
@@ -26,6 +30,6 @@ export function AuthenticatedApp() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-    </NetworkReminderProvider>
+    </NetworkStatusProvider>
   );
 }

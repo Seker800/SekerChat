@@ -8182,6 +8182,12 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        ip: string;
+                        country?: string | null;
+                        countryName?: string | null;
+                        province?: string | null;
+                        city?: string | null;
+                        isp?: string | null;
                         showWarning: boolean;
                     };
                 };

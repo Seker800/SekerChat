@@ -33,11 +33,23 @@ test('network endpoint requires auth, prevents caching and respects only trusted
     const untrusted = await getStatus('8.8.8.8');
     assert.equal(untrusted.status, 200);
     assert.equal(untrusted.headers.get('cache-control'), 'private, no-store');
-    assert.deepEqual(await untrusted.json(), { showWarning: false });
+    const untrustedBody = (await untrusted.json()) as { showWarning: boolean; country: unknown };
+    assert.equal(untrustedBody.showWarning, false);
+    assert.equal(untrustedBody.country, null);
     app.set('trust proxy', ['loopback']);
-    assert.deepEqual(await (await getStatus('8.8.8.8')).json(), { showWarning: true });
-    assert.deepEqual(await (await getStatus('223.5.5.5')).json(), { showWarning: false });
-    assert.deepEqual(await (await getStatus('192.168.1.1')).json(), { showWarning: false });
+    const overseas = (await (await getStatus('8.8.8.8')).json()) as Record<string, unknown>;
+    assert.equal(overseas.showWarning, true);
+    assert.equal(overseas.country, 'US');
+    assert.equal(overseas.ip, '8.8.8.8');
+    const local = (await (await getStatus('61.179.126.147')).json()) as Record<string, unknown>;
+    assert.equal(local.showWarning, false);
+    assert.equal(local.province, '山东省');
+    const privateAddress = (await (await getStatus('192.168.1.1')).json()) as Record<
+      string,
+      unknown
+    >;
+    assert.equal(privateAddress.showWarning, false);
+    assert.equal(privateAddress.country, null);
   } finally {
     await app.close();
   }
