@@ -4,8 +4,8 @@
 [`environment-model.md`](./environment-model.md) 为准，数据库迁移安全规则以
 [`database-migration-runbook.md`](./database-migration-runbook.md) 为准。
 
-最近一次生产发布为 2026-11-26 的 `v0.9.32`，来源、性能修复、回滚及验收证据见
-[`production-release-v0.9.32.md`](./production-release-v0.9.32.md)。
+最近一次生产发布为 2026-12-02 的 `v0.9.35`（网络出口徽标），来源、回滚及验收证据见
+[`production-release-v0.9.35.md`](./production-release-v0.9.35.md)。
 
 ## 固定拓扑
 
