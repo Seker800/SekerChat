@@ -57,6 +57,15 @@ The API validates membership and content, commits the message and outbox event, 
 
 The backend creates a multipart session, receives parts through the same-origin API proxy, completes the MinIO object, and finalizes database references through a recoverable state machine. Cleanup must prove an object has no database reference before deletion.
 
+### Personal drive
+
+Every user owns one private file tree (`DriveEntry`) that has no group relation. A personal upload is a normal
+multipart session with `kind = DRIVE_FILE`; it targets a folder instead of a group, and its finalization
+transaction creates the visible row. Quota is `SUM(size)` over the owner's file rows, re-checked under a
+per-owner advisory lock inside that transaction, so a delete frees space immediately and no counter can drift.
+A tree delete commits first and leaves object removal to the retryable `DrivePurgeJob` queue; descendants are
+resolved by one recursive query. Public sharing and a trash bin are deliberately outside this slice.
+
 ### Realtime
 
 WebSocket is a delivery optimization, not the fact source. Realtime events use versioned shared contracts. A dropped or duplicated event must be recoverable by reading PostgreSQL-backed HTTP APIs.

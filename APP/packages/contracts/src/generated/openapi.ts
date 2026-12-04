@@ -2516,6 +2516,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/drive/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DriveController_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drive/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DriveController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drive/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DriveController_createFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drive/entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DriveController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["DriveController_update"];
+        trace?: never;
+    };
+    "/api/drive/entries/{entryId}/download-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DriveController_downloadUrl"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/drive/entries/{entryId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DriveController_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups/{groupId}/tasks": {
         parameters: {
             query?: never;
@@ -2947,6 +3043,7 @@ export interface components {
             fileRetentionSizeGB?: number;
             chatAttachmentMaxMB?: number;
             subscriptionAttachmentMaxMB?: number;
+            driveQuotaMB?: number;
             retentionSchedule?: string;
             registrationOpen?: string;
             emailWhitelist?: string;
@@ -3696,11 +3793,29 @@ export interface components {
             kind: "ALBUM_PHOTO";
             photo: components["schemas"]["FinalizedAlbumPhotoValueResponseDto"];
         };
+        FinalizedDriveFileResponseDto: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "DRIVE_FILE";
+            file: {
+                id: string;
+                name: string;
+                mimeType: string | null;
+                size: number;
+                createdAt: string;
+                contentUrl: string;
+                downloadUrl: string;
+            };
+        };
         InitiateUploadDto: {
             /** @enum {string} */
-            kind: "CHAT_ATTACHMENT" | "ARTIFACT" | "SUBSCRIPTION_ATTACHMENT" | "ALBUM_PHOTO";
+            kind: "CHAT_ATTACHMENT" | "ARTIFACT" | "SUBSCRIPTION_ATTACHMENT" | "ALBUM_PHOTO" | "DRIVE_FILE";
             groupId?: string;
             postId?: string;
+            /** @description Target folder for DRIVE_FILE uploads; null/omitted means the drive root. */
+            driveParentId?: string;
             /** @enum {string} */
             subscriptionUsage?: "INLINE_IMAGE" | "DOWNLOADABLE_FILE";
             fileName: string;
@@ -3710,7 +3825,7 @@ export interface components {
         UploadSessionResponseDto: {
             id: string;
             /** @enum {string} */
-            kind: "CHAT_ATTACHMENT" | "ARTIFACT" | "SUBSCRIPTION_ATTACHMENT" | "ALBUM_PHOTO";
+            kind: "CHAT_ATTACHMENT" | "ARTIFACT" | "SUBSCRIPTION_ATTACHMENT" | "ALBUM_PHOTO" | "DRIVE_FILE";
             /** @enum {string} */
             status: "COMPLETED" | "FAILED" | "INITIATED" | "ASSEMBLED" | "FINALIZING" | "ABORTED";
             groupId: string | null;
@@ -3802,6 +3917,51 @@ export interface components {
             mimeType: string;
             size: number;
             expiresAt: string;
+        };
+        DriveUsageResponseDto: {
+            usedBytes: string;
+            quotaBytes: string;
+            fileCount: number;
+        };
+        DriveBreadcrumbResponseDto: {
+            id: string;
+            name: string;
+        };
+        DriveEntryResponseDto: {
+            id: string;
+            /** @enum {string} */
+            kind: "FILE" | "FOLDER";
+            name: string;
+            mimeType: string | null;
+            size: number;
+            parentId: string | null;
+            createdAt: string;
+            updatedAt: string;
+            contentUrl: string | null;
+        };
+        DriveListResponseDto: {
+            parentId: string | null;
+            breadcrumb: components["schemas"]["DriveBreadcrumbResponseDto"][];
+            entries: components["schemas"]["DriveEntryResponseDto"][];
+            truncated: boolean;
+        };
+        CreateDriveFolderDto: {
+            name: string;
+            parentId?: string | null;
+        };
+        UpdateDriveEntryDto: {
+            name?: string;
+            parentId?: string | null;
+        };
+        DriveDeleteResponseDto: {
+            deletedCount: number;
+            freedBytes: string;
+        };
+        DriveDownloadUrlResponseDto: {
+            url: string;
+            originalName: string;
+            mimeType: string;
+            size: number;
         };
         CreateTaskDto: {
             content: string;
@@ -7468,7 +7628,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FinalizedChatAttachmentResponseDto"] | components["schemas"]["FinalizedArtifactResponseDto"] | components["schemas"]["FinalizedSubscriptionAttachmentResponseDto"] | components["schemas"]["FinalizedAlbumPhotoResponseDto"];
+                    "application/json": components["schemas"]["FinalizedChatAttachmentResponseDto"] | components["schemas"]["FinalizedArtifactResponseDto"] | components["schemas"]["FinalizedSubscriptionAttachmentResponseDto"] | components["schemas"]["FinalizedAlbumPhotoResponseDto"] | components["schemas"]["FinalizedDriveFileResponseDto"];
                 };
             };
         };
@@ -7732,6 +7892,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlbumViewUrlResponseDto"];
+                };
+            };
+        };
+    };
+    DriveController_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveUsageResponseDto"];
+                };
+            };
+        };
+    };
+    DriveController_list: {
+        parameters: {
+            query?: {
+                parentId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveListResponseDto"];
+                };
+            };
+        };
+    };
+    DriveController_createFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDriveFolderDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveEntryResponseDto"];
+                };
+            };
+        };
+    };
+    DriveController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveDeleteResponseDto"];
+                };
+            };
+        };
+    };
+    DriveController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDriveEntryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveEntryResponseDto"];
+                };
+            };
+        };
+    };
+    DriveController_downloadUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveDownloadUrlResponseDto"];
+                };
+            };
+        };
+    };
+    DriveController_content: {
+        parameters: {
+            query?: {
+                inline?: unknown;
+            };
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
         };

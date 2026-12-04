@@ -36,6 +36,12 @@ enum UploadKind {
   ARTIFACT
   SUBSCRIPTION_ATTACHMENT
   ALBUM_PHOTO
+  DRIVE_FILE
+}
+
+enum DriveEntryKind {
+  FILE
+  FOLDER
 }
 
 enum AlbumMediaJobKind {
@@ -141,6 +147,9 @@ model User {
   uploadedAlbumPhotos        AlbumPhoto[]                @relation("AlbumPhotoUploader")
   deletedAlbumPhotos         AlbumPhoto[]                @relation("AlbumPhotoDeleter")
   albumReadState             AlbumReadState?
+  driveEntries               DriveEntry[]                @relation("DriveEntryOwner")
+  /// Per-user personal drive quota override in bytes; null uses the system default.
+  driveQuotaBytes            BigInt?
 
   @@unique([oidcProvider, oidcSubject])
 }
@@ -539,6 +548,39 @@ model GroupArtifact {
   @@index([uploaderId, createdAt])
 }
 
+model DriveEntry {
+  id         String         @id @default(uuid())
+  ownerId    String
+  parentId   String?
+  kind       DriveEntryKind
+  name       String
+  storageKey String?        @unique
+  mimeType   String?
+  size       BigInt         @default(0)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  owner      User           @relation("DriveEntryOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  parent     DriveEntry?    @relation("DriveEntryTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children   DriveEntry[]   @relation("DriveEntryTree")
+
+  @@index([ownerId, parentId, kind])
+  @@index([ownerId, kind, createdAt])
+}
+
+/// Object-deletion retry queue. The row is removed before the object, so a
+/// failed MinIO delete is retried instead of silently leaking the object.
+/// This is infrastructure state, not business state.
+model DrivePurgeJob {
+  id         String   @id @default(uuid())
+  storageKey String   @unique
+  attempts   Int      @default(0)
+  lastError  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([attempts, createdAt])
+}
+
 model UploadSession {
   id                       String                  @id @default(uuid())
   kind                     UploadKind
@@ -553,6 +595,7 @@ model UploadSession {
   groupId                  String?
   subscriptionAttachmentId String?                 @unique
   albumPhotoId             String?
+  driveParentId            String?
   objectCleanupPending     Boolean                 @default(false)
   assembledAt              DateTime?
   finalizationStartedAt    DateTime?

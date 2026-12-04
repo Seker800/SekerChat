@@ -14,6 +14,11 @@ export class InitiateUploadDto {
   @IsString()
   postId?: string;
 
+  /** Target folder for DRIVE_FILE uploads; null/omitted means the drive root. */
+  @IsOptional()
+  @IsString()
+  driveParentId?: string;
+
   @IsOptional()
   @IsEnum(SubscriptionAttachmentUsage)
   subscriptionUsage?: SubscriptionAttachmentUsage;

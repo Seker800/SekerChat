@@ -14,6 +14,7 @@ export const uploadSessionSelect = {
   groupId: true,
   subscriptionAttachmentId: true,
   albumPhotoId: true,
+  driveParentId: true,
   objectCleanupPending: true,
   assembledAt: true,
   finalizationStartedAt: true,
@@ -83,6 +84,18 @@ export type FinalizedUploadResult =
         downloadCount: number;
         usage: 'INLINE_IMAGE' | 'DOWNLOADABLE_FILE';
         createdAt: Date;
+      };
+    }
+  | {
+      kind: 'DRIVE_FILE';
+      file: {
+        id: string;
+        name: string;
+        mimeType: string | null;
+        size: number;
+        createdAt: Date;
+        contentUrl: string;
+        downloadUrl: string;
       };
     }
   | {

@@ -11,6 +11,7 @@ import { UploadRecoveryService } from './upload-recovery.service';
 import { UploadsController } from './uploads.controller';
 import { UploadsService } from './uploads.service';
 import { AlbumModule } from '../album/album.module';
+import { DriveModule } from '../drive/drive.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { AlbumModule } from '../album/album.module';
     SystemConfigModule,
     SubscriptionsModule,
     AlbumModule,
+    DriveModule,
   ],
   controllers: [UploadsController],
   providers: [

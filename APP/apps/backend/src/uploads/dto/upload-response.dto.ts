@@ -1,6 +1,6 @@
 export class UploadSessionResponseDto {
   id!: string;
-  kind!: 'CHAT_ATTACHMENT' | 'ARTIFACT' | 'SUBSCRIPTION_ATTACHMENT' | 'ALBUM_PHOTO';
+  kind!: 'CHAT_ATTACHMENT' | 'ARTIFACT' | 'SUBSCRIPTION_ATTACHMENT' | 'ALBUM_PHOTO' | 'DRIVE_FILE';
   status!: 'INITIATED' | 'ASSEMBLED' | 'FINALIZING' | 'FAILED' | 'COMPLETED' | 'ABORTED';
   groupId!: string | null;
   subscriptionAttachmentId?: string | null;
@@ -103,6 +103,19 @@ export class FinalizedAlbumPhotoValueResponseDto {
 export class FinalizedAlbumPhotoResponseDto {
   kind!: 'ALBUM_PHOTO';
   photo!: FinalizedAlbumPhotoValueResponseDto;
+}
+
+export class FinalizedDriveFileResponseDto {
+  kind!: 'DRIVE_FILE';
+  file!: {
+    id: string;
+    name: string;
+    mimeType: string | null;
+    size: number;
+    createdAt: string;
+    contentUrl: string;
+    downloadUrl: string;
+  };
 }
 
 export class AbortUploadResponseDto {

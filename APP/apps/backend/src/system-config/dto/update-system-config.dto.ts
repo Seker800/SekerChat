@@ -1,8 +1,10 @@
 import {
   DEFAULT_CHAT_ATTACHMENT_MAX_MB,
   MAX_CHAT_ATTACHMENT_MAX_MB,
+  MAX_DRIVE_QUOTA_MB,
   MAX_SUBSCRIPTION_ATTACHMENT_MAX_MB,
   MIN_CHAT_ATTACHMENT_MAX_MB,
+  MIN_DRIVE_QUOTA_MB,
   MIN_SUBSCRIPTION_ATTACHMENT_MAX_MB,
 } from '@sekerchat/shared';
 import { IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString, Matches, Max, Min, ValidateNested } from 'class-validator';
@@ -153,6 +155,12 @@ export class UpdateSystemConfigDto {
   @Min(MIN_SUBSCRIPTION_ATTACHMENT_MAX_MB)
   @Max(MAX_SUBSCRIPTION_ATTACHMENT_MAX_MB)
   subscriptionAttachmentMaxMB?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_DRIVE_QUOTA_MB)
+  @Max(MAX_DRIVE_QUOTA_MB)
+  driveQuotaMB?: number;
 
   @IsOptional()
   @IsString()

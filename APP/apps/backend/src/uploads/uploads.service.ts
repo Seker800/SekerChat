@@ -16,7 +16,11 @@ import {
   UploadKind,
   UploadSessionStatus,
 } from '@prisma/client';
-import { ALBUM_VIDEO_MAX_MB, MAX_CHAT_ATTACHMENT_MAX_MB } from '@sekerchat/shared';
+import {
+  ALBUM_VIDEO_MAX_MB,
+  MAX_CHAT_ATTACHMENT_MAX_MB,
+  MAX_DRIVE_FILE_MB,
+} from '@sekerchat/shared';
 import { Buffer } from 'node:buffer';
 import { ArtifactRepository } from '../artifacts/artifact.repository';
 import { ArtifactStorageService } from '../artifacts/artifact-storage.service';
@@ -40,6 +44,9 @@ import {
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { UPLOAD_PART_SIZE_BYTES } from './upload-limits';
 import { AlbumStorageService } from '../album/album-storage.service';
+import { DriveQuotaExceededException, DriveQuotaService } from '../drive/drive-quota.service';
+import { DriveService } from '../drive/drive.service';
+import { DriveStorageService } from '../drive/drive-storage.service';
 import { AlbumVideoService } from '../album/album-video.service';
 import { UploadSessionAlreadyFinalizedError } from './upload-session.types';
 import { presentUploadSession } from './upload-session.presenter';
@@ -59,6 +66,7 @@ const BUILT_IN_UPLOAD_KINDS = new Set<UploadKind>([
   UploadKind.ARTIFACT,
   UploadKind.SUBSCRIPTION_ATTACHMENT,
   UploadKind.ALBUM_PHOTO,
+  UploadKind.DRIVE_FILE,
 ]);
 
 type TransactionResult =
@@ -107,6 +115,16 @@ type TransactionResult =
       };
     }
   | {
+      kind: typeof UploadKind.DRIVE_FILE;
+      file: {
+        id: string;
+        name: string;
+        mimeType: string | null;
+        size: bigint;
+        createdAt: Date;
+      };
+    }
+  | {
       kind: typeof UploadKind.ALBUM_PHOTO;
       photo: { id: string; width: number; height: number; createdAt: Date };
       duplicate: boolean;
@@ -128,6 +146,9 @@ export class UploadsService {
     private readonly subscriptionStorageService: SubscriptionStorageService,
     private readonly albumStorageService?: AlbumStorageService,
     private readonly albumVideoService?: AlbumVideoService,
+    private readonly driveService?: DriveService,
+    private readonly driveStorageService?: DriveStorageService,
+    private readonly driveQuotaService?: DriveQuotaService,
     @Optional() private readonly workSignals?: WorkQueueSignals,
   ) {}
 
@@ -135,6 +156,7 @@ export class UploadsService {
     if (!BUILT_IN_UPLOAD_KINDS.has(dto.kind)) {
       throw new ServiceUnavailableException('上传目标暂时不可用。');
     }
+    if (dto.kind === UploadKind.DRIVE_FILE) return this.initiateDriveUpload(userId, dto);
     if (dto.kind === UploadKind.ALBUM_PHOTO) return this.initiateAlbumUpload(userId, dto);
     if (dto.kind === UploadKind.SUBSCRIPTION_ATTACHMENT) {
       return this.initiateSubscriptionUpload(userId, dto);
@@ -224,6 +246,46 @@ export class UploadsService {
           objectKey,
           multipartUploadId: uploadId,
           uploaderId: userId,
+        },
+        select: uploadSessionSelect,
+      });
+      return presentUploadSession(session);
+    } catch (error) {
+      await this.filesService.abortMultipartUpload(objectKey, uploadId).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private async initiateDriveUpload(userId: string, dto: InitiateUploadDto) {
+    if (dto.groupId || dto.postId) {
+      throw new BadRequestException('网盘上传不能绑定群组或文章。');
+    }
+    const sizeBigInt = BigInt(dto.size);
+    const maxBytes = BigInt(MAX_DRIVE_FILE_MB) * 1024n * 1024n;
+    if (sizeBigInt > maxBytes) {
+      throw new BadRequestException(`单个文件不能超过 ${MAX_DRIVE_FILE_MB / 1024}GB。`);
+    }
+    const parentId = dto.driveParentId?.trim() || null;
+    await this.driveService!.assertUploadTarget(userId, parentId);
+    // Fail before any byte moves; finalization repeats this under a lock.
+    await this.driveQuotaService!.assertCanAdd(userId, sizeBigInt);
+
+    const originalName = this.normalizeOriginalName(dto.fileName);
+    const mimeType = dto.mimeType || 'application/octet-stream';
+    const objectKey = this.driveStorageService!.buildStorageKey(userId, originalName);
+    const { uploadId } = await this.filesService.initiateMultipartUpload(objectKey, mimeType);
+
+    try {
+      const session = await this.prismaService.uploadSession.create({
+        data: {
+          kind: UploadKind.DRIVE_FILE,
+          originalName,
+          mimeType,
+          size: sizeBigInt,
+          objectKey,
+          multipartUploadId: uploadId,
+          uploaderId: userId,
+          driveParentId: parentId,
         },
         select: uploadSessionSelect,
       });
@@ -604,6 +666,15 @@ export class UploadsService {
           }),
         );
       }
+      if (error instanceof DriveQuotaExceededException) {
+        // Rejection is permanent (no recovery retry), so do not keep the object.
+        const removed = await this.filesService.deleteS3Object(session.objectKey);
+        if (removed) {
+          await this.prismaService.uploadSession
+            .update({ where: { id: session.id }, data: { objectCleanupPending: false } })
+            .catch(() => undefined);
+        }
+      }
       throw error;
     }
 
@@ -691,6 +762,13 @@ export class UploadsService {
           duplicate: txResult.duplicate,
         },
       };
+    }
+
+    if (txResult.kind === UploadKind.DRIVE_FILE) {
+      return {
+        kind: UploadKind.DRIVE_FILE,
+        file: this.driveService!.toUploadFileView(txResult.file),
+      } satisfies FinalizedUploadResult;
     }
 
     // ARTIFACT result — already fully created in transaction, just serialize
@@ -894,6 +972,35 @@ export class UploadsService {
           },
         });
         return { kind: UploadKind.ALBUM_PHOTO, photo, duplicate: false };
+      }
+
+      if (session.kind === UploadKind.DRIVE_FILE) {
+        const file = await this.driveService!.createEntryFromUpload(transaction, {
+          ownerId: session.uploaderId,
+          parentId: session.driveParentId ?? null,
+          name: session.originalName,
+          storageKey: session.objectKey,
+          mimeType: session.mimeType,
+          size: session.size,
+        });
+        await transaction.uploadSession.update({
+          where: { id: session.id },
+          data: {
+            status: UploadSessionStatus.COMPLETED,
+            completedAt: new Date(),
+            lastError: null,
+          },
+        });
+        return {
+          kind: UploadKind.DRIVE_FILE,
+          file: {
+            id: file.id,
+            name: file.name,
+            mimeType: file.mimeType,
+            size: file.size,
+            createdAt: file.createdAt,
+          },
+        };
       }
 
       const groupId = session.groupId!;
@@ -1270,6 +1377,17 @@ export class UploadsService {
           uploaderId: file.uploaderId,
           kindLabel: file.mimeType.startsWith('image/') ? 'image' : 'file',
         },
+      };
+    }
+
+    if (session.kind === UploadKind.DRIVE_FILE) {
+      const entry = await this.driveService!.findEntryByStorageKey(session.objectKey);
+      if (!entry) {
+        throw new ServiceUnavailableException('上传已完成，但网盘文件记录暂时不可用。');
+      }
+      return {
+        kind: UploadKind.DRIVE_FILE,
+        file: this.driveService!.toUploadFileView(entry),
       };
     }
 

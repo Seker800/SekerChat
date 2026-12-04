@@ -60,6 +60,7 @@ export class SystemConfigService {
       'fileRetentionSizeGB',
       'chatAttachmentMaxMB',
       'subscriptionAttachmentMaxMB',
+      'driveQuotaMB',
       'registrationOpen',
       'rolePermissions',
     ]);
@@ -98,6 +99,8 @@ export class SystemConfigService {
     fileCount: number;
     artifactStorageBytes: string;
     artifactCount: number;
+    driveStorageBytes: string;
+    driveFileCount: number;
     totalAttachmentCount: number;
     totalAttachmentStorageBytes: string;
     totalStorageBytes: string;
@@ -142,9 +145,18 @@ export class SystemConfigService {
       FROM "GroupArtifact" a
     `;
 
+    const [driveStats] = await this.prisma.$queryRaw<RawStatRow[]>`
+      SELECT
+        COALESCE(SUM(d."size"), 0)::text AS total_bytes,
+        COUNT(*)::bigint AS file_count
+      FROM "DriveEntry" d
+      WHERE d."kind" = 'FILE'
+    `;
+
     const imageBytes = imageStats?.total_bytes ?? '0';
     const fileBytes = fileStats?.total_bytes ?? '0';
     const artifactBytes = artifactStats?.total_bytes ?? '0';
+    const driveBytes = driveStats?.total_bytes ?? '0';
 
     return {
       textMessageCount: Number(textCount?.count ?? 0n),
@@ -154,9 +166,13 @@ export class SystemConfigService {
       fileCount: Number(fileStats?.file_count ?? 0n),
       artifactStorageBytes: artifactBytes,
       artifactCount: Number(artifactStats?.file_count ?? 0n),
+      driveStorageBytes: driveBytes,
+      driveFileCount: Number(driveStats?.file_count ?? 0n),
       totalAttachmentCount: Number((imageStats?.file_count ?? 0n) + (fileStats?.file_count ?? 0n)),
       totalAttachmentStorageBytes: String(BigInt(imageBytes) + BigInt(fileBytes)),
-      totalStorageBytes: String(BigInt(imageBytes) + BigInt(fileBytes) + BigInt(artifactBytes)),
+      totalStorageBytes: String(
+        BigInt(imageBytes) + BigInt(fileBytes) + BigInt(artifactBytes) + BigInt(driveBytes),
+      ),
     };
   }
 }

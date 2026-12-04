@@ -37,6 +37,7 @@ import {
   FinalizedChatAttachmentResponseDto,
   FinalizedSubscriptionAttachmentResponseDto,
   FinalizedAlbumPhotoResponseDto,
+  FinalizedDriveFileResponseDto,
   UploadedPartsResponseDto,
   UploadPartResponseDto,
   UploadSessionResponseDto,
@@ -50,6 +51,7 @@ import {
   FinalizedArtifactResponseDto,
   FinalizedSubscriptionAttachmentResponseDto,
   FinalizedAlbumPhotoResponseDto,
+  FinalizedDriveFileResponseDto,
 )
 @Controller('uploads')
 export class UploadsController {
@@ -94,6 +96,7 @@ export class UploadsController {
         { $ref: '#/components/schemas/FinalizedArtifactResponseDto' },
         { $ref: '#/components/schemas/FinalizedSubscriptionAttachmentResponseDto' },
         { $ref: '#/components/schemas/FinalizedAlbumPhotoResponseDto' },
+        { $ref: '#/components/schemas/FinalizedDriveFileResponseDto' },
       ],
       discriminator: {
         propertyName: 'kind',
@@ -103,6 +106,7 @@ export class UploadsController {
           SUBSCRIPTION_ATTACHMENT:
             '#/components/schemas/FinalizedSubscriptionAttachmentResponseDto',
           ALBUM_PHOTO: '#/components/schemas/FinalizedAlbumPhotoResponseDto',
+          DRIVE_FILE: '#/components/schemas/FinalizedDriveFileResponseDto',
         },
       },
     },

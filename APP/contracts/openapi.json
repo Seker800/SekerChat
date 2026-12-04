@@ -5053,6 +5053,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/FinalizedAlbumPhotoResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FinalizedDriveFileResponseDto"
                     }
                   ],
                   "discriminator": {
@@ -5061,7 +5064,8 @@
                       "CHAT_ATTACHMENT": "#/components/schemas/FinalizedChatAttachmentResponseDto",
                       "ARTIFACT": "#/components/schemas/FinalizedArtifactResponseDto",
                       "SUBSCRIPTION_ATTACHMENT": "#/components/schemas/FinalizedSubscriptionAttachmentResponseDto",
-                      "ALBUM_PHOTO": "#/components/schemas/FinalizedAlbumPhotoResponseDto"
+                      "ALBUM_PHOTO": "#/components/schemas/FinalizedAlbumPhotoResponseDto",
+                      "DRIVE_FILE": "#/components/schemas/FinalizedDriveFileResponseDto"
                     }
                   }
                 }
@@ -5486,6 +5490,223 @@
         },
         "tags": [
           "album"
+        ]
+      }
+    },
+    "/api/drive/usage": {
+      "get": {
+        "operationId": "DriveController_usage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveUsageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      }
+    },
+    "/api/drive/entries": {
+      "get": {
+        "operationId": "DriveController_list",
+        "parameters": [
+          {
+            "name": "parentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      }
+    },
+    "/api/drive/folders": {
+      "post": {
+        "operationId": "DriveController_createFolder",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDriveFolderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveEntryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      }
+    },
+    "/api/drive/entries/{entryId}": {
+      "patch": {
+        "operationId": "DriveController_update",
+        "parameters": [
+          {
+            "name": "entryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDriveEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveEntryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      },
+      "delete": {
+        "operationId": "DriveController_remove",
+        "parameters": [
+          {
+            "name": "entryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveDeleteResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      }
+    },
+    "/api/drive/entries/{entryId}/download-url": {
+      "get": {
+        "operationId": "DriveController_downloadUrl",
+        "parameters": [
+          {
+            "name": "entryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveDownloadUrlResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      }
+    },
+    "/api/drive/entries/{entryId}/content": {
+      "get": {
+        "operationId": "DriveController_content",
+        "parameters": [
+          {
+            "name": "entryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "inline",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "drive"
         ]
       }
     },
@@ -6462,6 +6683,11 @@
             "type": "number",
             "minimum": 1,
             "maximum": 10240
+          },
+          "driveQuotaMB": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1048576
           },
           "retentionSchedule": {
             "type": "string",
@@ -9427,6 +9653,57 @@
           "photo"
         ]
       },
+      "FinalizedDriveFileResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DRIVE_FILE"
+            ]
+          },
+          "file": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "mimeType": {
+                "type": "string",
+                "nullable": true
+              },
+              "size": {
+                "type": "number"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "contentUrl": {
+                "type": "string"
+              },
+              "downloadUrl": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "mimeType",
+              "size",
+              "createdAt",
+              "contentUrl",
+              "downloadUrl"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "file"
+        ]
+      },
       "InitiateUploadDto": {
         "type": "object",
         "properties": {
@@ -9436,7 +9713,8 @@
               "CHAT_ATTACHMENT",
               "ARTIFACT",
               "SUBSCRIPTION_ATTACHMENT",
-              "ALBUM_PHOTO"
+              "ALBUM_PHOTO",
+              "DRIVE_FILE"
             ]
           },
           "groupId": {
@@ -9444,6 +9722,10 @@
           },
           "postId": {
             "type": "string"
+          },
+          "driveParentId": {
+            "type": "string",
+            "description": "Target folder for DRIVE_FILE uploads; null/omitted means the drive root."
           },
           "subscriptionUsage": {
             "type": "string",
@@ -9483,7 +9765,8 @@
               "CHAT_ATTACHMENT",
               "ARTIFACT",
               "SUBSCRIPTION_ATTACHMENT",
-              "ALBUM_PHOTO"
+              "ALBUM_PHOTO",
+              "DRIVE_FILE"
             ]
           },
           "status": {
@@ -9870,6 +10153,185 @@
           "mimeType",
           "size",
           "expiresAt"
+        ]
+      },
+      "DriveUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "usedBytes": {
+            "type": "string"
+          },
+          "quotaBytes": {
+            "type": "string"
+          },
+          "fileCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "usedBytes",
+          "quotaBytes",
+          "fileCount"
+        ]
+      },
+      "DriveBreadcrumbResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "DriveEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "FILE",
+              "FOLDER"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "nullable": true
+          },
+          "size": {
+            "type": "number"
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "contentUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "mimeType",
+          "size",
+          "parentId",
+          "createdAt",
+          "updatedAt",
+          "contentUrl"
+        ]
+      },
+      "DriveListResponseDto": {
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": "string",
+            "nullable": true
+          },
+          "breadcrumb": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveBreadcrumbResponseDto"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveEntryResponseDto"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "parentId",
+          "breadcrumb",
+          "entries",
+          "truncated"
+        ]
+      },
+      "CreateDriveFolderDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateDriveEntryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DriveDeleteResponseDto": {
+        "type": "object",
+        "properties": {
+          "deletedCount": {
+            "type": "number"
+          },
+          "freedBytes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deletedCount",
+          "freedBytes"
+        ]
+      },
+      "DriveDownloadUrlResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "originalName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "url",
+          "originalName",
+          "mimeType",
+          "size"
         ]
       },
       "CreateTaskDto": {

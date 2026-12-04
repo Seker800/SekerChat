@@ -37,6 +37,7 @@ import { WorkspaceModule } from './workspace/workspace.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { HealthReadinessService } from './health-readiness.service';
 import { AlbumModule } from './album/album.module';
+import { DriveModule } from './drive/drive.module';
 import { NetworkModule } from './network/network.module';
 import { DownloadLogsModule } from './download-logs/download-logs.module';
 
@@ -72,6 +73,7 @@ import { DownloadLogsModule } from './download-logs/download-logs.module';
     WorkspaceModule,
     SubscriptionsModule,
     AlbumModule,
+    DriveModule,
     NetworkModule,
     DownloadLogsModule,
   ],

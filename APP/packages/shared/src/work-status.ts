@@ -139,6 +139,14 @@ export const DEFAULT_SUBSCRIPTION_ATTACHMENT_MAX_MB = 5 * 1024;
 export const MIN_SUBSCRIPTION_ATTACHMENT_MAX_MB = 1;
 export const MAX_SUBSCRIPTION_ATTACHMENT_MAX_MB = 10 * 1024;
 export const ALBUM_VIDEO_MAX_MB = 100;
+/** Per-user personal drive quota default (10 GB). */
+export const DEFAULT_DRIVE_QUOTA_MB = 10 * 1024;
+export const MIN_DRIVE_QUOTA_MB = 1;
+export const MAX_DRIVE_QUOTA_MB = 1024 * 1024;
+/** One personal-drive file cannot exceed this size (10 GB). */
+export const MAX_DRIVE_FILE_MB = 10 * 1024;
+/** Folder/file listing cap per request; larger folders report `truncated`. */
+export const DRIVE_ENTRY_PAGE_LIMIT = 500;
 export const WORKSPACE_BOOTSTRAP_MODES = ['server', 'dm'] as const;
 export type WorkspaceBootstrapMode = (typeof WORKSPACE_BOOTSTRAP_MODES)[number];
 export const DEFAULT_WORKSPACE_BOOTSTRAP_MESSAGE_LIMIT = 50;
