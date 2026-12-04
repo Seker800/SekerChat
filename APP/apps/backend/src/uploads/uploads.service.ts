@@ -45,7 +45,7 @@ import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { UPLOAD_PART_SIZE_BYTES } from './upload-limits';
 import { AlbumStorageService } from '../album/album-storage.service';
 import { normalizeDriveEntryName } from '../drive/drive-name';
-import { DriveQuotaExceededException, DriveQuotaService } from '../drive/drive-quota.service';
+import { DriveQuotaService } from '../drive/drive-quota.service';
 import { DriveService } from '../drive/drive.service';
 import { DriveStorageService } from '../drive/drive-storage.service';
 import { AlbumVideoService } from '../album/album-video.service';
@@ -643,8 +643,8 @@ export class UploadsService {
         return this.getFinalizedUploadResult(finalizedSession);
       }
 
-      // Preserve the assembled object. A later recovery pass can retry database
-      // finalization without forcing the user to upload the file again.
+      // Retryable failures keep the assembled object so a later recovery pass
+      // can finalize it without forcing another upload.
       const isPermanentFailure = error instanceof BadRequestException;
       try {
         await this.prismaService.uploadSession.updateMany({
@@ -674,8 +674,10 @@ export class UploadsService {
           }),
         );
       }
-      if (error instanceof DriveQuotaExceededException) {
-        // Rejection is permanent (no recovery retry), so do not keep the object.
+      if (isPermanentFailure && session.kind === UploadKind.DRIVE_FILE) {
+        // No recovery pass will ever use an assembled object whose drive
+        // finalization failed permanently (quota, deleted target folder, …).
+        // Drop it now instead of leaving it for the 7-day sweep.
         const removed = await this.filesService.deleteS3Object(session.objectKey);
         if (removed) {
           await this.prismaService.uploadSession
