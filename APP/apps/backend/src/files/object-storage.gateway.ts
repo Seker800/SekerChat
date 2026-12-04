@@ -51,6 +51,9 @@ const READ_DEADLINE_MS = 15_000;
 const METADATA_DEADLINE_MS = 10_000;
 const COMPLETE_DEADLINE_MS = 30_000;
 const UPLOAD_DEADLINE_MS = 120_000;
+// A server-side copy moves the whole object, so it gets a transfer-sized
+// allowance instead of the metadata deadline.
+const COPY_DEADLINE_MS = 300_000;
 
 /**
  * A single deadline hit is a blip; repeated hits mean the pooled connections
@@ -144,7 +147,7 @@ export class ObjectStorageGateway {
         Key: destinationKey,
         CopySource: copySource,
       }),
-      METADATA_DEADLINE_MS,
+      COPY_DEADLINE_MS,
     );
   }
 
@@ -231,21 +234,29 @@ export class ObjectStorageGateway {
 
   async exists(storageKey: string): Promise<boolean> {
     try {
-      await this.internalClient.send(
+      // Existence checks go through the bounded path as well: an unbounded
+      // HeadObject could hang upload finalization or artifact listings exactly
+      // like the reads that started the original incident.
+      await this.send(
+        'HeadObject',
         new HeadObjectCommand({ Bucket: this.bucket, Key: storageKey }),
+        METADATA_DEADLINE_MS,
+        { shouldLogFailure: (error) => !this.isNotFoundError(error) },
       );
       return true;
     } catch (error) {
-      const awsError = error as Error & { name?: string; $metadata?: { httpStatusCode?: number } };
-      if (
-        awsError.name === 'NotFound' ||
-        awsError.name === 'NoSuchKey' ||
-        awsError.$metadata?.httpStatusCode === 404
-      ) {
-        return false;
-      }
+      if (this.isNotFoundError(error)) return false;
       throw error;
     }
+  }
+
+  private isNotFoundError(error: unknown): boolean {
+    const awsError = error as Error & { name?: string; $metadata?: { httpStatusCode?: number } };
+    return (
+      awsError?.name === 'NotFound' ||
+      awsError?.name === 'NoSuchKey' ||
+      awsError?.$metadata?.httpStatusCode === 404
+    );
   }
 
   /** One paginated listing replaces an existence round trip per object. */
@@ -457,6 +468,7 @@ export class ObjectStorageGateway {
     operation: string,
     command: object,
     deadlineMs: number,
+    options?: { shouldLogFailure?: (error: unknown) => boolean },
   ): Promise<T> {
     const client = this.internalClient;
     const startedAt = performance.now();
@@ -474,10 +486,13 @@ export class ObjectStorageGateway {
     } catch (error) {
       const durationMs = performance.now() - startedAt;
       if (!(error instanceof DeadlineExceededError)) {
-        this.logger.warn(
-          'object_storage_operation_failed',
-          JSON.stringify(objectStorageErrorDetails(operation, error, durationMs)),
-        );
+        const shouldLog = options?.shouldLogFailure ? options.shouldLogFailure(error) : true;
+        if (shouldLog) {
+          this.logger.warn(
+            'object_storage_operation_failed',
+            JSON.stringify(objectStorageErrorDetails(operation, error, durationMs)),
+          );
+        }
         throw error;
       }
       this.logger.warn(

@@ -2,7 +2,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
-import test from 'node:test';
+import { mock, test } from 'node:test';
 import { ObjectStorageGateway } from './object-storage.gateway';
 
 type TestableGateway = {
@@ -80,3 +80,21 @@ for (const mimeType of ['image/svg+xml', 'text/html', 'application/javascript'])
     assert.equal(url.searchParams.get('response-content-disposition'), 'attachment');
   });
 }
+
+test('existence checks are bounded by the storage deadline', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const gateway = createGateway(() => new Promise<unknown>(() => {}));
+    (gateway as unknown as { logger: { warn: () => void } }).logger = { warn: () => {} };
+
+    const pending = gateway.exists('private/missing.webp');
+    const assertion = assert.rejects(
+      pending,
+      (error: Error) => error.name === 'ObjectStorageTimeoutError',
+    );
+    mock.timers.tick(10_000);
+    await assertion;
+  } finally {
+    mock.timers.reset();
+  }
+});

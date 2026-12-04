@@ -23,18 +23,27 @@ export async function withDeadline<T>(
   deadlineMs: number,
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), deadlineMs);
-  timer.unref();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Rejecting here as well as aborting keeps the deadline hard even if the
+  // underlying operation ignores the abort signal.
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new DeadlineExceededError(deadlineMs));
+      controller.abort();
+    }, deadlineMs);
+    timer.unref();
+  });
 
   try {
-    const result = await work(controller.signal);
+    const result = await Promise.race([work(controller.signal), deadline]);
     // Work that finished only after being aborted is not a usable result.
     if (controller.signal.aborted) throw new DeadlineExceededError(deadlineMs);
     return result;
   } catch (error) {
+    if (error instanceof DeadlineExceededError) throw error;
     if (controller.signal.aborted) throw new DeadlineExceededError(deadlineMs, { cause: error });
     throw error;
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
   }
 }

@@ -59,3 +59,15 @@ test('a result that arrives after the deadline is discarded', async () => {
     mock.timers.reset();
   }
 });
+
+test('the deadline still rejects when the work ignores the abort signal', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const pending = withDeadline(() => new Promise<never>(() => {}), 1_000);
+    const assertion = assert.rejects(pending, /deadline/i);
+    mock.timers.tick(1_000);
+    await assertion;
+  } finally {
+    mock.timers.reset();
+  }
+});

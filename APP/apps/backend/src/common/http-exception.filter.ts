@@ -59,10 +59,10 @@ export class HttpExceptionLoggingFilter implements ExceptionFilter {
       );
     }
 
-    // A failure raised while a response is already streaming cannot be turned
-    // into a JSON error: rewriting the status and headers throws a second
-    // ERR_HTTP_HEADERS_SENT and buries the original reason in noise.
-    if (response.headersSent) return;
+    // A failure raised after headers were sent, or after the client destroyed
+    // the response, cannot be turned into a JSON error: rewriting status and
+    // headers throws and buries the original reason in noise.
+    if (response.headersSent || response.destroyed) return;
 
     response.setHeader('X-Request-Id', requestId);
     response.status(status).json(payload);

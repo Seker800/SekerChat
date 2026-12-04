@@ -82,6 +82,42 @@ test('HttpExceptionLoggingFilter returns localized payload for oversized upload 
   assert.match(String(logged[0]?.[1]), /PAYLOAD_TOO_LARGE/);
 });
 
+test('HttpExceptionLoggingFilter does not write to a response the client already closed', () => {
+  const filter = new HttpExceptionLoggingFilter();
+  (filter as any).logger = { error: () => {} };
+
+  let wrote = false;
+  const response = {
+    destroyed: true,
+    headersSent: false,
+    setHeader: () => {
+      wrote = true;
+    },
+    status: () => {
+      wrote = true;
+      return response;
+    },
+    json: () => {
+      wrote = true;
+    },
+  };
+
+  filter.catch(new Error('boom'), {
+    switchToHttp: () => ({
+      getRequest: () => ({
+        method: 'GET',
+        originalUrl: '/api/files/1/content',
+        headers: {},
+        ip: '127.0.0.1',
+        user: { sub: 'user-1' },
+      }),
+      getResponse: () => response,
+    }),
+  } as any);
+
+  assert.equal(wrote, false);
+});
+
 function createResponseDouble() {
   return {
     statusCode: 0,
