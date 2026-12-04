@@ -116,6 +116,7 @@ export const resources = {
           monthlyReport: '月报',
           subscription: '文章',
           album: '相册',
+          drive: '网盘',
         },
       },
       serverRail: {
@@ -367,6 +368,7 @@ export const resources = {
           monthlyReport: 'Monthly reports',
           subscription: 'Articles',
           album: 'Album',
+          drive: 'Drive',
         },
       },
       serverRail: {

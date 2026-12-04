@@ -218,7 +218,11 @@ export async function uploadFileViaMultipart(
         ? { postId: targetId }
         : kind === 'ALBUM_PHOTO'
           ? {}
-          : { groupId: targetId }),
+          : kind === 'DRIVE_FILE'
+            ? targetId
+              ? { driveParentId: targetId }
+              : {}
+            : { groupId: targetId }),
       fileName: file.name,
       mimeType: file.type || 'application/octet-stream',
       size: file.size,

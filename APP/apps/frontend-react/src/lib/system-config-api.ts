@@ -1,5 +1,6 @@
 import {
   DEFAULT_CHAT_ATTACHMENT_MAX_MB,
+  DEFAULT_DRIVE_QUOTA_MB,
   DEFAULT_SUBSCRIPTION_ATTACHMENT_MAX_MB,
   DEFAULT_WORK_STATUS_DEFS,
   MAX_CHAT_ATTACHMENT_MAX_MB,
@@ -35,6 +36,7 @@ export interface SystemConfig {
   fileRetentionSizeGB: number;
   chatAttachmentMaxMB: number;
   subscriptionAttachmentMaxMB: number;
+  driveQuotaMB: number;
   retentionSchedule: 'daily' | 'weekly' | 'manual';
   registrationOpen: boolean;
   emailWhitelist: string;
@@ -49,6 +51,8 @@ export interface StorageStats {
   fileCount: number;
   artifactStorageBytes: string;
   artifactCount: number;
+  driveStorageBytes: string;
+  driveFileCount: number;
   totalAttachmentCount: number;
   totalAttachmentStorageBytes: string;
   totalStorageBytes: string;
@@ -78,6 +82,7 @@ const DEFAULT_CONFIG: SystemConfig = {
   fileRetentionSizeGB: 0,
   chatAttachmentMaxMB: DEFAULT_CHAT_ATTACHMENT_MAX_MB,
   subscriptionAttachmentMaxMB: DEFAULT_SUBSCRIPTION_ATTACHMENT_MAX_MB,
+  driveQuotaMB: DEFAULT_DRIVE_QUOTA_MB,
   retentionSchedule: 'daily' as const,
   registrationOpen: false,
   emailWhitelist: '',
@@ -146,6 +151,7 @@ function normalizeConfig(data: Record<string, string>): SystemConfig {
     fileRetentionDays: parseInt(data.fileRetentionDays || data.messageRetentionDays || '0', 10) || 0,
     fileRetentionSizeGB: parseInt(data.fileRetentionSizeGB || data.messageRetentionSizeGB || '0', 10) || 0,
     chatAttachmentMaxMB: parseChatAttachmentMaxMB(data.chatAttachmentMaxMB),
+    driveQuotaMB: parseConfigInt(data.driveQuotaMB, DEFAULT_CONFIG.driveQuotaMB),
     subscriptionAttachmentMaxMB: parseConfigInt(
       data.subscriptionAttachmentMaxMB,
       DEFAULT_CONFIG.subscriptionAttachmentMaxMB,

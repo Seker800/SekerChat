@@ -10,6 +10,7 @@ import {
   DM_ATTENDANCE_PAGE_ID,
   DM_MONTHLY_REPORT_PAGE_ID,
   DM_ALBUM_PAGE_ID,
+  DM_DRIVE_PAGE_ID,
   DM_SUBSCRIPTION_PAGE_ID,
   isDmSpecialPageId,
 } from '../../store/dm-special-pages';
@@ -50,6 +51,7 @@ export function useWorkspaceQueries({
   const isDmMonthlyReportPage =
     mode === 'dm' && requestedRouteGroupId === DM_MONTHLY_REPORT_PAGE_ID;
   const isDmAlbumPage = mode === 'dm' && requestedRouteGroupId === DM_ALBUM_PAGE_ID;
+  const isDmDrivePage = mode === 'dm' && requestedRouteGroupId === DM_DRIVE_PAGE_ID;
   const isDmSubscriptionPage = mode === 'dm' && requestedRouteGroupId === DM_SUBSCRIPTION_PAGE_ID;
   const isDmSpecialPage = mode === 'dm' && isDmSpecialPageId(requestedRouteGroupId);
   // The snapshot owns channel lists and config; the timeline owns messages.
@@ -210,6 +212,7 @@ export function useWorkspaceQueries({
     isDmAttendancePage,
     isDmMonthlyReportPage,
     isDmAlbumPage,
+    isDmDrivePage,
     isDmSubscriptionPage,
     isDmSpecialPage,
   };

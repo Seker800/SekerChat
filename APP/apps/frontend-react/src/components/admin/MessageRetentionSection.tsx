@@ -21,6 +21,7 @@ function bigintDiv(raw: string | undefined, divisor: bigint): number {
 interface RetentionDraft {
   chatAttachmentMaxGB: number;
   subscriptionAttachmentMaxGB: number;
+  driveQuotaGB: number;
   textRetentionDays: number;
   imageRetentionDays: number;
   imageRetentionSizeGB: number;
@@ -32,6 +33,7 @@ interface RetentionDraft {
 const EMPTY_DRAFT: RetentionDraft = {
   chatAttachmentMaxGB: 10,
   subscriptionAttachmentMaxGB: 5,
+  driveQuotaGB: 10,
   textRetentionDays: 0,
   imageRetentionDays: 0,
   imageRetentionSizeGB: 0,
@@ -84,6 +86,7 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
         setDraft({
           chatAttachmentMaxGB: Math.max(1, Math.round(cfg.chatAttachmentMaxMB / GB_TO_MB)),
           subscriptionAttachmentMaxGB: Math.max(1, Math.round(cfg.subscriptionAttachmentMaxMB / GB_TO_MB)),
+          driveQuotaGB: Math.max(1, Math.round(cfg.driveQuotaMB / GB_TO_MB)),
           textRetentionDays: cfg.textRetentionDays,
           imageRetentionDays: cfg.imageRetentionDays,
           imageRetentionSizeGB: cfg.imageRetentionSizeGB,
@@ -114,6 +117,7 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
       await updateSystemConfig(accessToken, {
         chatAttachmentMaxMB: draft.chatAttachmentMaxGB * GB_TO_MB,
         subscriptionAttachmentMaxMB: draft.subscriptionAttachmentMaxGB * GB_TO_MB,
+        driveQuotaMB: draft.driveQuotaGB * GB_TO_MB,
         textRetentionDays: draft.textRetentionDays,
         imageRetentionDays: draft.imageRetentionDays,
         imageRetentionSizeGB: draft.imageRetentionSizeGB,
@@ -134,6 +138,7 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
   const imageGB = bytesGB(stats?.imageStorageBytes);
   const fileGB = bytesGB(stats?.fileStorageBytes);
   const artifactGB = bytesGB(stats?.artifactStorageBytes);
+  const driveGB = bytesGB(stats?.driveStorageBytes);
 
   return (
     <section>
@@ -158,6 +163,7 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
           <span>图片 <strong style={{ color: 'var(--text-strong)' }}>{stats.imageCount.toLocaleString()}</strong> 个 / {imageGB.toFixed(2)} GB</span>
           <span>文件 <strong style={{ color: 'var(--text-strong)' }}>{stats.fileCount.toLocaleString()}</strong> 个 / {fileGB.toFixed(2)} GB</span>
           <span>产出文件 <strong style={{ color: 'var(--text-strong)' }}>{stats.artifactCount.toLocaleString()}</strong> 个 / {artifactGB.toFixed(2)} GB</span>
+          <span>网盘 <strong style={{ color: 'var(--text-strong)' }}>{stats.driveFileCount.toLocaleString()}</strong> 个 / {driveGB.toFixed(2)} GB</span>
           <span>合计 {bytesGB(stats.totalStorageBytes).toFixed(2)} GB</span>
         </div>
       ) : null}
@@ -202,6 +208,24 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
         />
         <span className={styles.fieldHint}>GB</span>
         <span className={styles.fieldHint}>{MIN_ATTACHMENT_GB}–{MAX_SUBSCRIPTION_ATTACHMENT_GB}</span>
+      </div>
+
+      <div className={styles.inlineField}>
+        <label htmlFor="drive-quota-gb">网盘人均配额</label>
+        <input
+          id="drive-quota-gb"
+          type="number"
+          min={1}
+          max={1024}
+          value={draft.driveQuotaGB}
+          disabled={disabled || isSaving}
+          onChange={(e) => {
+            const v = Math.min(1024, Math.max(1, Math.round(Number(e.target.value)) || 1));
+            setDraft((c) => ({ ...c, driveQuotaGB: v }));
+          }}
+        />
+        <span className={styles.fieldHint}>GB</span>
+        <span className={styles.fieldHint}>1–1024，作为未单独设置的用户默认值</span>
       </div>
 
       <div className={styles.separator} />

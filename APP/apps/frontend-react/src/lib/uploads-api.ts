@@ -2,7 +2,12 @@ import { fetchApi, apiBaseUrl, authHeaders, bearerHeader, parseResponse } from '
 import { sendUploadRequest } from './upload-transport';
 import type { components } from '@sekerchat/contracts/openapi';
 
-export type UploadKind = 'CHAT_ATTACHMENT' | 'ARTIFACT' | 'SUBSCRIPTION_ATTACHMENT' | 'ALBUM_PHOTO';
+export type UploadKind =
+  | 'CHAT_ATTACHMENT'
+  | 'ARTIFACT'
+  | 'SUBSCRIPTION_ATTACHMENT'
+  | 'ALBUM_PHOTO'
+  | 'DRIVE_FILE';
 
 export type UploadSessionResponse = components['schemas']['UploadSessionResponseDto'];
 
@@ -10,6 +15,7 @@ export interface InitiateUploadInput {
   kind: UploadKind;
   groupId?: string;
   postId?: string;
+  driveParentId?: string;
   fileName: string;
   mimeType: string;
   size: number;
@@ -27,11 +33,13 @@ export type FinalizedArtifactResponse = components['schemas']['FinalizedArtifact
 export type FinalizedSubscriptionAttachmentResponse =
   components['schemas']['FinalizedSubscriptionAttachmentResponseDto'];
 export type FinalizedAlbumPhotoResponse = components['schemas']['FinalizedAlbumPhotoResponseDto'];
+export type FinalizedDriveFileResponse = components['schemas']['FinalizedDriveFileResponseDto'];
 export type FinalizedUploadResponse =
   | FinalizedChatAttachmentResponse
   | FinalizedArtifactResponse
   | FinalizedSubscriptionAttachmentResponse
-  | FinalizedAlbumPhotoResponse;
+  | FinalizedAlbumPhotoResponse
+  | FinalizedDriveFileResponse;
 
 export async function initiateUpload(
   accessToken: string,

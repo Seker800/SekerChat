@@ -124,6 +124,7 @@ export function useWorkspaceShellModel({
     isDmAttendancePage,
     isDmMonthlyReportPage,
     isDmAlbumPage,
+    isDmDrivePage,
     isDmSubscriptionPage,
     isDmSpecialPage,
   } = workspaceQueries;
@@ -733,6 +734,7 @@ export function useWorkspaceShellModel({
     isDmAttendancePage,
     isDmMonthlyReportPage,
     isDmAlbumPage,
+    isDmDrivePage,
     isDmSubscriptionPage,
     isDmSpecialPage,
     dmAttendancePageId: DM_ATTENDANCE_PAGE_ID,

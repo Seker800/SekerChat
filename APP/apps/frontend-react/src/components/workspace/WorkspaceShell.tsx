@@ -19,6 +19,7 @@ import { DmAttendancePage } from './DmAttendancePage';
 import { DmAttendanceMonthlyReport } from './DmAttendanceMonthlyReport';
 import { DmSubscriptionPage } from './DmSubscriptionPage';
 import { DmAlbumPage } from './album/DmAlbumPage';
+import { DrivePage } from './drive/DrivePage';
 import { LazyAvatarCropDialog } from '../shared/LazyAvatarCropDialog';
 import { useWorkspaceShellModel } from './useWorkspaceShellModel';
 import {
@@ -464,6 +465,29 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
               canManage={canManageAlbum}
               viewerId={currentUser.id}
             />
+          </>
+        ) : model.isDmDrivePage ? (
+          <>
+            <header className={styles.header}>
+              {model.isNarrowViewport ? (
+                <button
+                  className={styles.headerToggle}
+                  data-testid="sidebar-toggle-button"
+                  onClick={model.openMobileSidebar}
+                  type="button"
+                >
+                  频道栏
+                </button>
+              ) : null}
+              <div className={styles.headerTitle}>
+                <div className={styles.channelName}>{model.header.channelName}</div>
+                <div className={styles.channelMeta}>{model.header.channelMeta}</div>
+              </div>
+              <div className={styles.headerActions}>
+                <div className={styles.headerStatus}>{model.header.userLabel}</div>
+              </div>
+            </header>
+            <DrivePage accessToken={accessToken} />
           </>
         ) : model.isDmSubscriptionPage ? (
           <>
