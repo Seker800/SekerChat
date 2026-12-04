@@ -5,14 +5,10 @@
   background: #0f1115;
 }
 .toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 3;
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 4px 0 16px;
-  background: linear-gradient(#0f1115 80%, transparent);
+  padding: 0 0 12px;
 }
 .tags {
   display: flex;
@@ -77,9 +73,6 @@
   cursor: not-allowed;
 }
 .dropOverlay {
-  position: sticky;
-  top: 58px;
-  z-index: 4;
   display: grid;
   min-height: 120px;
   margin-bottom: 12px;

@@ -12,9 +12,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UPLOAD_SESSION_RESUME_WINDOW_MS } from '@sekerchat/shared';
 
 const LIMITS: Record<string, { perUser: number; total: number }> = {
-  initiateUpload: { perUser: 1, total: 8 },
+  // The web client uploads two files at a time; both phases must admit that
+  // concurrency or the second file fails with UPLOAD_BUSY.
+  initiateUpload: { perUser: 2, total: 8 },
   uploadPart: { perUser: 12, total: 24 },
-  completeUpload: { perUser: 1, total: 2 },
+  completeUpload: { perUser: 2, total: 4 },
 };
 
 /**

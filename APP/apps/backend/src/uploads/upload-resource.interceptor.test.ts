@@ -44,9 +44,13 @@ test('upload admission rejects excessive durable sessions before starting storag
 
 test('finalization permits are bounded and released on unsubscribe', async () => {
   const interceptor = new UploadResourceInterceptor({} as never);
-  const pending = new Subject();
-  const subscription = interceptor
-    .intercept(createContext('completeUpload').context, { handle: () => pending })
+  const first = new Subject();
+  const second = new Subject();
+  const firstSubscription = interceptor
+    .intercept(createContext('completeUpload').context, { handle: () => first })
+    .subscribe();
+  const secondSubscription = interceptor
+    .intercept(createContext('completeUpload').context, { handle: () => second })
     .subscribe();
   await assert.rejects(
     () =>
@@ -55,7 +59,8 @@ test('finalization permits are bounded and released on unsubscribe', async () =>
       ),
     /繁忙/,
   );
-  subscription.unsubscribe();
+  firstSubscription.unsubscribe();
+  secondSubscription.unsubscribe();
   assert.equal(
     await lastValueFrom(
       interceptor.intercept(createContext('completeUpload').context, { handle: () => of('ok') }),
@@ -69,9 +74,14 @@ test('a client that disconnects before the handler settles frees its permit', as
     uploadSession: { aggregate: async () => ({ _count: 0, _sum: { size: null } }) },
   } as never);
   const held = createContext();
+  const heldSecond = createContext();
   const pending = new Subject();
+  const pendingSecond = new Subject();
   const subscription = interceptor
     .intercept(held.context, { handle: () => pending })
+    .subscribe();
+  const secondSubscription = interceptor
+    .intercept(heldSecond.context, { handle: () => pendingSecond })
     .subscribe();
 
   await assert.rejects(
@@ -83,12 +93,14 @@ test('a client that disconnects before the handler settles frees its permit', as
   );
 
   held.fireClose();
+  heldSecond.fireClose();
 
   assert.equal(
     await lastValueFrom(interceptor.intercept(createContext().context, { handle: () => of('ok') })),
     'ok',
   );
   subscription.unsubscribe();
+  secondSubscription.unsubscribe();
 });
 
 test('upload admission accepts an empty budget and rejects excessive reserved bytes', async () => {
