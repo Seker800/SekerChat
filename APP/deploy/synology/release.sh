@@ -2,7 +2,17 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DOCKER_BIN="${SEKERCHAT_DOCKER_BIN:-/usr/local/bin/docker}"
+if [ -z "${SEKERCHAT_DOCKER_BIN:-}" ]; then
+  if [ -x /usr/local/bin/docker ]; then
+    SEKERCHAT_DOCKER_BIN=/usr/local/bin/docker
+  elif command -v docker >/dev/null 2>&1; then
+    SEKERCHAT_DOCKER_BIN="$(command -v docker)"
+  else
+    printf 'ERROR: docker not found; set SEKERCHAT_DOCKER_BIN.\n' >&2
+    exit 1
+  fi
+fi
+DOCKER_BIN="$SEKERCHAT_DOCKER_BIN"
 COMPOSE_BIN="${SEKERCHAT_COMPOSE_BIN:-}"
 COMPOSE_FILE="${SEKERCHAT_COMPOSE_FILE:-$SCRIPT_DIR/docker-compose.yml}"
 ENV_FILE="${SEKERCHAT_ENV_FILE:-$SCRIPT_DIR/.env}"

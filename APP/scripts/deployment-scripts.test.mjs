@@ -168,6 +168,58 @@ test('manual rollback restores the previous application when the target frontend
   assert.equal(Number(readFileSync(fixture.frontendChecks, 'utf8')), 2);
 });
 
+test('app release refuses to run on the data-plane host', () => {
+  const fixture = createFixture();
+  writeFileSync(
+    fixture.docker,
+    `#!/usr/bin/env bash
+set -eu
+if [ "$1" = inspect ]; then printf '%s\n' 'running'; exit 0; fi
+exit 0
+`,
+  );
+  chmodSync(fixture.docker, 0o755);
+
+  const result = runScript('deploy/synology/verify-app-compose.sh', {
+    SEKERCHAT_DOCKER_BIN: fixture.docker,
+    SEKERCHAT_COMPOSE_BIN: fixture.compose,
+    SEKERCHAT_COMPOSE_FILE: join(appRoot, 'deploy/synology/docker-compose.yml'),
+    SEKERCHAT_ENV_FILE: fixture.envFile,
+    FAKE_DOCKER_LOG: fixture.log,
+    PATH: fixture.path,
+  });
+
+  assert.equal(result.status, 1, result.stderr || result.stdout);
+  assert.match(result.stderr, /数据主机/);
+  assert.match(result.stderr, /2080/);
+});
+
+test('disaster-recovery override allows the app compose on the data host', () => {
+  const fixture = createFixture();
+  writeFileSync(
+    fixture.docker,
+    `#!/usr/bin/env bash
+set -eu
+if [ "$1" = inspect ]; then printf '%s\n' 'running'; exit 0; fi
+exit 0
+`,
+  );
+  chmodSync(fixture.docker, 0o755);
+
+  const result = runScript('deploy/synology/verify-app-compose.sh', {
+    SEKERCHAT_DOCKER_BIN: fixture.docker,
+    SEKERCHAT_COMPOSE_BIN: fixture.compose,
+    SEKERCHAT_COMPOSE_FILE: join(appRoot, 'deploy/synology/docker-compose.yml'),
+    SEKERCHAT_ENV_FILE: fixture.envFile,
+    SEKERCHAT_ALLOW_APP_ON_DATA_HOST: '1',
+    FAKE_DOCKER_LOG: fixture.log,
+    PATH: fixture.path,
+  });
+
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /App-only compose verified: frontend backend migrate/);
+});
+
 function runScript(relativePath, extraEnv) {
   return spawnSync('bash', [resolve(appRoot, relativePath)], {
     cwd: appRoot,

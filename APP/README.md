@@ -53,9 +53,10 @@ docker compose --env-file deploy/local-dev/.env \
 
 - `apps/frontend-react/.env` 已带本地默认值。
 - 如果你要覆盖代理地址、开发登录邮箱等值，优先写到 `apps/frontend-react/.env.local`。
-- 真实开发密钥放在本机 `.env.development.local`；生产密钥只放在部署主机的
-  `deploy/synology/.env`。统一规则见 `docs/secret-storage-guide.md`。
-- 当前正式口径是“群晖纯生产，本机纯开发”；开发环境不要直连群晖生产数据面。
+- 真实开发密钥放在本机 `.env.development.local`；生产密钥只放在生产主机上：
+  2080 应用主机的 `~/sekerchat/.env`（应用侧）和群晖数据主机的
+  `/volume1/docker/sekerchat/.env`（数据库/MinIO）。统一规则见 `docs/secret-storage-guide.md`。
+- 当前正式口径是“应用在 2080、数据在群晖、本机纯开发”；开发环境不要直连生产数据面。
 
 Required backend env highlights:
 

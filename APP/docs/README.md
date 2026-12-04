@@ -7,7 +7,7 @@
 1. [Architecture](./architecture.md) — 模块方向、数据与事件规则、主流程
 2. [Environment Model](./environment-model.md) — 生产与开发两套环境的边界
 3. [Local Dev Runbook](./local-dev-runbook.md) — 本机启动、数据库、排障
-4. [Synology Deployment](./synology-deployment.md) — 生产部署与回滚
+4. [Production Deployment](./synology-deployment.md) — 生产部署与回滚（应用在 2080，数据在群晖 DS920+）
 
 ## 术语
 

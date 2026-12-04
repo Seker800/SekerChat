@@ -68,6 +68,9 @@ production release must apply this migration before starting the new backend.
 `release.sh` 固定执行：compose 边界校验 → `backup.sh` → Prisma validate → `migrate deploy` →
 backend readiness → frontend。任何前置步骤失败都不会启动新应用。
 
+生产是双主机：`release.sh` 与一次性 `migrate` job 运行在 2080 应用主机，`DATABASE_URL` 指向群晖数据面；
+`backup.sh` 在 2080 上是转发到数据主机的薄封装，`pg_dump` 与备份文件仍在群晖上。
+
 ## 事故恢复
 
 恢复备份属于破坏性操作，必须人工确认目标数据库、备份 checksum、恢复点和可接受的数据丢失窗口。

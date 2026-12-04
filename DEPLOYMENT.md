@@ -15,14 +15,14 @@
 当前正式口径见：
 
 - [APP/docs/environment-model.md](./APP/docs/environment-model.md)
-- [APP/docs/synology-deployment.md](./APP/docs/synology-deployment.md)
+- [APP/docs/synology-deployment.md](./APP/docs/synology-deployment.md)（当前生产是双主机：应用在 2080，数据在群晖 DS920+）
 - [APP/docs/local-dev-runbook.md](./APP/docs/local-dev-runbook.md)
 
 ## Current model
 
 当前唯一正式定义是：
 
-- 群晖是纯生产
+- 生产是两台主机：应用层在 2080，数据层在群晖 DS920+；应用发布只在 2080 执行
 - 本机是纯开发
 - 生产数据只允许单向复制到本机做测试
 - 开发环境绝不反向碰生产

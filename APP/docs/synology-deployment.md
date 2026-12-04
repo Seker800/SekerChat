@@ -1,27 +1,49 @@
-# Synology Production Deployment
+# 生产部署手册（应用在 2080，数据在 DS920+）
 
-本文是 SekerChat 群晖生产发布的唯一操作手册。环境边界以
-[`environment-model.md`](./environment-model.md) 为准，数据库迁移安全规则以
+本文是 SekerChat 生产发布的唯一操作手册。自 2026-12-04 起生产是**双主机存算分离**：
+应用容器跑在 2080 NAS，PostgreSQL 与 MinIO 留在 DS920+（下文 `.89`）。两台主机的 SSH 别名、
+目录和 Docker 入口都不同，发布前先读“主机角色”，不要按旧单机流程在 `.89` 上执行发布。
+
+环境边界以 [`environment-model.md`](./environment-model.md) 为准，数据库迁移安全规则以
 [`database-migration-runbook.md`](./database-migration-runbook.md) 为准。
 
-最近一次生产发布为 2026-12-04 的 `v0.9.36`（图文粘贴读取修复），来源、回滚及验收证据见
+最近一次生产发布为 2026-12-04 的 `v0.9.36`（图文粘贴读取修复），当时仍在 `.89` 单机执行；
+同日晚间完成应用层迁移，之后的发布按本文的双主机流程执行。来源、回滚及验收证据见
 [`production-release-v0.9.36.md`](./production-release-v0.9.36.md)。
 
-## 固定拓扑
+## 主机角色与固定拓扑
 
-- NAS：通过维护者本机 SSH 别名 `nas` 访问，真实地址不写入版本库
-- Docker：`/usr/local/bin/docker`（必须使用完整路径）
-- 生产目录：`/volume1/docker/sekerchat`
-- 正式入口：`deploy/synology/docker-compose.yml`
-- 正式 compose 只有 `frontend`、`backend` 和显式 profile 下的 `migrate`
-- PostgreSQL、MinIO 是长期数据面，不属于正常应用发布
-- 数据面定义只保存在 `deploy/synology/maintenance/docker-compose.yml`，仅用于人工维护
-- 应用与数据面连接既有 external network，默认名 `sekerchat_sekerchat`
+| 主机 | 本机 SSH 别名 | 系统 | 生产目录 | 运行内容 | Docker 入口 |
+| --- | --- | --- | --- | --- | --- |
+| 2080 NAS（应用主机） | `2080nas` | Ubuntu 24.04 | `~/sekerchat` | `sekerchat-frontend`、`sekerchat-backend`，以及一次性 `migrate` job | `docker compose`（v2）、`/usr/bin/docker`；普通用户直接执行，不需要 `sudo` |
+| DS920+ `YUNTAI_DEISGN`（数据主机） | `nas` | DSM 7 | `/volume1/docker/sekerchat` | `sekerchat-postgres`（`:5433`）、`sekerchat-minio`（`:9000/9001`）；frontend/backend 已停，作冷备 | `/usr/local/bin/docker`、`/usr/local/bin/docker-compose`，需要 `sudo` |
 
-正常发布不得停止、删除或重建 `sekerchat-postgres`、`sekerchat-minio`，不得修改其数据目录。
+- 真实地址只保存在维护者本机 SSH 配置里，不写入版本库；文档用别名指代。
+- 正式应用入口：`deploy/synology/docker-compose.yml`，只有 `frontend`、`backend` 和显式 profile 下的 `migrate`。
+- PostgreSQL、MinIO 是长期数据面，不属于正常应用发布；数据面定义只保存在
+  `deploy/synology/maintenance/docker-compose.yml`，仅用于人工维护。
+- 2080 的 `.env`：`DATABASE_URL` 指向数据主机的 `:5433`，`S3_ENDPOINT` 指向数据主机的 `:9000`，
+  `APP_NETWORK_NAME` 是 2080 上单独创建的 external network（示例名 `sekerchat_sekerchat`，
+  两台的网段可以不同，2080 实际使用 `172.20.0.0/24`）。
+- 应用容器经路由器 DNAT 访问，看到的直接上游是路由器的 LAN 地址，所以 2080 的
+  `FRONTEND_TRUSTED_EDGE_PROXY` 必须是 `<路由器 LAN 地址>/32`；不能沿用 `.89` 上的 Docker 网关地址。
 
-迁移与 schema 预检统一调用镜像内 workspace 根目录安装的 `/app/node_modules/.bin/prisma`，
-不能假设 CLI 被安装在 backend 子目录。后端镜像构建会检查这一可执行入口；发布前还须用实际镜像运行预检。
+硬规则：
+
+- **应用发布只在 2080 执行。** `.89` 上的 frontend/backend 是冷备，不得 `up -d`：那会起一套
+  指向本地数据库的旧拓扑，而公网入口仍在 2080，故障会静默发生。
+- 正常发布不得停止、删除或重建 `sekerchat-postgres`、`sekerchat-minio`，不得修改其数据目录。
+- `verify-app-compose.sh` 会先检查本机是否存在数据面容器；在 `.89` 上执行时直接拒绝。
+  只有灾备回切才允许用 `SEKERCHAT_ALLOW_APP_ON_DATA_HOST=1` 显式覆盖。
+- 迁移与 schema 预检统一调用镜像内 workspace 根目录安装的 `/app/node_modules/.bin/prisma`，
+  不能假设 CLI 被安装在 backend 子目录。后端镜像构建会检查这一可执行入口；发布前还须用实际镜像运行预检。
+
+发布前 30 秒自检（确认没有跑错主机）：
+
+```bash
+ssh 2080nas "hostname; docker ps --format '{{.Names}}\t{{.Status}}'"   # 应看到 frontend/backend
+ssh nas "sudo /usr/local/bin/docker ps --format '{{.Names}}'"          # 只应有 postgres/minio
+```
 
 ## 版本与产物
 
@@ -34,14 +56,14 @@
 本机在 `APP/` 构建：
 
 ```bash
-npm run build:synology-images -- v0.8.0
+npm run build:synology-images -- v0.9.37
 ```
 
 `.deploy-artifacts/` 会包含两个镜像压缩包、SHA-256 清单和记录 Git SHA/镜像 ID 的
 release metadata。CI 同时为两个镜像生成 SPDX JSON SBOM。上传后先执行：
 
 ```bash
-sha256sum -c sekerchat-v0.8.0.sha256
+sha256sum -c sekerchat-v0.9.37.sha256
 ```
 
 不要复用已经构建过的 tag。
@@ -49,72 +71,85 @@ sha256sum -c sekerchat-v0.8.0.sha256
 `android` 是独立分发的原生客户端，使用自己的版本号，不参与服务端镜像 tag；
 `npm run deployment:check` 会校验所有服务端发布 workspace 的版本一致性和 compose 边界。
 
-## 首次准备
+## 首次准备（两台主机分别准备）
 
-将以下文件放入 `/volume1/docker/sekerchat/`：
+2080 应用主机（`~/sekerchat`）：
 
-- `docker-compose.yml`
-- `.env`
-- `backup.sh`
-- `verify-app-compose.sh`
-- `release.sh`
-- `rollback-app.sh`
-- `memory-monitor.sh`
-
-并授权：
+- `docker-compose.yml`（本仓库 `deploy/synology/docker-compose.yml`）
+- `.env`：从数据主机的私有 `.env` 复制后改这几项——`DATABASE_URL` 指向数据主机 `:5433`、
+  `S3_ENDPOINT` 指向数据主机 `:9000`、`FRONTEND_TRUSTED_EDGE_PROXY=<路由器 LAN 地址>/32`、
+  `BACKEND_IP`/`FRONTEND_PROXY_IP` 与 2080 自己创建的 external network 网段一致
+- `app-release-lib.sh`、`release.sh`、`verify-app-compose.sh`、`rollback-app.sh`
+- `backup.sh`：2080 上是**转发到数据主机的薄封装**（SSH 到 `.89` 执行真正的 `pg_dump` 备份），
+  不是仓库里的 `deploy/synology/backup.sh`
+- 目录：`images/`、`monitoring/`
 
 ```bash
-ssh nas "chmod +x /volume1/docker/sekerchat/{backup,verify-app-compose,release,rollback-app,memory-monitor}.sh"
+ssh 2080nas "chmod +x ~/sekerchat/{backup,verify-app-compose,release,rollback-app}.sh"
 ```
 
-生产 `.env` 至少包含 `APP_IMAGE_TAG`、数据库、认证、对象存储和真实访问入口配置。
-内部对象存储地址通常为 `S3_ENDPOINT=http://minio:9000`。如果存在外网和局域网两个前端入口，
-`CORS_ORIGINS` 必须同时列出。可信代理网段必须与 external network 中 frontend 的固定地址一致。
+数据主机（`/volume1/docker/sekerchat`）：
 
-MinIO 的数据面只通过 Docker 网络 `sekerchat-minio:9000` 供 backend 使用；维护端口只应绑定
-`127.0.0.1`。不要在路由器上转发 `9000`/`9001`，也不要在维护 compose 里把端口写成
-`9000:9000`。文件分享、预览和下载都走 `https://<入口>/api/...` 的同源代理，不依赖对象存储
-公网端口。升级 MinIO 前先备份 `runtime/minio`，再更新带 sha256 digest 的 `MINIO_IMAGE`。
+- `backup.sh`：仓库 `deploy/synology/backup.sh` 原样部署，只在这台执行 `pg_dump`
+- `maintenance/`、`.env`（`DATABASE_URL` 指向本机容器、MinIO 数据目录、`APP_IMAGE_TAG` 保留给冷备）
+- 应用 cold standby 的 `docker-compose.yml` 与旧 frontend/backend 容器保留；观察期结束后把它们的
+  `restart` 设为 `no`，避免数据主机重启后自动起一套旧应用
+
+```bash
+ssh nas "chmod +x /volume1/docker/sekerchat/backup.sh"
+```
+
+2080 的 `.env` 至少包含 `APP_IMAGE_TAG`、数据库、认证、对象存储和真实访问入口配置。
+如果存在外网和局域网两个前端入口，`CORS_ORIGINS` 必须同时列出。数据主机的 `.env` 保持
+数据面配置（本机数据库、MinIO 凭据），不要把 2080 的凭据回写过去。
+
+MinIO 由 2080 的 backend 通过内网 `http://<数据主机>:9000` 访问，不再走“本机 Docker 网络”。
+`9000` 必须在局域网可达，但**不要**在路由器上做公网转发；`9001` 控制台只应内网访问。
+文件分享、预览和下载都走 `https://<入口>/api/...` 的同源代理，不依赖对象存储公网端口。
+升级 MinIO 前先备份 `runtime/minio`，再更新带 sha256 digest 的 `MINIO_IMAGE`。
 
 ## 固定发布顺序
 
-1. 本机构建、验证 checksum/SBOM，上传并 `docker load` 新镜像。
-2. 旧 frontend/backend 保持运行。
-3. `release.sh` 验证 app-only compose，数据库备份成功后才继续。
-4. 使用新 backend 镜像执行 Prisma schema preflight。
-5. 单独运行一次 `migrate deploy`；失败立即停止，旧应用继续运行，新应用不启动。
-6. 迁移成功后替换 backend，等待 `/api/health/ready`。
+1. 本机构建、验证 checksum/SBOM，把镜像上传到 **2080** 并在 2080 `docker load`。
+2. 2080 上旧 frontend/backend 保持运行；数据主机全程不参与应用发布。
+3. `release.sh`（在 2080）验证 app-only compose 与主机角色，数据库备份成功后才继续——备份由
+   2080 的薄封装 SSH 到数据主机执行。
+4. 用新 backend 镜像做 Prisma schema preflight（连接数据主机的 PostgreSQL）。
+5. 单独运行一次 `migrate deploy`；这是 2080 上的一次性 job，写的是数据主机的库。失败立即停止，
+   旧应用继续运行，新应用不启动。
+6. 迁移成功后替换 backend，等待 `/api/health/ready`（readiness 同时检查数据主机上的 PG 与 MinIO bucket）。
 7. 替换 frontend，记录 image ID/digest。
-8. 执行登录、消息、文件上传和 realtime smoke。
+8. 执行登录、消息、文件上传和 realtime smoke，再从公网入口复核一次。
 
 上传及加载示例：
 
 ```bash
-scp .deploy-artifacts/sekerchat-{frontend,backend}-v0.8.0.tar.gz nas:/volume1/docker/sekerchat/images/
-ssh nas "gzip -dc /volume1/docker/sekerchat/images/sekerchat-backend-v0.8.0.tar.gz | sudo /usr/local/bin/docker load"
-ssh nas "gzip -dc /volume1/docker/sekerchat/images/sekerchat-frontend-v0.8.0.tar.gz | sudo /usr/local/bin/docker load"
+scp .deploy-artifacts/sekerchat-{frontend,backend}-v0.9.37.tar.gz 2080nas:~/sekerchat/images/
+scp .deploy-artifacts/sekerchat-v0.9.37.sha256 2080nas:~/sekerchat/images/
+ssh 2080nas "cd ~/sekerchat/images && sha256sum -c sekerchat-v0.9.37.sha256"
+ssh 2080nas "gzip -dc ~/sekerchat/images/sekerchat-backend-v0.9.37.tar.gz | docker load"
+ssh 2080nas "gzip -dc ~/sekerchat/images/sekerchat-frontend-v0.9.37.tar.gz | docker load"
 ```
 
 执行发布：
 
 ```bash
-ssh nas "cd /volume1/docker/sekerchat && sudo APP_IMAGE_TAG=v0.8.0 bash ./release.sh"
+ssh 2080nas "cd ~/sekerchat && APP_IMAGE_TAG=v0.9.37 bash ./release.sh"
 ```
 
-群晖 Container Manager 如果只提供独立的 `/usr/local/bin/docker-compose`，使用：
-
-```bash
-ssh nas "cd /volume1/docker/sekerchat && APP_IMAGE_TAG=v0.8.0 SEKERCHAT_COMPOSE_BIN=/usr/local/bin/docker-compose bash ./release.sh"
-```
+2080 上使用 Docker Compose v2（`docker compose`），不需要 `sudo`，也不需要指定 `SEKERCHAT_COMPOSE_BIN`。
+只有回切到数据主机、使用群晖独立的 `/usr/local/bin/docker-compose` 时，才需要同时给
+`SEKERCHAT_ALLOW_APP_ON_DATA_HOST=1` 和 `SEKERCHAT_COMPOSE_BIN=/usr/local/bin/docker-compose`。
 
 发布脚本不会引用 maintenance compose，也不会对 postgres/minio 执行 `up`、`stop` 或 `rm`。
 
 ## MinIO 应用权限
 
-应用的分片上传需要 `s3:ListMultipartUploadParts` 和 `s3:AbortMultipartUpload`。首次部署或策略更新后，在 NAS 的生产目录执行：
+应用的分片上传需要 `s3:ListMultipartUploadParts` 和 `s3:AbortMultipartUpload`。首次部署或策略更新后，
+在**数据主机**的生产目录执行（MinIO 容器在 `.89`，2080 上没有它）：
 
 ```bash
-sudo bash ./apply-minio-app-policy.sh
+ssh nas "cd /volume1/docker/sekerchat && sudo bash ./apply-minio-app-policy.sh"
 ```
 
 脚本读取同目录 `.env`，只覆盖 `sekerchat-app-policy` 并重新附加给 `S3_ACCESS_KEY_ID` 对应的应用用户；
@@ -126,34 +161,32 @@ sudo bash ./apply-minio-app-policy.sh
 - `/api/health/live`：只判断 Node 进程可响应
 - `/api/health/ready`：带 2 秒超时检查关键配置、PostgreSQL 和 MinIO bucket
 
-发布后检查：
+发布后检查（应用在 2080，数据在 `.89`）：
 
 ```bash
+ssh 2080nas "docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'"
 ssh nas "sudo /usr/local/bin/docker ps --format 'table {{.Names}}\t{{.Status}}'"
-NAS_LAN_IP=your-nas-lan-ip
-curl -fsS "http://${NAS_LAN_IP}:8080/api/health/ready"
+curl -fsS "http://<应用主机>:8080/api/health/ready"     # 内网回源
+curl -fsS "https://<正式域名>:5173/api/health/ready"    # 公网入口
+curl -fsS "https://<正式域名>:5173/api/health"
 ```
 
-然后验证登录、发送消息、文件上传/预览、server 切换和 WebSocket 重连。当前正式用户入口使用
-维护者私有配置中的域名和 HTTPS `5173`（如 `https://chat.example.com:5173`）；不要把它与 NAS 本机的 HTTP 回源端口 `8080` 混为一谈。
+数据主机上不应出现 frontend/backend 容器（只应有 postgres、minio 以及无关的其他服务）；
+如果在那里看到它们正在运行，说明主机角色被弄反了。然后验证登录、发送消息、文件上传/预览、server 切换和 WebSocket 重连，
+并复核公网用户的真实 IP 与账号是否正常记录（见下面的入口说明）。
 
-## HTTPS 入口（2026-10-23）
+## 公网入口（当前：路由器 nginx）
 
-当前链路为：公网/内网回流 TCP `5173` → NAS DSM HTTPS `5173` →
-`http://127.0.0.1:8080` → frontend 同源 API / WebSocket 代理 → backend。
-OpenWrt 的既有 `pf_sekerchat` 只将目的端口从 `8080` 改为 `5173`，保留原域名、
-公网端口及 NAT reflection；其他映射、DDNS 和 OpenClash 配置未变。
+当前链路：公网/内网回流 TCP `5173` → 路由器 nginx（TLS 终结）→ `<应用主机>:8080`
+（2080 的 frontend）→ 同源 API / WebSocket 代理 → backend。
 
-DSM 规则名为 `SekerChat HTTPS`，来源主机名使用维护者私有配置中的正式域名，已添加 DSM 内建
-WebSocket 请求头，回源 HTTP 1.1，连接超时 60 秒，发送/读取超时 600 秒。
-最初仅为该代理绑定有效证书；随后经用户明确授权，已将 DSM 系统默认及旧证书关联的
-服务统一到 acme.sh 管理的同一张有效 ZeroSSL ECC 域名证书，目前共 12 个服务绑定。
-旧过期证书对象保留用于回滚，但已无服务引用。
-证书北京时间 2026-12-09 到期；直接使用 NAS IP 访问不属于域名证书的覆盖范围。
+- 路由器 `/etc/nginx/proxy_chat.conf` 的 `proxy_pass` 必须指向 2080 的应用主机，改这里才是切换落点。
+- 路由器用 `X-Real-IP $remote_addr`、`X-Forwarded-For $remote_addr` 覆盖请求头，后端据此记录真实 IP。
+- 改入口只需 `nginx -t && /etc/init.d/nginx reload`，不需要重启应用容器。
 
 ### 前端必须知道对外协议（SEKERCHAT_PUBLIC_SCHEME）
 
-TLS 在 DSM 终结，frontend 容器看到的是 `http://127.0.0.1:8080`，nginx 会把
+TLS 在路由器 nginx 终结，frontend 容器看到的是 `http://<应用主机>:8080`，nginx 会把
 `X-Forwarded-Proto: http` 传给 backend。backend 的设备凭据接口
 （`/api/auth/app/realtime-ticket`、`/api/realtime/events` 等）由
 `ReminderSecureTransportGuard` 强制 HTTPS，于是这一类请求在 `NODE_ENV=production`
@@ -187,6 +220,12 @@ Cookie 的 Secure 属性，不能只改路由器或浏览器地址。文件继�
 MinIO 公网端口。OIDC 回调地址已同步，但 DSM SSO 提供方的回调注册和完整 OIDC 登录尚未验收；
 其 5001 入口的旧证书绑定已在后续授权的证书维护中修复，域名 HTTPS 校验通过。
 
+## 历史：DSM 反向代理与 NAS 证书维护（2026-10-23）
+
+> 这一节记录 2026-10-23 的 DSM 反向代理改造。2026-12-01 起 Chat 公网入口改由路由器 nginx
+> 终结 TLS，DSM 已不是 Chat 的回源代理；当前落点以“公网入口（当前：路由器 nginx）”为准。
+> 本节保留给 DSM 自身证书续期与旧链路回滚参考，不要照着它去改 Chat 的入口。
+
 本次复用 v0.9.22 镜像，仅重建 backend 使环境变量生效；无源码、镜像、schema 变更，
 未运行迁移、重建或手工修改 PostgreSQL/MinIO。先通过 app-only 边界校验与 Compose
 `config --quiet`，再重建 backend，待健康后切换路由映射。
@@ -205,6 +244,8 @@ Chrome 常规窗口曾允许该域名的证书错误内容，安全面板因此�
 重启后浏览器会话已过期，需要用户重新登录。
 
 ### 证书自动续期与服务更新
+
+> Chat 入口已不在 DSM，但 DSM 自身 `5001` 与内网服务仍使用这张证书，续期流程照旧有效。
 
 沿用 NAS 的 `acme-sh-syno`，不安装第二套续期器。已核实其使用阿里云 DNS-01、ZeroSSL、
 `synology_dsm` 部署钩子和 supercronic。原有问题是续期部署目标与服务绑定分属两张
@@ -257,29 +298,29 @@ node scripts/smoke-image-memory.mjs sekerchat-backend:v<version> /absolute/path/
 
 此检查必须在独立临时容器运行，不能通过 `docker exec` 把额外的 Node/Prisma/解码验收进程塞入线上后端配额。图片处理仍复用串行任务队列与持久化重试状态；该预算覆盖已验证样本，不表示任意尺寸文件都有固定内存上限。
 
-`memory-monitor.sh` 在群晖上运行，只读取 `/proc` 和 Docker 容器状态，不读取 `.env`、数据库内容或对象存储文件，也不会重启容器。默认每分钟采样一次，连续运行 48 小时，结果保存在群晖的 `monitoring/data/`。
+`memory-monitor.sh` 在**2080 应用主机**上运行（它采样的是应用容器的内存），只读取 `/proc` 和
+Docker 容器状态，不读取 `.env`、数据库内容或对象存储文件，也不会重启容器。默认每分钟采样一次，
+连续运行 48 小时，结果保存在 2080 的 `~/sekerchat/monitoring/data/`。
 
 在本机上传并启动：
 
 ```bash
-ssh nas "umask 077; dd of=/volume1/docker/sekerchat/memory-monitor.sh status=none; chmod 755 /volume1/docker/sekerchat/memory-monitor.sh" < deploy/synology/memory-monitor.sh
-ssh nas "cd /volume1/docker/sekerchat && bash ./memory-monitor.sh start --duration-hours 48 --interval-seconds 60"
+ssh 2080nas "umask 077; dd of=~/sekerchat/memory-monitor.sh status=none; chmod 755 ~/sekerchat/memory-monitor.sh" < deploy/synology/memory-monitor.sh
+ssh 2080nas "cd ~/sekerchat && bash ./memory-monitor.sh start --duration-hours 48 --interval-seconds 60"
 ```
-
-群晖 SSH 未启用 SCP/SFTP 子系统，所以这里使用 SSH 标准输入传文件。
 
 查看状态或提前停止：
 
 ```bash
-ssh nas "cd /volume1/docker/sekerchat && bash ./memory-monitor.sh status"
-ssh nas "cd /volume1/docker/sekerchat && bash ./memory-monitor.sh stop"
+ssh 2080nas "cd ~/sekerchat && bash ./memory-monitor.sh status"
+ssh 2080nas "cd ~/sekerchat && bash ./memory-monitor.sh stop"
 ```
 
 监控完成后，把 CSV 拉回本机再生成 Markdown、SVG 趋势图和 JSON 摘要：
 
 ```bash
 mkdir -p .local/production-memory
-ssh nas "tar -C /volume1/docker/sekerchat/monitoring -czf - data" > .local/production-memory.tar.gz
+ssh 2080nas "tar -C ~/sekerchat/monitoring -czf - data" > .local/production-memory.tar.gz
 tar -xzf .local/production-memory.tar.gz -C .local/production-memory --strip-components=1
 npm run monitor:memory:report -- .local/production-memory/memory-*.csv
 ```
@@ -288,22 +329,51 @@ npm run monitor:memory:report -- .local/production-memory/memory-*.csv
 
 ## 应用回滚
 
-应用回滚只切换 frontend/backend 镜像，不执行 migration，不碰数据容器：
+应用回滚只切换 frontend/backend 镜像，不执行 migration，不碰数据容器。在 **2080** 上执行：
 
 ```bash
-ssh nas "cd /volume1/docker/sekerchat && sudo APP_ROLLBACK_TAG=v0.6.9 bash ./rollback-app.sh"
+ssh 2080nas "cd ~/sekerchat && APP_ROLLBACK_TAG=v0.9.35 bash ./rollback-app.sh"
 ```
 
 只有确认旧版本与当前 schema 兼容时才允许回滚。expand-contract 兼容窗口内通常可以直接回滚；
 涉及 contract/drop 的版本必须先按数据库迁移手册恢复备份或执行经过演练的 forward fix。
 
+## 从 2080 回切到数据主机（应急，非日常发布）
+
+只有 2080 整机不可用且短期修不好时才这样做，而且要让两套应用串行，不能同时对外：
+
+1. 在路由器把 `proxy_chat.conf` 的 `proxy_pass` 改回数据主机 `:8080`，`nginx -t` 后 reload。
+2. 在数据主机起冷备：`ssh nas "cd /volume1/docker/sekerchat && sudo APP_IMAGE_TAG=<tag> SEKERCHAT_ALLOW_APP_ON_DATA_HOST=1 SEKERCHAT_COMPOSE_BIN=/usr/local/bin/docker-compose bash ./release.sh"`
+   （或仅起容器：`/usr/local/bin/docker-compose --env-file .env -f docker-compose.yml up -d frontend backend`）。
+   前提是数据主机 `.env` 仍指向本地 PG/MinIO，且镜像 tag 与当前 schema 兼容。
+3. 2080 恢复后按相反顺序切回：先起 2080 应用并验证 health，再把路由器指回 2080，最后停数据主机应用。
+
+回切期间不要做数据库迁移，也不要让两套应用同时接收写入。在数据主机上执行 `rollback-app.sh`
+同样需要 `SEKERCHAT_ALLOW_APP_ON_DATA_HOST=1`，否则会被主机角色检查拦下。
+
 ## 数据恢复
 
 `backup.sh` 只有在 `pg_dump`、gzip 完整性、非空大小和 PostgreSQL 完成标记全部通过后，才会把
-`.partial` 原子改名为正式备份并生成 `.sha256`。数据库恢复是单独的人工事故流程，会覆盖数据，
-不能由应用回滚脚本自动触发。
+`.partial` 原子改名为正式备份并生成 `.sha256`。它运行在数据主机上：2080 的 `release.sh` 通过
+薄封装 SSH 调用，备份文件写到数据主机的 `/volume1/docker/sekerchat/backups/postgres/`。
+数据库恢复是单独的人工事故流程，会覆盖数据，不能由应用回滚脚本自动触发。
 
 生产数据如需用于测试，只允许“生产导出 → 拷贝到本机 → 本机恢复/脱敏”的单向路径。
+
+## 2026-12-04 应用层迁移记录
+
+- 应用层（frontend/backend）从数据主机迁到 2080；PostgreSQL、MinIO 与 218G 对象数据未移动。
+- 公网入口不变：`https://<正式域名>:5173` → 2080 的 `:8080`；只改路由器 `proxy_chat.conf` 的
+  `proxy_pass`，应用容器不需要知道自己被迁移。
+- 切换瞬间 nginx 有过约 3 秒的连接拒绝（停旧应用与 reload 之间），之后零新增错误。
+- 偏差一：2080 的 Docker 出站经路由器 DNAT，容器看到的源地址是路由器 LAN 地址，不是数据主机上的
+  Docker 网关；`FRONTEND_TRUSTED_EDGE_PROXY` 因此写路由器的 `/32`，已用伪造 `X-Forwarded-For` 实测被拒。
+- 偏差二：2080 上前端容器里的 `localhost` 会解析到 `::1`，健康检查误报 unhealthy；compose 的
+  frontend 健康检查已固定为 `127.0.0.1`。
+- 两台主机上的镜像 ID 不同，但 `RootFS.Layers` 逐层哈希一致、构建时间相同，属镜像存储的重新压缩，内容等价。
+- 数据主机上的 frontend/backend 容器保留为冷备；观察期结束后把它们设为 `restart: no`，避免随主机自启。
+- 尚未完成：浏览器级完整验收、跨机 PostgreSQL/MinIO 连接稳定性与大文件上传速度的 24 小时观察；
+  MinIO 的 218G 数据仍无备份，属独立议题。
 
 ## 审查整改的本地准备（2026-10-22）
 

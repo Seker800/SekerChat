@@ -90,12 +90,12 @@ Open [http://localhost:5173](http://localhost:5173). For environment variables, 
 
 ## Deployment / 部署
 
-The maintained production model runs the frontend, backend, PostgreSQL, and MinIO on a Synology NAS. Application releases and database migrations are separate operations, and production secrets remain only on the deployment host.
+The maintained production model is split across two hosts: the frontend and backend run on an Ubuntu NAS, while PostgreSQL and MinIO stay on a Synology NAS. Application releases, database backups, and migrations are separate operations, and production secrets remain only on the deployment hosts.
 
-当前维护的生产模型是在群晖 NAS 上运行 frontend、backend、PostgreSQL 和 MinIO。应用发布与数据库迁移是相互独立的操作，生产密钥只保存在部署主机上。
+当前维护的生产模型是双主机存算分离：frontend、backend 跑在 Ubuntu NAS（2080），PostgreSQL 与 MinIO 留在群晖 NAS（DS920+）。应用发布、数据库备份与迁移是相互独立的操作，生产密钥只保存在各自的部署主机上。发布只在应用主机执行；群晖上的应用容器是冷备，不要在那里发布。
 
 - [Environment model / 环境模型](./APP/docs/environment-model.md)
-- [Synology deployment runbook / 群晖部署手册](./APP/docs/synology-deployment.md)
+- [Production deployment runbook / 生产部署手册](./APP/docs/synology-deployment.md)
 - [Secret storage guide / 密钥存储指南](./APP/docs/secret-storage-guide.md)
 
 Before publishing your own fork, replace the example domains, identity providers, administrator accounts, and credentials. Never reuse development secrets in production.

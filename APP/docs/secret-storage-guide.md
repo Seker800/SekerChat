@@ -37,19 +37,25 @@
 - 不要发给别人
 - 不要上传公开网盘
 
-### 2. 群晖生产
+### 2. 生产（两台主机，各管自己的密钥）
 
-真实生产密钥放这里：
+应用主机（2080 NAS，`~/sekerchat/.env`）：
 
-- `deploy/synology/.env`
+- 应用侧密钥：JWT、OIDC、`FILE_ACCESS_SECRET`
+- 指向数据面的 `DATABASE_URL`（数据主机 `:5433`）和 `S3_*` 凭据
+
+数据主机（群晖 DS920+，`/volume1/docker/sekerchat/.env`）：
+
+- `POSTGRES_*` 与 MinIO 根口令
+- 数据目录、冷备镜像 tag
 
 用途：
 
-- 群晖 `docker compose` / `Container Manager` 正式运行
+- 2080 跑 `docker compose` 应用发布；群晖只跑 PostgreSQL/MinIO 维护与冷备
 
 规则：
 
-- 只放群晖自己的生产值
+- 两台各存自己那份，不要把 2080 的 `.env` 覆盖到群晖，反之亦然
 - 不要和 Mac 开发 `.env` 共用同一套密码
 - 不要提交 Git
 
@@ -84,12 +90,17 @@
 
 ### 生产环境
 
-放在 `deploy/synology/.env`：
+放在 2080 应用主机的 `~/sekerchat/.env`：
 
-- 群晖生产数据库连接
+- 指向数据主机的数据库连接
 - 生产 JWT secret
 - 生产 OIDC secret
 - 生产 MinIO / S3 secret
+
+放在群晖数据主机的 `/volume1/docker/sekerchat/.env`：
+
+- PostgreSQL 口令与库名
+- MinIO 根口令
 
 ## Very important
 
@@ -106,7 +117,7 @@
 这样做的原因很简单：
 
 - Mac 开发环境更容易被调试、查看、复制
-- 群晖生产环境是正式运行面
+- 生产环境是正式运行面（应用在 2080，数据在群晖）
 - 两边分开后，开发环境出问题时，不会直接等于生产环境一起出问题
 
 ## What Codex / Claude should read
@@ -115,9 +126,10 @@
 
 - 默认读 `apps/backend/.env.development.local`
 
-在群晖生产部署时：
+在生产环境操作时：
 
-- 读 `deploy/synology/.env`
+- 应用发布、排障：读 2080 的 `~/sekerchat/.env`
+- 数据库 / MinIO 维护：读群晖的 `/volume1/docker/sekerchat/.env`
 
 不要让 agent 去读 `.env.example` 当真实值来源。
 
@@ -131,15 +143,17 @@
 4. 保留 `apps/frontend-react/.env` 或 `.env.local`
 5. 确认这些文件没有被 Git 跟踪
 
-### 群晖生产机
+### 生产机（两台）
 
-1. 用 `deploy/synology/.env.example` 复制出 `deploy/synology/.env`
-2. 把所有默认 secret 改成真实生产值
-3. 不要把 Mac 的 `apps/backend/.env` 原样搬过去
+1. 2080 用 `deploy/synology/.env.example` 复制出 `~/sekerchat/.env`，填应用侧值与数据主机地址
+2. 群晖的数据面 `.env` 只在数据主机维护，不要用 2080 的 `.env` 覆盖
+3. 把所有默认 secret 改成真实生产值，两台不要共用同一套
+4. 不要把 Mac 的 `apps/backend/.env` 原样搬过去
 
 ## Short version
 
 - Mac 开发真实密钥：`apps/backend/.env.development.local`
 - Mac 本机生产参考：`apps/backend/.env.production.reference.local`
-- 群晖生产真实密钥：`deploy/synology/.env`
+- 生产应用真实密钥：2080 的 `~/sekerchat/.env`
+- 生产数据真实密钥：群晖的 `/volume1/docker/sekerchat/.env`
 - Git 里只放：`*.env.example`

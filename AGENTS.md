@@ -1,17 +1,27 @@
-# NAS SSH 访问（Docker 管理）
+# 生产主机 SSH 访问（Docker 管理）
 
-SekerChat 的 MinIO 和 PostgreSQL 跑在群晖 NAS 上，通过本机 SSH 别名 `nas` 管理。
+生产是两台主机，别混用：
+
+- `nas`（群晖 DS920+）= **数据层**：`sekerchat-postgres`（`:5433`）、`sekerchat-minio`（`:9000/9001`）。
+- `2080nas`（Ubuntu 2080 NAS）= **应用层**：`sekerchat-frontend`、`sekerchat-backend`，生产目录 `~/sekerchat`。
+
 真实局域网地址只保存在维护者的本机 SSH 配置中，不写入版本库。
 
-常用命令：
-- `ssh nas "sudo /usr/local/bin/docker ps"` — 查看容器状态
+数据层常用命令：
+- `ssh nas "sudo /usr/local/bin/docker ps"` — 查看数据容器状态
 - `ssh nas "sudo /usr/local/bin/docker logs --tail 50 sekerchat-minio"` — 查看 MinIO 日志
 - `ssh nas "sudo /usr/local/bin/docker restart sekerchat-postgres"` — 重启数据库
 - `ssh nas "sudo /usr/local/bin/docker restart sekerchat-minio"` — 重启 MinIO
 
-注意：必须用完整路径 `/usr/local/bin/docker`，不能只写 `docker`。
+应用层常用命令：
+- `ssh 2080nas "docker ps"` — 查看应用容器状态
+- `ssh 2080nas "docker logs --tail 100 sekerchat-backend"` — 查看后端日志
+- `ssh 2080nas "cd ~/sekerchat && APP_IMAGE_TAG=v<version> bash ./release.sh"` — 生产发布（只在 2080 执行）
 
-详细文档见 `~/nas-ssh-ai-guide.md`。
+注意：群晖上必须用完整路径 `/usr/local/bin/docker`，2080 上用 `docker`（`/usr/bin/docker`），
+2080 不需要 `sudo`。应用发布绝不能在群晖上跑。
+
+详细文档见 `~/nas-ssh-ai-guide.md` 和 `APP/docs/synology-deployment.md`。
 
 ---
 
@@ -60,7 +70,8 @@ SekerChat 的 MinIO 和 PostgreSQL 跑在群晖 NAS 上，通过本机 SSH 别�
 - 未获得上述明确授权时，不得执行任何生产部署脚本、上传生产镜像或构建产物、更新生产 compose/配置、对生产数据面执行写操作，或以其他方式使本地变更在生产生效。
 
 环境定义：
-- 生产环境：整套运行在群晖 NAS，包括 `frontend + backend + postgres + minio`。
+- 生产环境：存算分离的两台主机。应用层（`frontend + backend`）跑在 2080 NAS（`2080nas`，`~/sekerchat`）；
+  数据层（`postgres + minio`）仍跑在群晖 NAS（`nas`，`/volume1/docker/sekerchat`）。两者通过内网连接。
 - 开发环境：整套运行在本机，包括本机 `frontend + backend`，以及本机 Docker 里的 `postgres + minio`。
 - 两套环境长期并存；不要通过覆盖同一个 `.env` 来回“切换”。
 - 区别只能来自配置、数据面和部署入口，不应该来自业务代码分叉。
@@ -74,13 +85,13 @@ SekerChat 的 MinIO 和 PostgreSQL 跑在群晖 NAS 上，通过本机 SSH 别�
 - 不要让 agent 手工把 `APP/apps/backend/.env` 在生产指向和开发指向之间覆盖来覆盖去。
 
 生产入口：
-- 群晖生产 compose 使用 `APP/deploy/synology/docker-compose.yml`。
-- 群晖生产真实配置使用群晖上的 `deploy/synology/.env`。
-- 本机开发任务不得修改群晖生产 `.env`，不得把本机开发命令指向群晖生产数据库或生产 MinIO。
+- 生产应用 compose 使用 `APP/deploy/synology/docker-compose.yml`，部署在 2080 的 `~/sekerchat`。
+- 生产真实配置是 2080 上的 `~/sekerchat/.env`（`DATABASE_URL`、`S3_ENDPOINT` 指向群晖数据面）；
+  群晖上的 `/volume1/docker/sekerchat/.env` 只保存数据面配置。
+- 本机开发任务不得修改这两份生产 `.env`，不得把本机开发命令指向生产数据库或生产 MinIO。
 
 安全硬规则：
-- 本机开发环境绝不直连群晖生产 PostgreSQL。
-- 本机开发环境绝不直连群晖生产 MinIO bucket。
+- 本机开发环境绝不直连生产数据面（群晖 PostgreSQL / MinIO）。
 - 不要在开发任务里运行会写入群晖生产 PostgreSQL 或 MinIO 的命令。
 - 如果需要真实数据，只允许“生产导出 -> 拷贝到本机 -> 本机恢复/脱敏 -> 本机使用”的单向流程。
 - 涉及数据库迁移、seed、smoke 或脚本执行前，先确认 `DATABASE_URL` 指向本机开发库，除非用户明确要求生产维护。
@@ -89,14 +100,16 @@ SekerChat 的 MinIO 和 PostgreSQL 跑在群晖 NAS 上，通过本机 SSH 别�
 
 生产排障时，必须先区分“NAS 局域网服务端口”和“用户真实访问入口”，不要把两者混为一谈。
 
-- 当前生产前端容器在 NAS 上监听 `8080`，backend 监听 `3100`，MinIO 监听 `9000/9001`。
-- 用户实际对外访问入口可能不是 NAS 直连端口，而是通过路由器端口转发后的外网入口。
-- 当前已知用户对外访问前端使用 `5173`，这是路由器转发端口，不是 NAS 本机监听端口。
-- agent 位于局域网内时，不能用“NAS 上没有监听 5173”直接否定用户说的外网访问入口；要先判断是否存在 NAT、端口转发或反向代理。
+- 当前生产前端容器在 2080 NAS 上监听 `8080`，backend 监听容器内 `3100`（不对外发布端口）；
+  MinIO 在群晖上监听 `9000/9001`。
+- 用户实际对外访问入口不是任何直连端口，而是路由器 nginx 终结 TLS 后的 `5173`
+  （`https://<正式域名>:5173` → 2080 的 `8080`）。
+- agent 位于局域网内时，不能用“2080 上没有监听 5173”直接否定用户说的外网访问入口；要先判断是否存在
+  NAT、端口转发或反向代理。
 - 排查图片、文件、预览、下载问题时，必须分别核对：
   `用户访问页面的真实外网入口`
   `backend 返回给浏览器的真实对象存储入口`
-  `NAS 容器内部实际监听端口`
+  `应用容器与数据容器的实际监听端口及所在主机`
 - 如果用户报告“平时就是通过某个外网端口访问”，默认先相信这是外网映射信息，再去核对转发链路，而不是先按局域网直连方式反驳。
 
 # 默认自动提交

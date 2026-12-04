@@ -34,7 +34,8 @@ AI agent 直接操作生产环境有风险，但本地测试又需要真实数�
 
 ## 两步走
 
-1. **部署生产**：本机构建镜像并上传到群晖，群晖执行 `docker load + docker compose up -d`
+1. **部署生产**：本机构建镜像并上传到 2080 应用主机，2080 执行 `docker load + docker compose up -d`
+   （2026-12-04 起生产是双主机：应用在 2080，数据在群晖；见 [生产部署手册](./synology-deployment.md)）
 2. **同步 + 测 AI**：拉生产数据到本地，本地另起 IM，AI agent 连本地
 
 ## 同步命令（草稿）

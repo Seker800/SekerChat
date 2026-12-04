@@ -51,6 +51,18 @@ assert.doesNotMatch(
   'Application rollback must not address data services or run migrations.',
 );
 
+const verifyScript = read('deploy/synology/verify-app-compose.sh');
+assert.match(
+  verifyScript,
+  /SEKERCHAT_ALLOW_APP_ON_DATA_HOST/,
+  'The app compose verifier must refuse to publish on the data-plane host.',
+);
+assert.match(
+  appCompose,
+  /127\.0\.0\.1:80\//,
+  'The frontend healthcheck must not rely on localhost resolving to IPv4.',
+);
+
 for (const path of [
   'deploy/synology/release.sh',
   'deploy/synology/rollback-app.sh',

@@ -10,7 +10,17 @@ LOG_DIR="$MONITOR_DIR/logs"
 PID_FILE="$MONITOR_DIR/memory-monitor.pid"
 LOCK_DIR="$MONITOR_DIR/.memory-monitor.lock"
 LOG_FILE="$LOG_DIR/memory-monitor.log"
-DOCKER_BIN="${SEKERCHAT_DOCKER_BIN:-/usr/local/bin/docker}"
+if [ -z "${SEKERCHAT_DOCKER_BIN:-}" ]; then
+  if [ -x /usr/local/bin/docker ]; then
+    SEKERCHAT_DOCKER_BIN=/usr/local/bin/docker
+  elif command -v docker >/dev/null 2>&1; then
+    SEKERCHAT_DOCKER_BIN="$(command -v docker)"
+  else
+    printf 'ERROR: docker not found; set SEKERCHAT_DOCKER_BIN.\n' >&2
+    exit 1
+  fi
+fi
+DOCKER_BIN="$SEKERCHAT_DOCKER_BIN"
 PROC_MEMINFO="${SEKERCHAT_PROC_MEMINFO:-/proc/meminfo}"
 PROC_VMSTAT="${SEKERCHAT_PROC_VMSTAT:-/proc/vmstat}"
 INTERVAL_SECONDS="${SEKERCHAT_MONITOR_INTERVAL_SECONDS:-60}"
