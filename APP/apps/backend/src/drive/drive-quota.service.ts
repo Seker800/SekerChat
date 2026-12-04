@@ -10,10 +10,12 @@ export class DriveQuotaExceededException extends BadRequestException {
     readonly usedBytes: bigint,
     readonly quotaBytes: bigint,
   ) {
-    super(
-      `网盘空间不足：已用 ${formatBytes(usedBytes)}，配额 ${formatBytes(quotaBytes)}。` +
+    super({
+      code: 'DRIVE_QUOTA_EXCEEDED',
+      message:
+        `网盘空间不足：已用 ${formatBytes(usedBytes)}，配额 ${formatBytes(quotaBytes)}。` +
         '请删除不需要的文件后再上传。',
-    );
+    });
   }
 }
 

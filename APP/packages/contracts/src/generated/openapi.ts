@@ -8031,9 +8031,7 @@ export interface operations {
     };
     DriveController_content: {
         parameters: {
-            query?: {
-                inline?: unknown;
-            };
+            query?: never;
             header?: never;
             path: {
                 entryId: string;

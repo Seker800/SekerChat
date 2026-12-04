@@ -28,3 +28,11 @@ test('addDriveNameSuffix stays within the name limit', () => {
   assert.ok(suffixed.length <= DRIVE_ENTRY_NAME_MAX_LENGTH);
   assert.ok(suffixed.endsWith('.pdf'));
 });
+
+test('addDriveNameSuffix stays within the limit even for a pathological extension', () => {
+  const name = `a.${'b'.repeat(DRIVE_ENTRY_NAME_MAX_LENGTH - 2)}`;
+  assert.equal(name.length, DRIVE_ENTRY_NAME_MAX_LENGTH);
+  const suffixed = addDriveNameSuffix(name, 2);
+  assert.ok(suffixed.length <= DRIVE_ENTRY_NAME_MAX_LENGTH);
+  assert.ok(suffixed.endsWith(' (2)'));
+});

@@ -36,5 +36,11 @@ export function addDriveNameSuffix(name: string, index: number): string {
   const { base, extension } = splitExtension(name);
   const suffix = ` (${index})`;
   const room = DRIVE_ENTRY_NAME_MAX_LENGTH - suffix.length - extension.length;
-  return `${base.slice(0, Math.max(1, room))}${suffix}${extension}`;
+  if (room >= 1) {
+    return `${base.slice(0, room)}${suffix}${extension}`;
+  }
+  // A pathological extension can leave no room for the base. Truncating the
+  // whole name keeps the length invariant instead of producing an overlong
+  // name that no later create/rename path would accept.
+  return `${name.slice(0, Math.max(1, DRIVE_ENTRY_NAME_MAX_LENGTH - suffix.length))}${suffix}`;
 }

@@ -5693,12 +5693,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "inline",
-            "required": false,
-            "in": "query",
-            "schema": {}
           }
         ],
         "responses": {

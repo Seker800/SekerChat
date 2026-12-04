@@ -23,6 +23,7 @@ import {
   setPartialContentHeaders,
   setRangeNotSatisfiableHeaders,
 } from '../common/range-parser';
+import { isPassiveImageMimeType } from '../files/file-content-policy';
 import { DriveService } from './drive.service';
 import {
   CreateDriveFolderDto,
@@ -41,14 +42,13 @@ import {
 export class DriveController {
   constructor(private readonly drive: DriveService) {}
 
-  private buildContentDisposition(originalName: string, inline: boolean): string {
-    if (inline) return 'inline';
+  private buildContentDisposition(type: 'inline' | 'attachment', originalName: string): string {
     const fallbackName =
       originalName.replace(/[^\x20-\x7E]+/g, '_').replace(/["\\]/g, '_') || 'download';
     const encodedName = encodeURIComponent(originalName)
       .replace(/['()]/g, escape)
       .replace(/\*/g, '%2A');
-    return `attachment; filename="${fallbackName}"; filename*=UTF-8''${encodedName}`;
+    return `${type}; filename="${fallbackName}"; filename*=UTF-8''${encodedName}`;
   }
 
   @ApiOkResponse({ type: DriveUsageResponseDto })
@@ -123,7 +123,6 @@ export class DriveController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('entryId') entryId: string,
     @Headers('range') rangeHeader: string | undefined,
-    @Query('inline') inline: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
     let range: string | undefined;
@@ -147,11 +146,16 @@ export class DriveController {
       throw error;
     }
 
-    const isInline = inline === '1' || inline === 'true';
+    // Same policy as chat attachments: a content endpoint must not be a
+    // same-origin HTML/SVG renderer, so only passive images are inline.
+    response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     response.setHeader('Content-Type', result.entry.mimeType ?? 'application/octet-stream');
     response.setHeader(
       'Content-Disposition',
-      this.buildContentDisposition(result.entry.name, isInline),
+      this.buildContentDisposition(
+        isPassiveImageMimeType(result.entry.mimeType ?? '') ? 'inline' : 'attachment',
+        result.entry.name,
+      ),
     );
     response.setHeader('Cache-Control', 'private, max-age=60');
     response.vary('Authorization');

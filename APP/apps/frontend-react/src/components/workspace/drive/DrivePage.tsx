@@ -92,6 +92,7 @@ export function DrivePage({ accessToken }: DrivePageProps) {
       setIsUploading(true);
       setActionError(null);
       let succeeded = 0;
+      let quotaBlocked = false;
       try {
         for (const [index, file] of files.entries()) {
           setUploadStatus(`正在上传 ${index + 1}/${files.length}：${file.name}`);
@@ -109,12 +110,23 @@ export function DrivePage({ accessToken }: DrivePageProps) {
             setActionError(
               error instanceof Error ? error.message : `上传 ${file.name} 失败，请重试。`,
             );
+            if ((error as { code?: string } | null)?.code === 'DRIVE_QUOTA_EXCEEDED') {
+              quotaBlocked = true;
+              break;
+            }
           }
         }
       } finally {
         setIsUploading(false);
         setUploadPercent(null);
-        setUploadStatus(succeeded > 0 ? `已上传 ${succeeded} 个文件` : null);
+        const remaining = Math.max(0, files.length - succeeded - (quotaBlocked ? 1 : 0));
+        setUploadStatus(
+          quotaBlocked
+            ? `网盘空间不足，已停止上传${remaining > 0 ? `，剩余 ${remaining} 个文件未上传` : ''}`
+            : succeeded > 0
+              ? `已上传 ${succeeded} 个文件`
+              : null,
+        );
         if (succeeded > 0) invalidateDrive();
       }
     },

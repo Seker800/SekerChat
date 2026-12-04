@@ -211,6 +211,23 @@ describe('DrivePage', () => {
     expect(listDriveEntries).toHaveBeenLastCalledWith('token', null, 'file-1', expect.anything());
   });
 
+  it('stops the rest of a batch when the quota rejects an upload', async () => {
+    uploadFileViaMultipart.mockRejectedValueOnce(
+      Object.assign(new Error('网盘空间不足'), { code: 'DRIVE_QUOTA_EXCEEDED' }),
+    );
+    renderPage();
+    await screen.findByTestId('drive-entry-file-1');
+
+    const input = screen.getByTestId('drive-upload-input');
+    const first = new File(['a'], 'a.txt', { type: 'text/plain' });
+    const second = new File(['b'], 'b.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [first, second] } });
+
+    await waitFor(() => expect(uploadFileViaMultipart).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('status')).toHaveTextContent('已停止上传');
+    expect(await screen.findByRole('alert')).toHaveTextContent('网盘空间不足');
+  });
+
   it('downloads a file through the authenticated content route', async () => {
     renderPage();
     await screen.findByTestId('drive-entry-file-1');
