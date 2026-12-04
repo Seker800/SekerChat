@@ -44,6 +44,7 @@ import {
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { UPLOAD_PART_SIZE_BYTES } from './upload-limits';
 import { AlbumStorageService } from '../album/album-storage.service';
+import { normalizeDriveEntryName } from '../drive/drive-name';
 import { DriveQuotaExceededException, DriveQuotaService } from '../drive/drive-quota.service';
 import { DriveService } from '../drive/drive.service';
 import { DriveStorageService } from '../drive/drive-storage.service';
@@ -265,12 +266,19 @@ export class UploadsService {
     if (sizeBigInt > maxBytes) {
       throw new BadRequestException(`单个文件不能超过 ${MAX_DRIVE_FILE_MB / 1024}GB。`);
     }
+    const originalName = this.normalizeOriginalName(dto.fileName);
+    // The drive stores a display name, not a path. Reject names that could
+    // never be finalized before the client uploads any bytes.
+    if (!normalizeDriveEntryName(originalName)) {
+      throw new BadRequestException(
+        '文件名不能为空、不能超过 120 个字符，也不能包含斜杠等特殊字符。',
+      );
+    }
     const parentId = dto.driveParentId?.trim() || null;
     await this.driveService!.assertUploadTarget(userId, parentId);
     // Fail before any byte moves; finalization repeats this under a lock.
     await this.driveQuotaService!.assertCanAdd(userId, sizeBigInt);
 
-    const originalName = this.normalizeOriginalName(dto.fileName);
     const mimeType = dto.mimeType || 'application/octet-stream';
     const objectKey = this.driveStorageService!.buildStorageKey(userId, originalName);
     const { uploadId } = await this.filesService.initiateMultipartUpload(objectKey, mimeType);
@@ -1128,6 +1136,7 @@ export class UploadsService {
   async getUploadedParts(userId: string, sessionId: string) {
     const session = await this.getSessionOrThrow(sessionId, userId);
     if (session.status === UploadSessionStatus.COMPLETED) {
+      await this.assertDriveUploadResultAvailable(session);
       throw new BadRequestException({
         code: 'UPLOAD_SESSION_COMPLETED',
         message: '上传已完成，请恢复原上传结果。',
@@ -1383,7 +1392,10 @@ export class UploadsService {
     if (session.kind === UploadKind.DRIVE_FILE) {
       const entry = await this.driveService!.findEntryByStorageKey(session.objectKey);
       if (!entry) {
-        throw new ServiceUnavailableException('上传已完成，但网盘文件记录暂时不可用。');
+        throw new NotFoundException({
+          code: 'UPLOAD_SESSION_ENDED',
+          message: '网盘文件已被删除，请重新上传。',
+        });
       }
       return {
         kind: UploadKind.DRIVE_FILE,
@@ -1480,6 +1492,22 @@ export class UploadsService {
         metadataUrl: this.artifactStorageService.createArtifactMetadataUrl(artifact),
       },
     };
+  }
+
+  /**
+   * A completed DRIVE_FILE session normally resumes to its drive entry. Once
+   * that entry is deleted the session can never produce a result again, so it
+   * must end instead of sending the client into a permanent 503 loop.
+   */
+  private async assertDriveUploadResultAvailable(session: UploadSessionRecord): Promise<void> {
+    if (session.kind !== UploadKind.DRIVE_FILE) return;
+    const entry = await this.driveService!.findEntryByStorageKey(session.objectKey);
+    if (!entry) {
+      throw new NotFoundException({
+        code: 'UPLOAD_SESSION_ENDED',
+        message: '网盘文件已被删除，请重新上传。',
+      });
+    }
   }
 
   private async getSessionOrThrow(sessionId: string, userId: string): Promise<UploadSessionRecord> {

@@ -5,7 +5,7 @@ SekerChat 的 HTTP 发布契约由后端 DTO 与控制器上的 OpenAPI 响应�
 - `contracts/openapi.json`：语言无关的发布契约；
 - `packages/contracts/src/generated/openapi.ts`：供 Web、Reminder 等 TypeScript 消费者使用的生成类型。
 
-这两个文件都是生成物，不得手工修改。修改 auth、groups、messages、uploads、files 或 subscriptions 的请求/响应后，运行：
+这两个文件都是生成物，不得手工修改。修改 auth、groups、messages、uploads、files、subscriptions 或 drive 的请求/响应后，运行：
 
 ```bash
 cd APP

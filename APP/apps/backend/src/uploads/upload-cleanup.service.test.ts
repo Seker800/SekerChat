@@ -186,3 +186,43 @@ test('failed upload cleanup keeps the session open when object deletion fails', 
   await new UploadCleanupService(prisma as never, files as never).cleanupExpiredUnreferencedObjects();
   assert.equal(closed, false);
 });
+
+test('failed upload cleanup never deletes an object still referenced by a drive entry', async () => {
+  let queries = 0;
+  const deletedObjectKeys: string[] = [];
+  const prisma = {
+    uploadSession: {
+      findMany: async () =>
+        ++queries === 1
+          ? [
+              {
+                id: 'drive-upload',
+                objectKey: 'users/user-1/report.txt',
+                multipartUploadId: 'multipart-drive',
+                subscriptionAttachmentId: null,
+              },
+            ]
+          : [],
+      updateMany: async () => ({ count: 0 }),
+    },
+    fileObject: { findFirst: async () => null },
+    groupArtifact: { findFirst: async () => null },
+    subscriptionAttachment: { findFirst: async () => null },
+    albumPhoto: { findFirst: async () => null },
+    driveEntry: { findFirst: async () => ({ id: 'drive-entry-1' }) },
+  };
+  const service = new UploadCleanupService(
+    prisma as never,
+    {
+      hasS3Object: async () => true,
+      deleteS3Object: async (objectKey: string) => {
+        deletedObjectKeys.push(objectKey);
+        return true;
+      },
+    } as never,
+  );
+
+  await service.cleanupExpiredUnreferencedObjects();
+
+  assert.deepEqual(deletedObjectKeys, []);
+});

@@ -238,7 +238,7 @@ export class UploadCleanupService {
   }
 
   private async hasDatabaseReference(objectKey: string): Promise<boolean> {
-    const [file, artifact, subscriptionAttachment, albumPhoto] = await Promise.all([
+    const [file, artifact, subscriptionAttachment, albumPhoto, driveEntry] = await Promise.all([
       this.prismaService.fileObject.findFirst({
         where: { storageKey: objectKey },
         select: { id: true },
@@ -258,7 +258,11 @@ export class UploadCleanupService {
         where: { OR: [{ storageKey: objectKey }, { thumbnailStorageKey: objectKey }] },
         select: { id: true },
       }) ?? Promise.resolve(null),
+      this.prismaService.driveEntry?.findFirst({
+        where: { storageKey: objectKey },
+        select: { id: true },
+      }) ?? Promise.resolve(null),
     ]);
-    return Boolean(file || artifact || subscriptionAttachment || albumPhoto);
+    return Boolean(file || artifact || subscriptionAttachment || albumPhoto || driveEntry);
   }
 }

@@ -12,6 +12,7 @@ const requiredTags = new Set([
   'uploads',
   'files',
   'subscriptions',
+  'drive',
 ]);
 const coveredTags = new Set();
 const failures = [];

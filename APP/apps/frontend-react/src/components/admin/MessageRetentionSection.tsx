@@ -163,7 +163,7 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
           <span>图片 <strong style={{ color: 'var(--text-strong)' }}>{stats.imageCount.toLocaleString()}</strong> 个 / {imageGB.toFixed(2)} GB</span>
           <span>文件 <strong style={{ color: 'var(--text-strong)' }}>{stats.fileCount.toLocaleString()}</strong> 个 / {fileGB.toFixed(2)} GB</span>
           <span>产出文件 <strong style={{ color: 'var(--text-strong)' }}>{stats.artifactCount.toLocaleString()}</strong> 个 / {artifactGB.toFixed(2)} GB</span>
-          <span>网盘 <strong style={{ color: 'var(--text-strong)' }}>{stats.driveFileCount.toLocaleString()}</strong> 个 / {driveGB.toFixed(2)} GB</span>
+          <span>网盘 <strong style={{ color: 'var(--text-strong)' }}>{(stats.driveFileCount ?? 0).toLocaleString()}</strong> 个 / {driveGB.toFixed(2)} GB</span>
           <span>合计 {bytesGB(stats.totalStorageBytes).toFixed(2)} GB</span>
         </div>
       ) : null}
