@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   IconDownload,
   IconFile,
@@ -10,6 +10,7 @@ import {
 } from '@tabler/icons-react';
 import { downloadFile } from '../../../lib/api-core';
 import { uploadFileViaMultipart } from '../../../lib/multipart-upload';
+import { hasDraggedFiles } from '../useWorkspaceFileDrop';
 import {
   createDriveFolder,
   deleteDriveEntry,
@@ -60,9 +61,11 @@ export function DrivePage({ accessToken }: DrivePageProps) {
   const [renameValue, setRenameValue] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const listQuery = useQuery({
+  const listQuery = useInfiniteQuery({
     queryKey: ['drive', 'entries', folderId],
-    queryFn: ({ signal }) => listDriveEntries(accessToken, folderId, signal),
+    queryFn: ({ pageParam, signal }) => listDriveEntries(accessToken, folderId, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
   const usageQuery = useQuery({
     queryKey: ['drive', 'usage'],
@@ -78,7 +81,10 @@ export function DrivePage({ accessToken }: DrivePageProps) {
   const quotaBytes = Number(usage?.quotaBytes ?? 0);
   const usedPercent = quotaBytes > 0 ? Math.min(100, (usedBytes / quotaBytes) * 100) : 0;
 
-  const entries = useMemo(() => listQuery.data?.entries ?? [], [listQuery.data]);
+  const entries = useMemo(
+    () => listQuery.data?.pages.flatMap((page) => page.entries) ?? [],
+    [listQuery.data],
+  );
 
   const uploadFiles = useCallback(
     async (files: File[]) => {
@@ -184,14 +190,14 @@ export function DrivePage({ accessToken }: DrivePageProps) {
     }
   };
 
-  const breadcrumb = listQuery.data?.breadcrumb ?? [];
+  const breadcrumb = listQuery.data?.pages[0]?.breadcrumb ?? [];
 
   return (
     <div
       className={`${styles.page} ${isDragActive ? styles.dropActive : ''}`}
       data-testid="drive-page"
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
+        if (!hasDraggedFiles(event.dataTransfer)) return;
         event.preventDefault();
         setIsDragActive(true);
       }}
@@ -257,13 +263,19 @@ export function DrivePage({ accessToken }: DrivePageProps) {
       </header>
 
       <div className={styles.quota} data-testid="drive-quota">
-        <div className={styles.quotaTrack}>
-          <div className={styles.quotaFill} style={{ width: `${usedPercent}%` }} />
-        </div>
-        <span className={styles.quotaText}>
-          {formatBytes(usedBytes)} / {formatBytes(quotaBytes)}
-          {usage ? ` · ${usage.fileCount} 个文件` : ''}
-        </span>
+        {usageQuery.isError ? (
+          <span className={styles.quotaText}>配额信息加载失败</span>
+        ) : (
+          <>
+            <div className={styles.quotaTrack}>
+              <div className={styles.quotaFill} style={{ width: `${usedPercent}%` }} />
+            </div>
+            <span className={styles.quotaText}>
+              {formatBytes(usedBytes)} / {formatBytes(quotaBytes)}
+              {usage ? ` · ${usage.fileCount} 个文件` : ''}
+            </span>
+          </>
+        )}
       </div>
 
       {isCreatingFolder ? (
@@ -431,10 +443,17 @@ export function DrivePage({ accessToken }: DrivePageProps) {
               </li>
             ))}
           </ul>
-          {listQuery.data?.truncated ? (
-            <p className={styles.hint}>
-              当前文件夹内容过多，只显示前 {entries.length} 项，请新建文件夹分类存放。
-            </p>
+          {listQuery.hasNextPage ? (
+            <div className={styles.loadMore}>
+              <button
+                className={styles.secondaryButton}
+                type="button"
+                disabled={listQuery.isFetchingNextPage}
+                onClick={() => void listQuery.fetchNextPage()}
+              >
+                {listQuery.isFetchingNextPage ? '加载中…' : '加载更多'}
+              </button>
+            </div>
           ) : null}
         </>
       )}

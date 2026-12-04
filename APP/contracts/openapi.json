@@ -5525,6 +5525,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Id of the last entry from the previous page.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10260,13 +10269,18 @@
           },
           "truncated": {
             "type": "boolean"
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
           "parentId",
           "breadcrumb",
           "entries",
-          "truncated"
+          "truncated",
+          "nextCursor"
         ]
       },
       "CreateDriveFolderDto": {

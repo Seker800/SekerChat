@@ -3944,6 +3944,7 @@ export interface components {
             breadcrumb: components["schemas"]["DriveBreadcrumbResponseDto"][];
             entries: components["schemas"]["DriveEntryResponseDto"][];
             truncated: boolean;
+            nextCursor: string | null;
         };
         CreateDriveFolderDto: {
             name: string;
@@ -7919,6 +7920,8 @@ export interface operations {
         parameters: {
             query?: {
                 parentId?: string;
+                /** @description Id of the last entry from the previous page. */
+                cursor?: string;
             };
             header?: never;
             path?: never;

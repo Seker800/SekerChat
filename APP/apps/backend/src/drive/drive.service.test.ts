@@ -115,6 +115,7 @@ test('listEntries caps a huge folder and reports truncation', async () => {
 
   assert.equal(result.truncated, true);
   assert.equal(result.entries.length, DRIVE_ENTRY_PAGE_LIMIT);
+  assert.equal(result.nextCursor, `file-${DRIVE_ENTRY_PAGE_LIMIT - 1}`);
 });
 
 test('createFolder rejects a duplicate name before inserting', async () => {

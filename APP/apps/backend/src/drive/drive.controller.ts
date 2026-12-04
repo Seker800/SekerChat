@@ -63,7 +63,11 @@ export class DriveController {
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: ListDriveEntriesDto,
   ): Promise<DriveListResponseDto> {
-    return this.drive.listEntries(user.sub, query.parentId?.trim() || null);
+    return this.drive.listEntries(
+      user.sub,
+      query.parentId?.trim() || null,
+      query.cursor?.trim() || null,
+    );
   }
 
   @ApiCreatedResponse({ type: DriveEntryResponseDto })

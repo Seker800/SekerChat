@@ -24,6 +24,7 @@ export interface DriveListResult {
   breadcrumb: DriveBreadcrumb[];
   entries: DriveEntry[];
   truncated: boolean;
+  nextCursor: string | null;
 }
 
 export interface DriveUsage {
@@ -42,9 +43,14 @@ export interface DriveDownloadUrl {
 export async function listDriveEntries(
   accessToken: string,
   parentId: string | null,
+  cursor: string | null = null,
   signal?: AbortSignal,
 ): Promise<DriveListResult> {
-  const query = parentId ? `?parentId=${encodeURIComponent(parentId)}` : '';
+  const params = new URLSearchParams();
+  if (parentId) params.set('parentId', parentId);
+  if (cursor) params.set('cursor', cursor);
+  const search = params.toString();
+  const query = search ? `?${search}` : '';
   const response = await fetchApi(`${apiBaseUrl}/drive/entries${query}`, {
     headers: authHeaders(accessToken),
     signal,

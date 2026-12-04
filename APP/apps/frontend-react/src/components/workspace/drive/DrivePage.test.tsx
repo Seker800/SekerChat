@@ -69,6 +69,7 @@ describe('DrivePage', () => {
       breadcrumb: [],
       entries: [folder, file],
       truncated: false,
+      nextCursor: null,
     });
     fetchDriveUsage.mockResolvedValue({ usedBytes: '2048', quotaBytes: '10485760', fileCount: 1 });
     createDriveFolder.mockResolvedValue({ ...folder, id: 'folder-2', name: '新文件夹' });
@@ -95,12 +96,18 @@ describe('DrivePage', () => {
       breadcrumb: [{ id: 'folder-1', name: '项目资料' }],
       entries: [],
       truncated: false,
+      nextCursor: null,
     });
 
     fireEvent.click(screen.getByRole('button', { name: '项目资料' }));
 
     await waitFor(() =>
-      expect(listDriveEntries).toHaveBeenLastCalledWith('token', 'folder-1', expect.anything()),
+      expect(listDriveEntries).toHaveBeenLastCalledWith(
+        'token',
+        'folder-1',
+        null,
+        expect.anything(),
+      ),
     );
     expect(await screen.findByTestId('drive-empty')).toBeInTheDocument();
   });
@@ -172,9 +179,36 @@ describe('DrivePage', () => {
       breadcrumb: [],
       entries: [],
       truncated: false,
+      nextCursor: null,
     });
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     expect(await screen.findByTestId('drive-empty')).toBeInTheDocument();
+  });
+
+  it('loads the next page when the folder is larger than one page', async () => {
+    listDriveEntries.mockReset();
+    listDriveEntries
+      .mockResolvedValueOnce({
+        parentId: null,
+        breadcrumb: [],
+        entries: [file],
+        truncated: true,
+        nextCursor: 'file-1',
+      })
+      .mockResolvedValueOnce({
+        parentId: null,
+        breadcrumb: [],
+        entries: [{ ...file, id: 'file-2', name: 'page-two.pdf' }],
+        truncated: false,
+        nextCursor: null,
+      });
+    renderPage();
+
+    await screen.findByTestId('drive-entry-file-1');
+    fireEvent.click(screen.getByRole('button', { name: '加载更多' }));
+
+    expect(await screen.findByTestId('drive-entry-file-2')).toHaveTextContent('page-two.pdf');
+    expect(listDriveEntries).toHaveBeenLastCalledWith('token', null, 'file-1', expect.anything());
   });
 
   it('downloads a file through the authenticated content route', async () => {

@@ -31,7 +31,7 @@ export class DrivePurgeService {
       where: { attempts: { lt: MAX_PURGE_ATTEMPTS } },
       orderBy: { createdAt: 'asc' },
       take: PURGE_BATCH_SIZE,
-      select: { id: true, storageKey: true },
+      select: { id: true, storageKey: true, attempts: true },
     });
     if (jobs.length === 0) return;
 
@@ -43,10 +43,18 @@ export class DrivePurgeService {
         deleted += 1;
         continue;
       }
+      const nextAttempts = job.attempts + 1;
       await this.prisma.drivePurgeJob.updateMany({
         where: { id: job.id },
-        data: { attempts: { increment: 1 }, lastError: 'object_storage_delete_failed' },
+        data: { attempts: nextAttempts, lastError: 'object_storage_delete_failed' },
       });
+      if (nextAttempts >= MAX_PURGE_ATTEMPTS) {
+        // The object is still in MinIO; surface it instead of failing silently.
+        this.logger.error(
+          'drive_object_purge_gave_up',
+          JSON.stringify({ jobId: job.id, attempts: nextAttempts }),
+        );
+      }
     }
 
     if (deleted > 0) {

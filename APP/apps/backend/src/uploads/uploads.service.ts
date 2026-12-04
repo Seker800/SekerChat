@@ -1142,6 +1142,18 @@ export class UploadsService {
         message: '上传已完成，请恢复原上传结果。',
       });
     }
+    // A session that exhausted its finalization budget can never finish.
+    // Reporting it as resumable makes clients retry forever with the same
+    // persisted parts, so end it and let the client start a fresh upload.
+    if (
+      session.status === UploadSessionStatus.FAILED &&
+      session.finalizationAttempts >= 10
+    ) {
+      throw new NotFoundException({
+        code: 'UPLOAD_SESSION_ENDED',
+        message: '上传会话已结束，请重新上传。',
+      });
+    }
     if (
       session.status === UploadSessionStatus.ASSEMBLED ||
       session.status === UploadSessionStatus.FAILED

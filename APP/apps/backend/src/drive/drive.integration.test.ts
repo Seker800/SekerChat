@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { DriveEntryKind } from '@prisma/client';
+import { DRIVE_ENTRY_PAGE_LIMIT } from '@sekerchat/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { DriveService } from './drive.service';
 import { DriveQuotaExceededException, DriveQuotaService } from './drive-quota.service';
+import { MAX_DRIVE_FOLDER_DEPTH } from './drive-limits';
 import { DriveStorageService } from './drive-storage.service';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -164,6 +166,82 @@ test(
           },
         },
       });
+      await prisma.$disconnect();
+    }
+  },
+);
+
+test('drive listing paginates a folder larger than one page', { skip: !url }, async () => {
+  process.env.DATABASE_URL = url;
+  const prisma = new PrismaService();
+  await prisma.$connect();
+  const suffix = randomUUID();
+  const email = `drive-page-${suffix}@review.test`;
+  try {
+    const owner = await prisma.user.create({ data: { email } });
+    const folder = await prisma.driveEntry.create({
+      data: { ownerId: owner.id, kind: DriveEntryKind.FOLDER, name: '大量文件' },
+    });
+    await prisma.driveEntry.createMany({
+      data: Array.from({ length: DRIVE_ENTRY_PAGE_LIMIT + 1 }, (_, index) => ({
+        ownerId: owner.id,
+        parentId: folder.id,
+        kind: DriveEntryKind.FILE,
+        name: `f-${String(index).padStart(4, '0')}.txt`,
+        storageKey: `users/${owner.id}/page-${index}.txt`,
+        mimeType: 'text/plain',
+        size: 1n,
+      })),
+    });
+    const service = new DriveService(prisma, {} as never, {} as never, {} as never, urls as never);
+
+    const first = await service.listEntries(owner.id, folder.id);
+    assert.equal(first.entries.length, DRIVE_ENTRY_PAGE_LIMIT);
+    assert.equal(first.truncated, true);
+    assert.ok(first.nextCursor);
+
+    const second = await service.listEntries(owner.id, folder.id, first.nextCursor);
+    assert.equal(second.entries.length, 1);
+    assert.equal(second.nextCursor, null);
+    const firstIds = new Set(first.entries.map((entry) => entry.id));
+    assert.ok(second.entries.every((entry) => !firstIds.has(entry.id)));
+  } finally {
+    await prisma.user.deleteMany({ where: { email } });
+    await prisma.$disconnect();
+  }
+});
+
+test(
+  'drive folder nesting is bounded so recursive cleanup cannot truncate',
+  { skip: !url },
+  async () => {
+    process.env.DATABASE_URL = url;
+    const prisma = new PrismaService();
+    await prisma.$connect();
+    const suffix = randomUUID();
+    const email = `drive-depth-${suffix}@review.test`;
+    try {
+      const owner = await prisma.user.create({ data: { email } });
+      const service = new DriveService(
+        prisma,
+        {} as never,
+        {} as never,
+        {} as never,
+        urls as never,
+      );
+
+      let parentId: string | null = null;
+      for (let depth = 0; depth <= MAX_DRIVE_FOLDER_DEPTH; depth += 1) {
+        const folder = await service.createFolder(owner.id, `d-${depth}`, parentId);
+        parentId = folder.id;
+      }
+
+      await assert.rejects(
+        service.createFolder(owner.id, 'too-deep', parentId),
+        BadRequestException,
+      );
+    } finally {
+      await prisma.user.deleteMany({ where: { email } });
       await prisma.$disconnect();
     }
   },

@@ -4,6 +4,11 @@ export class ListDriveEntriesDto {
   @IsOptional()
   @IsString()
   parentId?: string;
+
+  /** Id of the last entry from the previous page. */
+  @IsOptional()
+  @IsString()
+  cursor?: string;
 }
 
 export class CreateDriveFolderDto {
@@ -47,6 +52,7 @@ export class DriveListResponseDto {
   breadcrumb!: DriveBreadcrumbResponseDto[];
   entries!: DriveEntryResponseDto[];
   truncated!: boolean;
+  nextCursor!: string | null;
 }
 
 export class DriveUsageResponseDto {

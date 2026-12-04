@@ -29,10 +29,13 @@ const completedDriveSession = {
   updatedAt: new Date('2026-12-04T00:00:00.000Z'),
 };
 
-function createService(driveService: Record<string, unknown> = {}) {
+function createService(
+  driveService: Record<string, unknown> = {},
+  session: Record<string, unknown> = completedDriveSession,
+) {
   const prisma = {
     uploadSession: {
-      findUnique: async () => completedDriveSession,
+      findUnique: async () => session,
     },
   };
   const files = {
@@ -124,4 +127,17 @@ test('completing an already-finished drive upload returns the existing file', as
 
   assert.equal(result.kind, 'DRIVE_FILE');
   assert.equal(result.kind === 'DRIVE_FILE' ? result.file.id : '', 'entry-1');
+});
+
+test('a terminally failed upload session ends instead of resuming forever', async () => {
+  const service = createService(
+    {},
+    { ...completedDriveSession, status: 'FAILED', finalizationAttempts: 10 },
+  );
+
+  await assert.rejects(service.getUploadedParts('user-1', 'session-1'), (error) => {
+    assert.ok(error instanceof NotFoundException);
+    assert.equal(responseCode(error), 'UPLOAD_SESSION_ENDED');
+    return true;
+  });
 });

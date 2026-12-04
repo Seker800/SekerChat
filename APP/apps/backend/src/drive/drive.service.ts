@@ -8,13 +8,12 @@ import { DriveEntryKind, Prisma } from '@prisma/client';
 import { DRIVE_ENTRY_PAGE_LIMIT } from '@sekerchat/shared';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MAX_DRIVE_FOLDER_DEPTH, MAX_DRIVE_TRAVERSAL_DEPTH } from './drive-limits';
 import { addDriveNameSuffix, normalizeDriveEntryName } from './drive-name';
 import { DriveQuotaService } from './drive-quota.service';
 import { DriveStorageService } from './drive-storage.service';
 import { DriveUrlService } from './drive-url.service';
 
-/** Guards recursive queries against a corrupted parent chain. */
-const MAX_DRIVE_DEPTH = 64;
 /** Bounded retries for a duplicate file name (`报告 (2).pdf`, …). */
 const MAX_UNIQUE_NAME_ATTEMPTS = 50;
 
@@ -50,6 +49,7 @@ export interface DriveListResult {
   breadcrumb: Array<{ id: string; name: string }>;
   entries: DriveEntryView[];
   truncated: boolean;
+  nextCursor: string | null;
 }
 
 export interface DriveUsageResult {
@@ -79,16 +79,22 @@ export class DriveService {
 
   // ── reads ────────────────────────────────────────────────────────────────
 
-  async listEntries(ownerId: string, parentId: string | null): Promise<DriveListResult> {
+  async listEntries(
+    ownerId: string,
+    parentId: string | null,
+    cursor: string | null = null,
+  ): Promise<DriveListResult> {
     if (parentId) {
       await this.getFolderOrThrow(ownerId, parentId);
     }
     // The enum is declared FILE then FOLDER, so descending places folders first.
+    // The id tiebreaker makes keyset pagination deterministic for equal names.
     const rows = await this.prisma.driveEntry.findMany({
       where: { ownerId, parentId },
-      orderBy: [{ kind: 'desc' }, { name: 'asc' }],
+      orderBy: [{ kind: 'desc' }, { name: 'asc' }, { id: 'asc' }],
       select: driveEntrySelect,
       take: DRIVE_ENTRY_PAGE_LIMIT + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
     const truncated = rows.length > DRIVE_ENTRY_PAGE_LIMIT;
     const visible = truncated ? rows.slice(0, DRIVE_ENTRY_PAGE_LIMIT) : rows;
@@ -97,6 +103,7 @@ export class DriveService {
       breadcrumb: parentId ? await this.buildBreadcrumb(ownerId, parentId) : [],
       entries: visible.map((entry) => this.toView(entry)),
       truncated,
+      nextCursor: truncated ? (visible[visible.length - 1]?.id ?? null) : null,
     };
   }
 
@@ -129,6 +136,10 @@ export class DriveService {
       if (parentId) {
         await this.getFolderOrThrowTx(transaction, ownerId, parentId);
       }
+      const parentDepth = parentId
+        ? await this.getFolderDepthTx(transaction, ownerId, parentId)
+        : -1;
+      this.assertNestingAllowed(parentDepth + 1);
       await this.lockNameScope(transaction, ownerId, parentId);
       await this.assertNameAvailable(transaction, ownerId, parentId, name);
       return transaction.driveEntry.create({
@@ -160,6 +171,11 @@ export class DriveService {
         }
         if (entry.kind === DriveEntryKind.FOLDER) {
           await this.assertNotInsideSelfTx(transaction, ownerId, entryId, nextParentId);
+          const nextDepth = nextParentId
+            ? (await this.getFolderDepthTx(transaction, ownerId, nextParentId)) + 1
+            : 0;
+          const subtreeHeight = await this.getSubtreeHeightTx(transaction, ownerId, entryId);
+          this.assertNestingAllowed(nextDepth, subtreeHeight);
         }
       }
 
@@ -202,7 +218,7 @@ export class DriveService {
           SELECT child."id", child."storageKey", child."size", parent.depth + 1
           FROM "DriveEntry" child
           JOIN tree parent ON child."parentId" = parent."id"
-          WHERE parent.depth < ${MAX_DRIVE_DEPTH}
+          WHERE parent.depth < ${MAX_DRIVE_TRAVERSAL_DEPTH}
         )
         SELECT "id", "storageKey", "size" FROM tree
       `;
@@ -379,7 +395,7 @@ export class DriveService {
         SELECT parent."id", parent."name", parent."parentId", child.depth + 1
         FROM "DriveEntry" parent
         JOIN chain child ON parent."id" = child."parentId"
-        WHERE child.depth < ${MAX_DRIVE_DEPTH}
+        WHERE child.depth < ${MAX_DRIVE_TRAVERSAL_DEPTH}
       )
       SELECT "id", "name", depth FROM chain ORDER BY depth DESC
     `;
@@ -433,7 +449,7 @@ export class DriveService {
         SELECT child."id", parent.depth + 1
         FROM "DriveEntry" child
         JOIN tree parent ON child."parentId" = parent."id"
-        WHERE parent.depth < ${MAX_DRIVE_DEPTH}
+        WHERE parent.depth < ${MAX_DRIVE_TRAVERSAL_DEPTH}
       )
       SELECT "id" FROM tree WHERE "id" = ${targetParentId} LIMIT 1
     `;
@@ -447,6 +463,59 @@ export class DriveService {
     await transaction.$queryRaw(
       Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`drive-tree:${ownerId}`}, 0))::text AS "locked"`,
     );
+  }
+
+  private async getFolderDepthTx(
+    transaction: Prisma.TransactionClient,
+    ownerId: string,
+    folderId: string,
+  ): Promise<number> {
+    const rows = await transaction.$queryRaw<Array<{ depth: number }>>`
+      WITH RECURSIVE chain AS (
+        SELECT "id", "parentId", 0 AS depth
+        FROM "DriveEntry"
+        WHERE "id" = ${folderId} AND "ownerId" = ${ownerId}
+        UNION ALL
+        SELECT parent."id", parent."parentId", child.depth + 1
+        FROM "DriveEntry" parent
+        JOIN chain child ON parent."id" = child."parentId"
+        WHERE child.depth < ${MAX_DRIVE_TRAVERSAL_DEPTH}
+      )
+      SELECT COALESCE(MAX(depth), 0)::int AS depth FROM chain
+    `;
+    return rows[0]?.depth ?? 0;
+  }
+
+  private async getSubtreeHeightTx(
+    transaction: Prisma.TransactionClient,
+    ownerId: string,
+    folderId: string,
+  ): Promise<number> {
+    const rows = await transaction.$queryRaw<Array<{ height: number }>>`
+      WITH RECURSIVE tree AS (
+        SELECT "id", 0 AS depth
+        FROM "DriveEntry"
+        WHERE "id" = ${folderId} AND "ownerId" = ${ownerId}
+        UNION ALL
+        SELECT child."id", parent.depth + 1
+        FROM "DriveEntry" child
+        JOIN tree parent ON child."parentId" = parent."id"
+        WHERE parent.depth < ${MAX_DRIVE_TRAVERSAL_DEPTH}
+      )
+      SELECT COALESCE(MAX(depth), 0)::int AS height FROM tree
+    `;
+    return rows[0]?.height ?? 0;
+  }
+
+  /**
+   * Application-created trees stay within a bounded nesting depth, so the
+   * recursive queries can never silently stop early and strand MinIO objects
+   * behind a cascade delete.
+   */
+  private assertNestingAllowed(nextDepth: number, subtreeHeight = 0): void {
+    if (nextDepth + subtreeHeight > MAX_DRIVE_FOLDER_DEPTH) {
+      throw new BadRequestException('文件夹层级太深，请先整理上级目录。');
+    }
   }
 
   // ── naming ───────────────────────────────────────────────────────────────
