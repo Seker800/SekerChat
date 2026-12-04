@@ -209,6 +209,8 @@ export function DmAlbumPage({
     () => new Map(photos.map((photo, index) => [photo.id, index])),
     [photos],
   );
+  const canEnterManage =
+    canManage || (viewerId !== undefined && photos.some((photo) => photo.uploaderId === viewerId));
   const gridHeight = Math.max(...layout.columnHeights, 0);
 
   const selectTag = (tag: string) => {
@@ -416,7 +418,7 @@ export function DmAlbumPage({
               if (files.length > 0) void uploadFiles(files);
             }}
           />
-          {canManage ? (
+          {canEnterManage ? (
             isManaging ? (
               <div className={styles.manageActions}>
                 <span className={styles.selectionCount}>已选择 {selectedPhotoIds.size} 张</span>
@@ -475,14 +477,16 @@ export function DmAlbumPage({
             const mediaUrl = playbackUrl ?? contentUrl;
             const imageSrc = smallThumbnailUrl ?? thumbnailUrl;
             const mediaLabel = isVideo ? '视频' : '图片';
+            const selectable =
+              canManage || (viewerId !== undefined && photo.uploaderId === viewerId);
             return (
               <button
                 className={`${styles.tile} ${selectedPhotoIds.has(photo.id) ? styles.selected : ''}`}
                 key={photo.id}
-                aria-label={`${isManaging ? '选择' : '查看'}相册${mediaLabel} ${index + 1}`}
-                aria-pressed={isManaging ? selectedPhotoIds.has(photo.id) : undefined}
+                aria-label={`${isManaging && selectable ? '选择' : '查看'}相册${mediaLabel} ${index + 1}`}
+                aria-pressed={isManaging && selectable ? selectedPhotoIds.has(photo.id) : undefined}
                 onClick={() => {
-                  if (isManaging) {
+                  if (isManaging && selectable) {
                     togglePhotoSelection(photo.id);
                     return;
                   }
@@ -533,7 +537,7 @@ export function DmAlbumPage({
                     生成预览中
                   </span>
                 )}
-                {isManaging ? (
+                {isManaging && selectable ? (
                   <span className={styles.selectionMark} aria-hidden="true">
                     {selectedPhotoIds.has(photo.id) ? '✓' : ''}
                   </span>

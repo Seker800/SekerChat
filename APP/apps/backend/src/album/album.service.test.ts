@@ -19,6 +19,7 @@ function createService(canManage = true) {
     thumbnailStorageKey: `album/thumbnails/${photo.id}.jpg`,
     smallThumbnailStorageKey: `album/thumbnails/${photo.id}-small.jpg`,
     mimeType: 'image/jpeg',
+    uploaderId: 'user-1',
   }));
   const prisma = {
     albumPhoto: {
@@ -195,6 +196,7 @@ test('listPhotos returns a stable limited page without private metadata', async 
     'playbackUrl',
     'smallThumbnailUrl',
     'thumbnailUrl',
+    'uploaderId',
     'width',
   ]);
   const query = findManyCalls[0] as { where: { deletedAt: null; id: { in: string[] } } };
@@ -214,26 +216,39 @@ test('listPhotos leaves a video thumbnail empty until its JPEG poster is ready',
     smallThumbnailStorageKey: null,
     mimeType: 'video/mp4',
     durationMs: 12_000,
+    uploaderId: 'user-1',
   });
   assert.equal(video.thumbnailUrl, null);
   assert.equal(video.smallThumbnailUrl, null);
 });
 
-test('softDelete requires manage_album and is idempotent', async () => {
+test('softDelete lets owners remove their own photos and requires manage_album for others', async () => {
+  const nonOwner = { ...actor, sub: 'user-2' };
   await assert.rejects(
-    () => createService(false).service.softDelete(actor, 'p3'),
+    () => createService(false).service.softDelete(nonOwner, 'p3'),
     ForbiddenException,
   );
-  const { service, updateCalls } = createService(true);
-  assert.deepEqual(await service.softDelete(manager, 'p3'), { photoId: 'p3', deleted: true });
-  assert.equal(updateCalls.length, 1);
+  const owner = createService(false);
+  assert.deepEqual(await owner.service.softDelete(actor, 'p3'), {
+    photoId: 'p3',
+    deleted: true,
+  });
+  assert.equal(owner.updateCalls.length, 1);
+  const managerService = createService(true);
+  assert.deepEqual(await managerService.service.softDelete(manager, 'p3'), {
+    photoId: 'p3',
+    deleted: true,
+  });
 });
 
 test('softDelete schedules durable object cleanup inside the same transaction', async () => {
   const createdJobs: any[] = [];
   const prisma = {
     albumState: { upsert: async () => ({ revision: 1n }) },
-    albumPhoto: { updateMany: async () => ({ count: 1 }) },
+    albumPhoto: {
+      findFirst: async () => ({ id: 'photo-1', uploaderId: 'user-1' }),
+      updateMany: async () => ({ count: 1 }),
+    },
     albumPhotoTag: { groupBy: async () => [] },
     albumMediaJob: { upsert: async (args: unknown) => createdJobs.push(args) },
     $transaction: async (callback: (tx: any) => unknown) => callback(prisma),
@@ -254,19 +269,25 @@ test('softDelete schedules durable object cleanup inside the same transaction', 
   assert.ok(createdJobs[0].create.availableAt.getTime() > Date.now() + 6 * 24 * 60 * 60 * 1000);
 });
 
-test('softDeleteMany requires manage_album and deletes unique photos atomically', async () => {
+test('softDeleteMany allows own photos and requires manage_album for others', async () => {
+  const nonOwner = { ...actor, sub: 'user-2' };
   await assert.rejects(
-    () => createService(false).service.softDeleteMany(actor, ['p3', 'p2']),
+    () => createService(false).service.softDeleteMany(nonOwner, ['p3', 'p2']),
     ForbiddenException,
   );
-  const { service, updateCalls } = createService(true);
-  assert.deepEqual(await service.softDeleteMany(manager, ['p3', 'p2', 'p3']), {
+  const owner = createService(false);
+  assert.deepEqual(await owner.service.softDeleteMany(actor, ['p3', 'p2', 'p3']), {
     requestedCount: 2,
     deletedCount: 2,
   });
-  assert.deepEqual((updateCalls[0] as { where: { id: { in: string[] }; deletedAt: null } }).where, {
-    id: { in: ['p3', 'p2'] },
-    deletedAt: null,
+  assert.deepEqual(
+    (owner.updateCalls[0] as { where: { id: { in: string[] }; deletedAt: null } }).where,
+    { id: { in: ['p3', 'p2'] }, deletedAt: null },
+  );
+  const managerService = createService(true);
+  assert.deepEqual(await managerService.service.softDeleteMany(manager, ['p3', 'p2']), {
+    requestedCount: 2,
+    deletedCount: 2,
   });
 });
 

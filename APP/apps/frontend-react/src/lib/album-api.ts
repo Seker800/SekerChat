@@ -8,6 +8,7 @@ export interface AlbumPhoto {
   width: number;
   height: number;
   createdAt: string;
+  uploaderId?: string;
   thumbnailUrl: string | null;
   smallThumbnailUrl?: string | null;
   playbackUrl?: string | null;

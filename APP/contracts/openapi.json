@@ -9976,6 +9976,9 @@
           "createdAt": {
             "type": "string"
           },
+          "uploaderId": {
+            "type": "string"
+          },
           "contentUrl": {
             "type": "string"
           },
@@ -10000,6 +10003,7 @@
           "width",
           "height",
           "createdAt",
+          "uploaderId",
           "contentUrl",
           "thumbnailUrl",
           "smallThumbnailUrl",

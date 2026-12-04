@@ -41,6 +41,7 @@ export class AlbumPhotoResponseDto {
   width!: number;
   height!: number;
   createdAt!: string;
+  uploaderId!: string;
   contentUrl!: string;
   thumbnailUrl!: string | null;
   smallThumbnailUrl!: string | null;

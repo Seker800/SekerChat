@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
@@ -24,6 +25,7 @@ const albumPhotoListSelect = {
   smallThumbnailStorageKey: true,
   mimeType: true,
   durationMs: true,
+  uploaderId: true,
 } satisfies Prisma.AlbumPhotoSelect;
 
 @Injectable()
@@ -241,8 +243,14 @@ export class AlbumService {
   }
 
   async softDelete(actor: AuthenticatedUser, photoId: string) {
-    await this.permissions.assertPermission(actor.role, 'manage_album');
     const result = await this.prisma.$transaction(async (transaction) => {
+      const photo = await transaction.albumPhoto.findFirst({
+        where: { id: photoId, deletedAt: null },
+        select: { id: true, uploaderId: true },
+      });
+      if (photo && photo.uploaderId !== actor.sub) {
+        await this.permissions.assertPermission(actor.role, 'manage_album');
+      }
       const deletedAt = new Date();
       const update = await transaction.albumPhoto.updateMany({
         where: { id: photoId, deletedAt: null },
@@ -260,15 +268,18 @@ export class AlbumService {
   }
 
   async softDeleteMany(actor: AuthenticatedUser, photoIds: string[]) {
-    await this.permissions.assertPermission(actor.role, 'manage_album');
+    const canManage = await this.permissions.hasPermission(actor.role, 'manage_album');
     const uniquePhotoIds = [...new Set(photoIds)];
     const result = await this.prisma.$transaction(async (transaction) => {
       const activePhotos = await transaction.albumPhoto.findMany({
         where: { id: { in: uniquePhotoIds }, deletedAt: null },
-        select: { id: true },
+        select: { id: true, uploaderId: true },
       });
-      const activeIds = activePhotos.map((photo) => photo.id);
-      if (!activeIds.length) return { count: 0, revision: null as bigint | null };
+      if (!activePhotos.length) return { count: 0, revision: null as bigint | null };
+      const activeIds = activePhotos
+        .filter((photo) => canManage || photo.uploaderId === actor.sub)
+        .map((photo) => photo.id);
+      if (!activeIds.length) throw new ForbiddenException('只能删除自己上传的照片。');
       const deletedAt = new Date();
       const update = await transaction.albumPhoto.updateMany({
         where: { id: { in: activeIds }, deletedAt: null },
@@ -382,6 +393,7 @@ export class AlbumService {
     smallThumbnailStorageKey: string | null;
     mimeType: string;
     durationMs: number | null;
+    uploaderId: string;
   }) {
     const isVideo = photo.mimeType === 'video/mp4';
     const [thumbnailUrl, smallThumbnailUrl, playbackUrl] = await Promise.all([
@@ -401,6 +413,7 @@ export class AlbumService {
       width: photo.width,
       height: photo.height,
       createdAt: photo.createdAt,
+      uploaderId: photo.uploaderId,
       contentUrl: this.storage.contentUrl(photo.id),
       thumbnailUrl,
       smallThumbnailUrl,

@@ -1,7 +1,7 @@
 {
   "name": "sekerchat",
   "private": true,
-  "version": "0.9.38",
+  "version": "0.9.39",
   "license": "AGPL-3.0-only",
   "workspaces": [
     "apps/backend",

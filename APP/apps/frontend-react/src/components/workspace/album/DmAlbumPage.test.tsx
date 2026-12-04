@@ -17,11 +17,16 @@ vi.mock('../../../lib/album-api', () => ({
   markAlbumViewed: (...args: unknown[]) => markAlbumViewed(...args),
 }));
 
-function renderPage(canManage = false, canUpload = true) {
+function renderPage(canManage = false, canUpload = true, viewerId = 'user-1') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DmAlbumPage accessToken="token" canManage={canManage} canUpload={canUpload} />
+      <DmAlbumPage
+        accessToken="token"
+        canManage={canManage}
+        canUpload={canUpload}
+        viewerId={viewerId}
+      />
     </QueryClientProvider>,
   );
 }
@@ -72,6 +77,7 @@ describe('DmAlbumPage', () => {
           width: 800,
           height: 1200,
           createdAt: '2026-08-13T00:00:00Z',
+          uploaderId: 'user-1',
           thumbnailUrl: '/thumb',
           contentUrl: '/content',
         },
@@ -80,6 +86,7 @@ describe('DmAlbumPage', () => {
           width: 1200,
           height: 800,
           createdAt: '2026-08-12T00:00:00Z',
+          uploaderId: 'user-1',
           thumbnailUrl: '/thumb-2',
           contentUrl: '/content-2',
         },
@@ -91,6 +98,7 @@ describe('DmAlbumPage', () => {
           width: 1920,
           height: 1080,
           createdAt: '2026-08-11T00:00:00Z',
+          uploaderId: 'other-user',
           thumbnailUrl: null,
           contentUrl: '/video-content',
         },
@@ -109,7 +117,7 @@ describe('DmAlbumPage', () => {
     expect(screen.queryByText('2026-08-13')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '全部' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '上传' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '管理' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '管理' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '团建' }));
     await waitFor(() =>
@@ -143,7 +151,7 @@ describe('DmAlbumPage', () => {
   });
 
   it('uploads via drag and drop for any user allowed to upload', async () => {
-    renderPage(false, true);
+    renderPage(false, true, 'stranger');
     await screen.findByRole('img', { name: '相册图片 1' });
     const dropZone = screen.getByTestId('album-drop-zone');
     const imageFile = new File(['image'], 'photo.png', { type: 'image/png' });
@@ -277,9 +285,32 @@ describe('DmAlbumPage', () => {
     expect(preview).toHaveAttribute('src', '/video-content');
   });
 
+  it('lets members manage and delete only their own photos', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    deleteAlbumPhotos.mockResolvedValue({ requestedCount: 1, deletedCount: 1 });
+    renderPage(false, true, 'user-1');
+    await screen.findByRole('img', { name: '相册图片 1' });
+    fireEvent.click(screen.getByRole('button', { name: '管理' }));
+    fireEvent.click(screen.getByRole('button', { name: '选择相册图片 1' }));
+    expect(screen.getByText('已选择 1 张')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '查看相册视频 3' }));
+    expect(screen.getByLabelText('相册视频预览')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    fireEvent.click(screen.getByRole('button', { name: '删除已选（1）' }));
+    await waitFor(() => expect(deleteAlbumPhotos).toHaveBeenCalledWith('token', ['p1']));
+  });
+
+  it('hides the management entry from members without their own photos', async () => {
+    renderPage(false, true, 'stranger');
+    await screen.findByRole('img', { name: '相册图片 1' });
+    expect(screen.queryByRole('button', { name: '管理' })).not.toBeInTheDocument();
+  });
+
   it('shows one management entry only to managers and batch deletes selected photos', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const { unmount } = renderPage(false);
+    const { unmount } = renderPage(false, true, 'stranger');
     await screen.findByRole('img', { name: '相册图片 1' });
     expect(screen.queryByRole('button', { name: '管理' })).not.toBeInTheDocument();
     unmount();
