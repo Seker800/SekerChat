@@ -7,9 +7,10 @@
 环境边界以 [`environment-model.md`](./environment-model.md) 为准，数据库迁移安全规则以
 [`database-migration-runbook.md`](./database-migration-runbook.md) 为准。
 
-最近一次生产发布为 2026-12-04 的 `v0.9.37`（个人网盘），是应用层迁到 2080 后的第一轮双主机发布，
-来源、回滚及验收证据见 [`production-release-v0.9.37.md`](./production-release-v0.9.37.md)。
-此前的 `v0.9.36` 仍在 `.89` 单机执行，之后按本文的双主机流程操作。
+最近一次生产发布为 2026-12-04 的 `v0.9.38`（相册性能改造、全员上传、网盘默认 30G），
+来源、回滚及验收证据见 [`production-release-v0.9.38.md`](./production-release-v0.9.38.md)。
+此前的 `v0.9.37`（个人网盘）是应用层迁到 2080 后的第一轮双主机发布，`v0.9.36` 仍在 `.89` 单机执行，
+之后按本文的双主机流程操作。
 
 ## 主机角色与固定拓扑
 
