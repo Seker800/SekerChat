@@ -223,12 +223,8 @@ export class UploadsService {
 
   private async initiateAlbumUpload(userId: string, dto: InitiateUploadDto) {
     if (dto.groupId || dto.postId) throw new BadRequestException('相册照片不能绑定群组或文章。');
-    const user = await this.prismaService.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-    if (!user) throw new ForbiddenException('用户不存在。');
-    await this.permissionService.assertPermission(user.role, 'manage_album');
+    // Album upload is open to every authenticated user; manage_album only
+    // guards tag edits and deletions.
     const mimeType = this.resolveAlbumImageMimeType(dto.fileName, dto.mimeType);
     const isVideo = mimeType === 'video/mp4';
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4'].includes(mimeType)) {

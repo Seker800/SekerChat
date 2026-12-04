@@ -463,6 +463,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
             <DmAlbumPage
               accessToken={accessToken}
               canManage={canManageAlbum}
+              canUpload
               viewerId={currentUser.id}
             />
           </>

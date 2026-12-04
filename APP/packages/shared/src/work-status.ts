@@ -139,8 +139,8 @@ export const DEFAULT_SUBSCRIPTION_ATTACHMENT_MAX_MB = 5 * 1024;
 export const MIN_SUBSCRIPTION_ATTACHMENT_MAX_MB = 1;
 export const MAX_SUBSCRIPTION_ATTACHMENT_MAX_MB = 10 * 1024;
 export const ALBUM_VIDEO_MAX_MB = 100;
-/** Per-user personal drive quota default (10 GB). */
-export const DEFAULT_DRIVE_QUOTA_MB = 10 * 1024;
+/** Per-user personal drive quota default (30 GB). */
+export const DEFAULT_DRIVE_QUOTA_MB = 30 * 1024;
 export const MIN_DRIVE_QUOTA_MB = 1;
 export const MAX_DRIVE_QUOTA_MB = 1024 * 1024;
 /** One personal-drive file cannot exceed this size (10 GB). */

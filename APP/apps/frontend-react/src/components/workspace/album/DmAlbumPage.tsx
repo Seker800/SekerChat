@@ -30,6 +30,7 @@ import { AlbumVideoTile } from './AlbumVideoTile';
 interface DmAlbumPageProps {
   accessToken: string;
   canManage: boolean;
+  canUpload: boolean;
   viewerId?: string;
 }
 
@@ -49,10 +50,16 @@ function isAlbumMediaFile(file: File): boolean {
   );
 }
 
-export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPageProps) {
+export function DmAlbumPage({
+  accessToken,
+  canManage,
+  canUpload,
+  viewerId,
+}: DmAlbumPageProps) {
   const queryClient = useQueryClient();
   const updateStatus = useAlbumUpdateStatus(accessToken, true);
   const revisionRef = useRef<string | undefined>(undefined);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const dragDepthRef = useRef(0);
@@ -331,7 +338,7 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
   };
 
   const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
-    if (!canManage || isManaging || !hasDraggedFiles(event.dataTransfer)) return;
+    if (!canUpload || isManaging || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.stopPropagation();
     dragDepthRef.current += 1;
@@ -339,7 +346,7 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
   };
 
   const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    if (!canManage || isManaging || !hasDraggedFiles(event.dataTransfer)) return;
+    if (!canUpload || isManaging || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.stopPropagation();
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
@@ -347,14 +354,14 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
   };
 
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!canManage || isManaging || !hasDraggedFiles(event.dataTransfer)) return;
+    if (!canUpload || isManaging || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'copy';
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    if (!canManage || isManaging || !hasDraggedFiles(event.dataTransfer)) return;
+    if (!canUpload || isManaging || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.stopPropagation();
     dragDepthRef.current = 0;
@@ -375,7 +382,7 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
       onDrop={handleDrop}
       onScroll={(event) => handleScroll(event.currentTarget.scrollTop)}
     >
-      {tagsQuery.data?.length || uploadStatus || canManage ? (
+      {tagsQuery.data?.length || uploadStatus || canManage || canUpload ? (
         <div className={styles.toolbar}>
           <div className={styles.tags} aria-label="相册标签筛选">
             {tagsQuery.data?.map((tag) => (
@@ -389,6 +396,26 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
             ))}
           </div>
           {uploadStatus ? <span className={styles.uploadStatus}>{uploadStatus}</span> : null}
+          {canUpload && !isManaging ? (
+            <button
+              className={styles.uploadEntry}
+              onClick={() => uploadInputRef.current?.click()}
+            >
+              上传
+            </button>
+          ) : null}
+          <input
+            ref={uploadInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4"
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = [...(event.currentTarget.files ?? [])];
+              event.currentTarget.value = '';
+              if (files.length > 0) void uploadFiles(files);
+            }}
+          />
           {canManage ? (
             isManaging ? (
               <div className={styles.manageActions}>
@@ -418,7 +445,7 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
         </div>
       ) : null}
 
-      {canManage && isDragActive ? (
+      {canUpload && isDragActive ? (
         <div className={styles.dropOverlay}>拖拽图片或 MP4 视频到这里上传</div>
       ) : null}
 

@@ -66,7 +66,7 @@ export const PERMISSION_DESCRIPTIONS: Record<SystemPermission, string> = {
   view_user_directory: '可以进入管理后台中的用户管理页面并查看全量用户列表',
   manage_bans: '可以查看和管理因暴力破解被自动封禁的 IP/邮箱',
   manage_subscription_posts: '可以创建、编辑、发布、撤回、置顶和删除文章',
-  manage_album: '可以上传照片、修改相册标签和删除照片',
+  manage_album: '可以修改相册标签和删除照片',
 };
 
 export type RolePermissions = Record<string, SystemPermission[]>;

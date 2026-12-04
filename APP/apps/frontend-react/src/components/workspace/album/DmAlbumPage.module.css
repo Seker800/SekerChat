@@ -33,6 +33,11 @@
   color: #111318;
   background: #f1f3f7;
 }
+.toolbar .uploadEntry {
+  border-color: #3d6b52;
+  color: #c9f0d9;
+  background: #16241d;
+}
 .toolbar .manageEntry {
   border: 0;
   border-radius: 0;

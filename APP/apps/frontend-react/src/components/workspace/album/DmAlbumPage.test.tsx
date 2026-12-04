@@ -17,11 +17,11 @@ vi.mock('../../../lib/album-api', () => ({
   markAlbumViewed: (...args: unknown[]) => markAlbumViewed(...args),
 }));
 
-function renderPage(canManage = false) {
+function renderPage(canManage = false, canUpload = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DmAlbumPage accessToken="token" canManage={canManage} />
+      <DmAlbumPage accessToken="token" canManage={canManage} canUpload={canUpload} />
     </QueryClientProvider>,
   );
 }
@@ -108,7 +108,8 @@ describe('DmAlbumPage', () => {
     expect(image).toBeInTheDocument();
     expect(screen.queryByText('2026-08-13')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '全部' })).not.toBeInTheDocument();
-    expect(screen.queryByText('上传')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上传' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '管理' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '团建' }));
     await waitFor(() =>
@@ -141,27 +142,43 @@ describe('DmAlbumPage', () => {
     expect(markAlbumViewed).not.toHaveBeenCalled();
   });
 
-  it('shows a page-local image drop target and uploads only for managers', async () => {
-    const { rerender } = renderPage(false);
+  it('uploads via drag and drop for any user allowed to upload', async () => {
+    renderPage(false, true);
     await screen.findByRole('img', { name: '相册图片 1' });
     const dropZone = screen.getByTestId('album-drop-zone');
     const imageFile = new File(['image'], 'photo.png', { type: 'image/png' });
     const dataTransfer = { types: ['Files'], files: [imageFile], dropEffect: 'none' };
 
     fireEvent.dragEnter(dropZone, { dataTransfer });
-    expect(screen.queryByText('拖拽图片到这里上传')).not.toBeInTheDocument();
-    fireEvent.drop(dropZone, { dataTransfer });
-    expect(uploadAlbumPhoto).not.toHaveBeenCalled();
-
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <DmAlbumPage accessToken="token" canManage />
-      </QueryClientProvider>,
-    );
-    const managerDropZone = screen.getByTestId('album-drop-zone');
-    fireEvent.dragEnter(managerDropZone, { dataTransfer });
     expect(screen.getByText('拖拽图片或 MP4 视频到这里上传')).toBeInTheDocument();
-    fireEvent.drop(managerDropZone, { dataTransfer });
+    fireEvent.drop(dropZone, { dataTransfer });
+    await waitFor(() =>
+      expect(uploadAlbumPhoto).toHaveBeenCalledWith('token', imageFile, expect.any(Function), expect.any(AbortSignal)),
+    );
+    expect(screen.queryByRole('button', { name: '管理' })).not.toBeInTheDocument();
+  });
+
+  it('keeps upload disabled when the user cannot upload', async () => {
+    renderPage(false, false);
+    await screen.findByRole('img', { name: '相册图片 1' });
+    expect(screen.queryByRole('button', { name: '上传' })).not.toBeInTheDocument();
+    const imageFile = new File(['image'], 'photo.png', { type: 'image/png' });
+    fireEvent.drop(screen.getByTestId('album-drop-zone'), {
+      dataTransfer: { types: ['Files'], files: [imageFile], dropEffect: 'none' },
+    });
+    expect(uploadAlbumPhoto).not.toHaveBeenCalled();
+  });
+
+  it('opens the file picker from the visible upload button', async () => {
+    const { container } = renderPage(false, true);
+    await screen.findByRole('img', { name: '相册图片 1' });
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+    expect(click).toHaveBeenCalledTimes(1);
+
+    const imageFile = new File(['image'], 'picker.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [imageFile] } });
     await waitFor(() =>
       expect(uploadAlbumPhoto).toHaveBeenCalledWith('token', imageFile, expect.any(Function), expect.any(AbortSignal)),
     );
