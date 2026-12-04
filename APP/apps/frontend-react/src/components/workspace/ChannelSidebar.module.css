@@ -175,7 +175,7 @@
   display: grid;
   place-items: center;
   width: 40px;
-  height: 30px;
+  height: 32px;
 }
 
 .specialTile:hover .specialIconWrap,
@@ -184,7 +184,7 @@
 }
 
 .specialLabel {
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 500;
   line-height: 1;
 }
