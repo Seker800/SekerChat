@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { CurrentUserResponse } from '../../lib/auth-api';
 import type { GroupResponse } from '../../lib/groups-api';
 import { ChannelSidebar } from './ChannelSidebar';
+import { DM_ALBUM_PAGE_ID } from '../../store/dm-special-pages';
 
 vi.mock('../../lib/auth-api', () => ({
   updateUserProfile: vi.fn(),
@@ -115,6 +116,26 @@ function renderSidebar(
     </QueryClientProvider>,
   );
 }
+
+describe('dm special page icon grid', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('renders every special page as an icon tile and routes clicks to the page', () => {
+    const onSelectSpecialPage = vi.fn();
+    renderSidebar({ onSelectSpecialPage });
+
+    for (const label of ['出勤', '月报', '文章', '相册', '网盘']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '相册' }));
+
+    expect(onSelectSpecialPage).toHaveBeenCalledWith(DM_ALBUM_PAGE_ID);
+  });
+});
 
 describe('album update indicator', () => {
   it('shows one numberless red dot only when the album has updates', () => {

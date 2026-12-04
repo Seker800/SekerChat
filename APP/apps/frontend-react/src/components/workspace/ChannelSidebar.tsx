@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { IconChartBar, IconClock, IconCloud, IconNews, IconPhoto } from '@tabler/icons-react';
+import type { IconProps } from '@tabler/icons-react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import type { GroupResponse } from '../../lib/groups-api';
 import type { CurrentUserResponse } from '../../lib/auth-api';
@@ -26,12 +28,23 @@ import { useWorkspaceStore, type WorkspaceMode } from '../../store/workspace-sto
 import {
   DM_SPECIAL_PAGES,
   DM_ALBUM_PAGE_ID,
+  DM_ATTENDANCE_PAGE_ID,
+  DM_DRIVE_PAGE_ID,
+  DM_MONTHLY_REPORT_PAGE_ID,
   DM_SUBSCRIPTION_PAGE_ID,
 } from '../../store/dm-special-pages';
 import { useAttendanceDock, type AttendanceReminderRequest } from './useAttendanceDock';
 import { ChannelSidebarFooter } from './ChannelSidebarFooter';
 import styles from './ChannelSidebar.module.css';
 import { useTranslation } from 'react-i18next';
+
+const SPECIAL_PAGE_ICONS: Record<string, ComponentType<IconProps>> = {
+  [DM_ATTENDANCE_PAGE_ID]: IconClock,
+  [DM_MONTHLY_REPORT_PAGE_ID]: IconChartBar,
+  [DM_SUBSCRIPTION_PAGE_ID]: IconNews,
+  [DM_ALBUM_PAGE_ID]: IconPhoto,
+  [DM_DRIVE_PAGE_ID]: IconCloud,
+};
 
 interface ChannelSidebarProps {
   mode: WorkspaceMode;
@@ -359,28 +372,30 @@ export function ChannelSidebar({
         {isDMMode ? (
           <div className={styles.specialSection}>
             <div className={styles.sectionTitle}>{t('navigation.features')}</div>
-            {DM_SPECIAL_PAGES.map((page) => (
-              <button
-                key={page.id}
-                className={`${styles.groupRow} ${styles.specialRow} ${selectedSpecialPageId === page.id ? styles.groupRowActive : ''}`}
-                type="button"
-                onClick={() => {
-                  onSelectSpecialPage?.(page.id);
-                  onCloseMobileSidebar();
-                }}
-              >
-                <div className={styles.groupRowHeader}>
-                  <strong className={styles.groupName}>
-                    <span>
-                      {t(page.labelKey)}
+            <div className={styles.specialGrid}>
+              {DM_SPECIAL_PAGES.map((page) => {
+                const SpecialIcon = SPECIAL_PAGE_ICONS[page.id];
+                return (
+                  <button
+                    key={page.id}
+                    className={`${styles.specialTile} ${selectedSpecialPageId === page.id ? styles.specialTileActive : ''}`}
+                    type="button"
+                    onClick={() => {
+                      onSelectSpecialPage?.(page.id);
+                      onCloseMobileSidebar();
+                    }}
+                  >
+                    <span className={styles.specialIconWrap}>
+                      {SpecialIcon ? <SpecialIcon size={22} aria-hidden="true" /> : null}
+                      {page.id === DM_ALBUM_PAGE_ID && albumHasUpdates ? (
+                        <span className={styles.updateDot} aria-label={t('navigation.albumUpdated')} />
+                      ) : null}
                     </span>
-                  </strong>
-                  {page.id === DM_ALBUM_PAGE_ID && albumHasUpdates ? (
-                    <span className={styles.updateDot} aria-label={t('navigation.albumUpdated')} />
-                  ) : null}
-                </div>
-              </button>
-            ))}
+                    <span className={styles.specialLabel}>{t(page.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : null}
         <div className={styles.sectionTitle}>

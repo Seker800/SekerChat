@@ -760,12 +760,19 @@ test.describe('review web smoke', () => {
     await expect(
       sidebar.getByText('查看签到状态、打卡时长和在线时长的综合分析', { exact: true }),
     ).toHaveCount(0);
+    const driveLabel = sidebar.getByText('网盘', { exact: true });
+    await expect(driveLabel).toBeVisible();
     const attendanceBounds = await attendanceLabel.boundingBox();
     const monthlyReportBounds = await monthlyReportLabel.boundingBox();
+    const driveBounds = await driveLabel.boundingBox();
     expect(attendanceBounds).not.toBeNull();
     expect(monthlyReportBounds).not.toBeNull();
-    expect(monthlyReportBounds!.y).toBeGreaterThan(attendanceBounds!.y);
-    expect(monthlyReportBounds!.x).toBe(attendanceBounds!.x);
+    expect(driveBounds).not.toBeNull();
+    // Feature entries render as a 4-column icon grid: 月报 sits to the right of
+    // 出勤 in the same row, and 网盘 wraps onto the second row.
+    expect(monthlyReportBounds!.y).toBe(attendanceBounds!.y);
+    expect(monthlyReportBounds!.x).toBeGreaterThan(attendanceBounds!.x);
+    expect(driveBounds!.y).toBeGreaterThan(attendanceBounds!.y);
     await sidebar.screenshot({
       path: testInfo.outputPath('dm-sidebar.png'),
       animations: 'disabled',

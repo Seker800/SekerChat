@@ -130,8 +130,63 @@
   background: var(--bg-channel-active);
 }
 
-.specialRow {
-  padding-block: 10px;
+.specialGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.specialTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 2px 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+
+.specialTile:hover {
+  background: var(--bg-channel-hover);
+  color: var(--text-strong);
+}
+
+.specialTile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.specialTileActive {
+  background: var(--bg-channel-active);
+  color: var(--text-strong);
+}
+
+.specialTileActive:hover {
+  background: var(--bg-channel-active);
+}
+
+.specialIconWrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 30px;
+}
+
+.specialTile:hover .specialIconWrap,
+.specialTileActive .specialIconWrap {
+  color: var(--accent);
+}
+
+.specialLabel {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .dmRow {
@@ -219,7 +274,9 @@
 }
 
 .updateDot {
-  flex: 0 0 auto;
+  position: absolute;
+  top: 1px;
+  right: 6px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
