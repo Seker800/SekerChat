@@ -10,7 +10,6 @@ import {
   ParseIntPipe,
   Post,
   Put,
-  RawBodyRequest,
   Req,
   UseGuards,
   UseInterceptors,
@@ -78,13 +77,19 @@ export class UploadsController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('sessionId') sessionId: string,
     @Param('partNumber', ParseIntPipe) partNumber: number,
-    @Req() request: RawBodyRequest<Request>,
+    @Req() request: Request,
   ) {
     if (partNumber < 1 || partNumber > MAX_UPLOAD_PARTS) {
       throw new BadRequestException(`partNumber must be between 1 and ${MAX_UPLOAD_PARTS}.`);
     }
-    const body = Buffer.isBuffer(request.body) ? request.body : Buffer.from(request.body ?? '');
-    return this.uploadsService.uploadPart(user.sub, sessionId, partNumber, body);
+    const contentLength = Number(request.headers['content-length'] ?? 0);
+    return this.uploadsService.uploadPart(
+      user.sub,
+      sessionId,
+      partNumber,
+      request,
+      contentLength,
+    );
   }
 
   @Throttle({ default: { ttl: 60_000, limit: 60 } })

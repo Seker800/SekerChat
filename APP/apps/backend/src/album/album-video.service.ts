@@ -10,7 +10,9 @@ export class AlbumVideoService {
     return this.mediaVideos.inspect(storageKey);
   }
 
-  inspectAndHash(storageKey: string): Promise<AlbumVideoMetadata & { sha256: string }> {
+  inspectAndHash(
+    storageKey: string,
+  ): Promise<AlbumVideoMetadata & { sha256: string; poster: Buffer | null }> {
     return this.mediaVideos.inspectAndHash(storageKey);
   }
 

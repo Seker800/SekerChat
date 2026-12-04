@@ -17,25 +17,28 @@ export class AlbumMediaJobService {
 
   async claimNext(): Promise<ClaimedAlbumMediaJob | null> {
     return this.prisma.$transaction(async (transaction) => {
-      const [candidate] = await transaction.$queryRaw<ClaimedAlbumMediaJob[]>(Prisma.sql`
+      // Stale leases are rare and small; check them first so the common pending
+      // scan stays a straight index walk on (status, priority, availableAt).
+      const stale = await transaction.$queryRaw<ClaimedAlbumMediaJob[]>(Prisma.sql`
         SELECT "id", "photoId", "kind", "attempts"
         FROM "AlbumMediaJob"
-        WHERE
-          ("status" = 'PENDING' AND "availableAt" <= CURRENT_TIMESTAMP)
-          OR
-          ("status" = 'PROCESSING' AND "lockedAt" < CURRENT_TIMESTAMP - INTERVAL '10 minutes')
-        ORDER BY
-          CASE "kind"
-            WHEN 'GENERATE_THUMBNAIL' THEN 0
-            WHEN 'PURGE_PHOTO' THEN 1
-            WHEN 'HASH_CONTENT' THEN 2
-            ELSE 3
-          END,
-          "availableAt" ASC,
-          "createdAt" ASC
+        WHERE "status" = 'PROCESSING' AND "lockedAt" < CURRENT_TIMESTAMP - INTERVAL '10 minutes'
+        ORDER BY "lockedAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT 1
       `);
+      const candidate =
+        stale[0] ??
+        (
+          await transaction.$queryRaw<ClaimedAlbumMediaJob[]>(Prisma.sql`
+            SELECT "id", "photoId", "kind", "attempts"
+            FROM "AlbumMediaJob"
+            WHERE "status" = 'PENDING' AND "availableAt" <= CURRENT_TIMESTAMP
+            ORDER BY "priority" ASC, "availableAt" ASC, "createdAt" ASC
+            FOR UPDATE SKIP LOCKED
+            LIMIT 1
+          `)
+        )[0];
       if (!candidate) return null;
       return transaction.albumMediaJob.update({
         where: { id: candidate.id },
@@ -52,8 +55,11 @@ export class AlbumMediaJobService {
   markCompleted(jobId: string) {
     return this.prisma.$transaction(async (transaction) => {
       const job = await transaction.albumMediaJob.delete({ where: { id: jobId } });
-      if (job.kind === 'GENERATE_THUMBNAIL') await advanceAlbumRevision(transaction);
-      return job;
+      let revision: bigint | null = null;
+      if (job.kind === 'GENERATE_THUMBNAIL') {
+        revision = (await advanceAlbumRevision(transaction)).revision;
+      }
+      return { job, revision };
     });
   }
 

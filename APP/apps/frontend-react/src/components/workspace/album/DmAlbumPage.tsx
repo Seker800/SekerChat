@@ -1,9 +1,10 @@
 import { useAlbumUpdateStatus } from '../../../hooks/useAlbumUpdateStatus';
 import { useUploadSignal } from '../../../hooks/useUploadSignal';
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ALBUM_VIDEO_MAX_MB } from '@sekerchat/shared';
 import { resolveApiResourceUrl } from '../../../lib/api-core';
+import { mapWithConcurrency } from '../../../lib/async-pool';
 import {
   deleteAlbumPhotos,
   listAlbumPhotos,
@@ -11,6 +12,7 @@ import {
   markAlbumViewed,
   uploadAlbumPhoto,
   type AlbumPhoto,
+  type AlbumUpdateStatus,
 } from '../../../lib/album-api';
 import { ImagePreviewDialog } from '../../media/image-preview/ImagePreviewDialog';
 import { hasDraggedFiles } from '../useWorkspaceFileDrop';
@@ -56,6 +58,8 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
   const dragDepthRef = useRef(0);
   const scrollFrameRef = useRef<number | null>(null);
   const pendingScrollTopRef = useRef(0);
+  const scrollTopRef = useRef(0);
+  const pendingRefreshRef = useRef(false);
   const hasReportedContentReadyRef = useRef(false);
   const [activeTag, setActiveTag] = useState('');
   const [containerWidth, setContainerWidth] = useState(0);
@@ -79,25 +83,46 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
   });
   const photosQuery = useInfiniteQuery({
     queryKey: ['album', 'photos', activeTag],
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       listAlbumPhotos(accessToken, {
         cursor: pageParam || undefined,
         tag: activeTag || undefined,
         limit: 30,
+        signal,
       }),
     initialPageParam: '',
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    staleTime: 30_000,
   });
+  const refreshFromTop = useCallback(async () => {
+    pendingRefreshRef.current = false;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['album', 'photos'] }),
+      queryClient.invalidateQueries({ queryKey: ['album', 'tags'] }),
+    ]);
+    void markAlbumViewed(accessToken)
+      .then(() => {
+        queryClient.setQueryData<AlbumUpdateStatus>(['album', 'update-status'], (current) => ({
+          ...(current ?? { hasUpdates: false }),
+          hasUpdates: false,
+        }));
+      })
+      .catch(() => undefined);
+  }, [accessToken, queryClient]);
   useEffect(() => {
     const revision = updateStatus.data?.revision;
     if (revision === undefined) return;
     const previous = revisionRef.current;
     revisionRef.current = revision;
-    if (previous !== undefined && previous !== revision) {
-      void queryClient.invalidateQueries({ queryKey: ['album', 'photos'] });
-      void queryClient.invalidateQueries({ queryKey: ['album', 'tags'] });
-    }
-  }, [queryClient, updateStatus.data?.revision]);
+    if (previous === undefined || previous === revision) return;
+    // Deep-scrolled readers keep their pages; the refresh runs when they return
+    // to the top, so a burst of uploads never re-fetches every loaded page.
+    pendingRefreshRef.current = true;
+    if (scrollTopRef.current < 400) void refreshFromTop();
+  }, [refreshFromTop, updateStatus.data?.revision]);
+  useEffect(() => {
+    if (scrollTop < 400 && pendingRefreshRef.current) void refreshFromTop();
+  }, [refreshFromTop, scrollTop]);
 
   const photos = useMemo(() => {
     const uniquePhotos = new Map<string, AlbumPhoto>();
@@ -186,6 +211,7 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
 
   const handleScroll = (nextScrollTop: number) => {
     pendingScrollTopRef.current = nextScrollTop;
+    scrollTopRef.current = nextScrollTop;
     if (scrollFrameRef.current !== null) return;
     scrollFrameRef.current = requestAnimationFrame(() => {
       scrollFrameRef.current = null;
@@ -245,15 +271,30 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
     }
     try {
       let duplicateCount = 0;
+      let finished = 0;
       const failedFiles: Array<{ name: string; message: string }> = [];
       const signal = getUploadSignal();
-      for (const [index, file] of mediaFiles.entries()) {
-        if (signal.aborted) break;
+      // Two files in flight = 4 parts each, matching the server's per-client
+      // body budget (8) while still avoiding a single-file queue.
+      const progressByFile = new Map<number, number>();
+      let lastStatusAt = 0;
+      const reportProgress = (force = false) => {
+        const now = Date.now();
+        if (!force && now - lastStatusAt < 500) return;
+        lastStatusAt = now;
+        const percentTotal = [...progressByFile.values()].reduce((sum, value) => sum + value, 0);
+        setUploadStatus(
+          `正在上传 ${Math.min(finished + 1, mediaFiles.length)}/${mediaFiles.length} · ${Math.round(
+            percentTotal / mediaFiles.length,
+          )}%`,
+        );
+      };
+      await mapWithConcurrency(mediaFiles, 2, async (file, index) => {
+        if (signal.aborted) return;
         try {
           const photo = await uploadAlbumPhoto(accessToken, file, (progress) => {
-            setUploadStatus(
-              `正在上传 ${index + 1}/${mediaFiles.length} · ${Math.round(progress.percent)}%`,
-            );
+            progressByFile.set(index, progress.percent);
+            reportProgress();
           }, signal);
           if (photo.duplicate) duplicateCount += 1;
         } catch (error) {
@@ -261,10 +302,14 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
             name: file.name,
             message: error instanceof Error ? error.message : '上传失败',
           });
+        } finally {
+          finished += 1;
+          progressByFile.set(index, 100);
+          reportProgress(true);
         }
-      }
+      });
       const uploadedCount = mediaFiles.length - duplicateCount - failedFiles.length;
-      if (uploadedCount > 0 || duplicateCount > 0) await refreshAlbum();
+      if (uploadedCount > 0 || duplicateCount > 0) await refreshFromTop();
       if (failedFiles.length > 0) {
         const firstFailure = failedFiles[0]!;
         setUploadStatus(
@@ -394,6 +439,14 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
             const thumbnailUrl = photo.thumbnailUrl
               ? resolveApiResourceUrl(photo.thumbnailUrl)
               : null;
+            const smallThumbnailUrl = photo.smallThumbnailUrl
+              ? resolveApiResourceUrl(photo.smallThumbnailUrl)
+              : null;
+            const playbackUrl = photo.playbackUrl
+              ? resolveApiResourceUrl(photo.playbackUrl)
+              : null;
+            const mediaUrl = playbackUrl ?? contentUrl;
+            const imageSrc = smallThumbnailUrl ?? thumbnailUrl;
             const mediaLabel = isVideo ? '视频' : '图片';
             return (
               <button
@@ -427,7 +480,7 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
                 {isVideo ? (
                   <AlbumVideoTile
                     active={activeVideoId === photo.id && previewVideo === null}
-                    contentUrl={contentUrl}
+                    contentUrl={mediaUrl}
                     index={index + 1}
                     posterUrl={thumbnailUrl}
                     suspended={isManaging || previewVideo !== null}
@@ -436,12 +489,22 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
                       setActiveVideoId((current) => (current === photo.id ? null : current))
                     }
                   />
-                ) : (
+                ) : imageSrc ? (
                   <img
-                    src={thumbnailUrl ?? contentUrl}
+                    src={imageSrc}
+                    srcSet={
+                      smallThumbnailUrl && thumbnailUrl
+                        ? `${smallThumbnailUrl} 320w, ${thumbnailUrl} 800w`
+                        : undefined
+                    }
+                    sizes="(max-width: 640px) 50vw, (max-width: 960px) 33vw, (max-width: 1320px) 25vw, 20vw"
                     alt={`相册图片 ${index + 1}`}
                     loading="lazy"
                   />
+                ) : (
+                  <span className={styles.tilePlaceholder} aria-hidden="true">
+                    生成预览中
+                  </span>
                 )}
                 {isManaging ? (
                   <span className={styles.selectionMark} aria-hidden="true">
@@ -481,7 +544,7 @@ export function DmAlbumPage({ accessToken, canManage, viewerId }: DmAlbumPagePro
       ) : null}
       {previewVideo ? (
         <AlbumVideoPreviewDialog
-          src={resolveApiResourceUrl(previewVideo.contentUrl)}
+          src={resolveApiResourceUrl(previewVideo.playbackUrl ?? previewVideo.contentUrl)}
           poster={
             previewVideo.thumbnailUrl ? resolveApiResourceUrl(previewVideo.thumbnailUrl) : null
           }

@@ -3879,6 +3879,8 @@ export interface components {
             createdAt: string;
             contentUrl: string;
             thumbnailUrl: string | null;
+            smallThumbnailUrl: string | null;
+            playbackUrl: string | null;
         };
         AlbumPhotoListResponseDto: {
             items: components["schemas"]["AlbumPhotoResponseDto"][];

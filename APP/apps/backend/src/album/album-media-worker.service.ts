@@ -4,6 +4,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AlbumMediaJobService } from './album-media-job.service';
 import { AlbumStorageService } from './album-storage.service';
+import { AlbumRealtimePublisher } from './album-realtime-publisher.service';
 
 @Injectable()
 export class AlbumMediaWorkerService {
@@ -29,6 +30,7 @@ export class AlbumMediaWorkerService {
     private readonly jobs: AlbumMediaJobService,
     private readonly storage: AlbumStorageService,
     @Optional() private readonly signals?: WorkQueueSignals,
+    @Optional() private readonly realtime?: AlbumRealtimePublisher,
   ) {}
 
   @Cron('*/10 * * * * *', {
@@ -50,7 +52,9 @@ export class AlbumMediaWorkerService {
   }
 
   private async processBatch(): Promise<void> {
-    for (let index = 0; index < 10; index += 1) {
+    const deadline = Date.now() + 30_000;
+    let processed = 0;
+    while (processed < 50 && Date.now() < deadline) {
       const job = await this.jobs.claimNext();
       if (!job) { this.poll.idle(); return; }
       this.poll.wake();
@@ -62,7 +66,10 @@ export class AlbumMediaWorkerService {
         } else {
           await this.storage.purgeDeletedPhoto(job.photoId);
         }
-        await this.jobs.markCompleted(job.id);
+        const completed = await this.jobs.markCompleted(job.id);
+        if (completed.revision !== null) {
+          this.realtime?.publishRevision(completed.revision, 'thumbnail');
+        }
       } catch (error) {
         await this.jobs.markFailed(job, error);
         this.logger.warn(
@@ -76,6 +83,9 @@ export class AlbumMediaWorkerService {
           }),
         );
       }
+      processed += 1;
     }
+    // Work may remain after the time/size budget; make the next tick immediate.
+    if (processed > 0) this.poll.wake();
   }
 }

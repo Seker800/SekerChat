@@ -34,42 +34,51 @@ export class MediaVideoService {
     return this.withLocalVideo(storageKey, (inputPath) => this.inspectLocalVideo(inputPath));
   }
 
-  inspectAndHash(storageKey: string): Promise<MediaVideoMetadata & { sha256: string }> {
+  inspectAndHash(
+    storageKey: string,
+  ): Promise<MediaVideoMetadata & { sha256: string; poster: Buffer | null }> {
     return this.withLocalVideo(
       storageKey,
-      async (inputPath, _directory, sha256) => ({
-        ...(await this.inspectLocalVideo(inputPath)),
-        sha256: sha256!,
-      }),
+      async (inputPath, directory, sha256) => {
+        const metadata = await this.inspectLocalVideo(inputPath);
+        // Poster extraction shares the download that already runs for metadata
+        // and hashing; a failed poster only defers to the background job.
+        const poster = await this.extractPoster(inputPath, directory).catch(() => null);
+        return { ...metadata, sha256: sha256!, poster };
+      },
       true,
     );
   }
 
   generatePoster(storageKey: string): Promise<Buffer> {
-    return this.withLocalVideo(storageKey, async (inputPath, directory) => {
-      const outputPath = join(directory, 'poster.jpg');
-      await execFileAsync(
-        this.ffmpegPath,
-        [
-          '-v',
-          'error',
-          '-y',
-          '-ss',
-          '0',
-          '-i',
-          inputPath,
-          '-frames:v',
-          '1',
-          '-vf',
-          "scale='min(800,iw)':'min(800,ih)':force_original_aspect_ratio=decrease",
-          '-q:v',
-          '3',
-          outputPath,
-        ],
-        { timeout: 120_000 },
-      );
-      return readFile(outputPath);
-    });
+    return this.withLocalVideo(storageKey, (inputPath, directory) =>
+      this.extractPoster(inputPath, directory),
+    );
+  }
+
+  private async extractPoster(inputPath: string, directory: string): Promise<Buffer> {
+    const outputPath = join(directory, 'poster.jpg');
+    await execFileAsync(
+      this.ffmpegPath,
+      [
+        '-v',
+        'error',
+        '-y',
+        '-ss',
+        '0',
+        '-i',
+        inputPath,
+        '-frames:v',
+        '1',
+        '-vf',
+        "scale='min(800,iw)':'min(800,ih)':force_original_aspect_ratio=decrease",
+        '-q:v',
+        '3',
+        outputPath,
+      ],
+      { timeout: 120_000 },
+    );
+    return readFile(outputPath);
   }
 
   private async withLocalVideo<T>(

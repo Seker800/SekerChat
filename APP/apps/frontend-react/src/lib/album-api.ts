@@ -9,6 +9,8 @@ export interface AlbumPhoto {
   height: number;
   createdAt: string;
   thumbnailUrl: string | null;
+  smallThumbnailUrl?: string | null;
+  playbackUrl?: string | null;
   contentUrl: string;
 }
 export interface AlbumTag {
@@ -36,7 +38,7 @@ export async function markAlbumViewed(accessToken: string) {
 }
 export async function listAlbumPhotos(
   accessToken: string,
-  options: { cursor?: string; tag?: string; limit?: number } = {},
+  options: { cursor?: string; tag?: string; limit?: number; signal?: AbortSignal } = {},
 ) {
   const q = new URLSearchParams();
   if (options.cursor) q.set('cursor', options.cursor);
@@ -44,6 +46,7 @@ export async function listAlbumPhotos(
   if (options.limit) q.set('limit', String(options.limit));
   const response = await fetchApi(`${apiBaseUrl}/album/photos?${q}`, {
     headers: bearerHeader(accessToken),
+    signal: options.signal,
   });
   return parseResponse<{ items: AlbumPhoto[]; nextCursor: string | null }>(response);
 }

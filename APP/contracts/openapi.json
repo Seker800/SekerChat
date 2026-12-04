@@ -9982,6 +9982,14 @@
           "thumbnailUrl": {
             "type": "string",
             "nullable": true
+          },
+          "smallThumbnailUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "playbackUrl": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -9993,7 +10001,9 @@
           "height",
           "createdAt",
           "contentUrl",
-          "thumbnailUrl"
+          "thumbnailUrl",
+          "smallThumbnailUrl",
+          "playbackUrl"
         ]
       },
       "AlbumPhotoListResponseDto": {

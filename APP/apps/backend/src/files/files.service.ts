@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
+import type { Readable } from 'node:stream';
 import {
   isObjectRangeNotSatisfiableError,
   RangeNotSatisfiableException,
@@ -520,9 +521,16 @@ export class FilesService {
     storageKey: string,
     uploadId: string,
     partNumber: number,
-    body: Buffer,
+    body: Readable | Buffer,
+    contentLength: number,
   ): Promise<CompletedMultipartPart> {
-    return this.objectStorage.uploadPart(storageKey, uploadId, partNumber, body);
+    return this.objectStorage.uploadPart(
+      storageKey,
+      uploadId,
+      partNumber,
+      body,
+      contentLength,
+    );
   }
 
   async completeMultipartUpload(

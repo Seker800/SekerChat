@@ -27,14 +27,35 @@ test('claimNext atomically claims one due job and recovers an expired lease', as
   assert.equal(claimed?.id, 'job-1');
   assert.equal(rawQueries.length, 1);
   assert.match((rawQueries[0] as { strings: string[] }).strings.join(''), /FOR UPDATE SKIP LOCKED/);
-  assert.match(
-    (rawQueries[0] as { strings: string[] }).strings.join(''),
-    /GENERATE_THUMBNAIL[\s\S]*PURGE_PHOTO[\s\S]*HASH_CONTENT/,
-  );
+  assert.match((rawQueries[0] as { strings: string[] }).strings.join(''), /PROCESSING/);
   assert.equal(updates[0].data.status, 'PROCESSING');
   assert.deepEqual(updates[0].data.attempts, { increment: 1 });
   assert.ok(updates[0].data.lockedAt instanceof Date);
   assert.equal(updates[0].data.lastError, null);
+});
+
+test('claimNext falls back to the pending queue ordered by priority', async () => {
+  const rawQueries: string[] = [];
+  const transaction = {
+    $queryRaw: async (query: { strings: string[] }) => {
+      rawQueries.push(query.strings.join(''));
+      return rawQueries.length === 1
+        ? []
+        : [{ id: 'job-2', photoId: 'photo-2', kind: 'PURGE_PHOTO', attempts: 0 }];
+    },
+    albumMediaJob: {
+      update: async () => ({ id: 'job-2', photoId: 'photo-2', kind: 'PURGE_PHOTO', attempts: 1 }),
+    },
+  };
+  const service = new AlbumMediaJobService({
+    $transaction: async (callback: (tx: typeof transaction) => unknown) => callback(transaction),
+  } as never);
+
+  const claimed = await service.claimNext();
+
+  assert.equal(claimed?.id, 'job-2');
+  assert.equal(rawQueries.length, 2);
+  assert.match(rawQueries[1]!, /ORDER BY "priority" ASC, "availableAt" ASC/);
 });
 
 test('markFailed retries with bounded exponential backoff before terminal failure', async () => {

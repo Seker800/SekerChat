@@ -1,8 +1,10 @@
-import { createUploadBodyBudget } from './uploads/upload-body-budget';
+import {
+  createUploadBodyBudget,
+  createUploadPartSizeGuard,
+} from './uploads/upload-body-budget';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { raw } from 'express';
 import type { Request, Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
@@ -28,10 +30,12 @@ async function bootstrap(): Promise<void> {
   if (isProduction && trustedProxyCidrs === false) {
     console.warn('[proxy] TRUSTED_PROXY_CIDRS is empty; forwarded client addresses are ignored');
   }
+  // Parts stream straight through to object storage; the budget bounds
+  // in-flight transfers and the guard rejects oversized or unknown-length bodies.
   app.use(
     '/api/uploads/:sessionId/parts/:partNumber',
     createUploadBodyBudget({ total: 12, perClient: 8 }),
-    raw({ type: '*/*', limit: `${UPLOAD_PART_SIZE_BYTES + 1024}b` }),
+    createUploadPartSizeGuard(UPLOAD_PART_SIZE_BYTES + 1024),
   );
   app.enableCors({
     origin: (

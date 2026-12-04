@@ -8,5 +8,7 @@ export function useAlbumUpdateStatus(accessToken: string, enabled: boolean) {
     queryFn: () => getAlbumUpdateStatus(accessToken),
     enabled,
     ...LIVE_QUERY_POLICY,
+    // Realtime pushes carry revisions; polling is only the reconnect fallback.
+    refetchInterval: 300_000,
   });
 }

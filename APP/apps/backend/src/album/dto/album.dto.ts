@@ -43,6 +43,8 @@ export class AlbumPhotoResponseDto {
   createdAt!: string;
   contentUrl!: string;
   thumbnailUrl!: string | null;
+  smallThumbnailUrl!: string | null;
+  playbackUrl!: string | null;
 }
 
 export class AlbumPhotoListResponseDto {

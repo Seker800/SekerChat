@@ -369,6 +369,18 @@ export function useRealtime(
             invalidate({ queryKey: ['subscriptions'] });
             invalidate({ queryKey: ['subscription-summary'] });
           }
+          if (data.type === 'album.changed.v1') {
+            // The album page decides when to refresh (top of scroll) so a burst
+            // of uploads never forces a multi-page refetch per event.
+            queryClient.setQueryData<{ hasUpdates: boolean; revision?: string }>(
+              ['album', 'update-status'],
+              (current) => ({
+                ...(current ?? { hasUpdates: false }),
+                hasUpdates: true,
+                revision: data.payload.revision,
+              }),
+            );
+          }
         } catch {
           recoverFromContractError('invalid_json', 'event is not valid JSON');
         }

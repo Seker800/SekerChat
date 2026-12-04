@@ -236,6 +236,18 @@ export class RealtimeService implements OnModuleDestroy {
     } satisfies RealtimeEvent<typeof payload>);
   }
 
+  emitAlbumChanged(revision: bigint | string, reason: 'content' | 'thumbnail'): void {
+    const payload = { revision: revision.toString(), reason };
+    this.eventPublisher.publishToAll({
+      eventVersion: REALTIME_EVENT_VERSION,
+      eventId: `album:${payload.revision}:${randomUUID()}`,
+      type: 'album.changed.v1',
+      groupId: '',
+      occurredAt: new Date().toISOString(),
+      payload,
+    } satisfies RealtimeEvent<typeof payload>);
+  }
+
   async emitServerVisibilityChanged(serverId: string, hidden: boolean): Promise<void> {
     this.eventPublisher.publishToAll({
       eventVersion: REALTIME_EVENT_VERSION,

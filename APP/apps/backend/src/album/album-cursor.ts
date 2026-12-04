@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-interface AlbumCursor {
+export interface AlbumCursor {
   createdAt: Date;
   id: string;
 }

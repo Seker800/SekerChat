@@ -1,5 +1,31 @@
 import type { RequestHandler } from 'express';
 
+/**
+ * With streaming parts there is no raw body limit; require a declared length
+ * that fits one part before any bytes are forwarded to object storage.
+ */
+export function createUploadPartSizeGuard(maxBytes: number): RequestHandler {
+  return (request, response, next) => {
+    const header = request.headers['content-length'];
+    const length = typeof header === 'string' ? Number(header) : NaN;
+    if (!Number.isSafeInteger(length) || length <= 0) {
+      response.status(411).json({
+        code: 'UPLOAD_LENGTH_REQUIRED',
+        message: '上传分片必须提供 Content-Length。',
+      });
+      return;
+    }
+    if (length > maxBytes) {
+      response.status(413).json({
+        code: 'UPLOAD_PART_TOO_LARGE',
+        message: '上传分片超过大小上限。',
+      });
+      return;
+    }
+    next();
+  };
+}
+
 export interface UploadBodyBudgetOptions {
   /** Hard cap on concurrently buffered upload parts across the process. */
   total?: number;

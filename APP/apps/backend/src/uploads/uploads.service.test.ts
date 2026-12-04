@@ -315,20 +315,25 @@ test('initiateUpload accepts an MP4 album video with a dedicated video size limi
   );
 });
 
-test('uploadPart proxies a multipart part through object storage', async () => {
+test('uploadPart streams a multipart part through object storage', async () => {
   const prisma = createPrismaDouble();
-  const uploadedParts: Buffer[] = [];
+  const uploadedParts: string[] = [];
+  const uploadedLengths: number[] = [];
   const filesService = {
     uploadMultipartPart: async (
       objectKey: string,
       multipartUploadId: string,
       partNumber: number,
-      body: Buffer,
+      body: Readable,
+      contentLength: number,
     ) => {
       assert.equal(objectKey, 'group-1/direct/demo.bin');
       assert.equal(multipartUploadId, 'multipart-1');
       assert.equal(partNumber, 1);
-      uploadedParts.push(body);
+      const chunks: Buffer[] = [];
+      for await (const chunk of body) chunks.push(Buffer.from(chunk));
+      uploadedParts.push(Buffer.concat(chunks).toString('utf8'));
+      uploadedLengths.push(contentLength);
       return { ETag: 'etag-part-1', PartNumber: partNumber };
     },
   };
@@ -350,9 +355,16 @@ test('uploadPart proxies a multipart part through object storage', async () => {
     {} as never,
   );
 
-  const result = await service.uploadPart('user-1', 'upload-1', 1, Buffer.from('hello'));
+  const result = await service.uploadPart(
+    'user-1',
+    'upload-1',
+    1,
+    Readable.from([Buffer.from('hello')]),
+    5,
+  );
 
-  assert.deepEqual(uploadedParts, [Buffer.from('hello')]);
+  assert.deepEqual(uploadedParts, ['hello']);
+  assert.deepEqual(uploadedLengths, [5]);
   assert.deepEqual(result, {
     uploadSessionId: 'upload-1',
     partNumber: 1,

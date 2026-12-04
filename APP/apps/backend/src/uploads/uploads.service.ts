@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import { WorkQueueSignals } from '../work-queues/work-queue-signals.service';
 import {
   BadRequestException,
@@ -43,7 +44,11 @@ import {
 } from './upload-session.types';
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { UPLOAD_PART_SIZE_BYTES } from './upload-limits';
-import { AlbumStorageService } from '../album/album-storage.service';
+import {
+  AlbumStorageService,
+  type StoredThumbnails,
+} from '../album/album-storage.service';
+import { AlbumRealtimePublisher } from '../album/album-realtime-publisher.service';
 import { normalizeDriveEntryName } from '../drive/drive-name';
 import { DriveQuotaService } from '../drive/drive-quota.service';
 import { DriveService } from '../drive/drive.service';
@@ -127,7 +132,7 @@ type TransactionResult =
     }
   | {
       kind: typeof UploadKind.ALBUM_PHOTO;
-      photo: { id: string; width: number; height: number; createdAt: Date };
+      photo: { id: string; width: number; height: number; createdAt: Date; revision?: bigint };
       duplicate: boolean;
     };
 
@@ -151,6 +156,7 @@ export class UploadsService {
     private readonly driveStorageService?: DriveStorageService,
     private readonly driveQuotaService?: DriveQuotaService,
     @Optional() private readonly workSignals?: WorkQueueSignals,
+    @Optional() private readonly realtime?: AlbumRealtimePublisher,
   ) {}
 
   async initiateUpload(userId: string, dto: InitiateUploadDto) {
@@ -416,8 +422,14 @@ export class UploadsService {
     }
   }
 
-  async uploadPart(userId: string, sessionId: string, partNumber: number, body: Buffer) {
-    if (!body.length) {
+  async uploadPart(
+    userId: string,
+    sessionId: string,
+    partNumber: number,
+    body: Readable,
+    contentLength: number,
+  ) {
+    if (!Number.isSafeInteger(contentLength) || contentLength <= 0) {
       throw new BadRequestException('上传分片不能为空。');
     }
 
@@ -427,6 +439,7 @@ export class UploadsService {
       session.multipartUploadId,
       partNumber,
       body,
+      contentLength,
     );
 
     return {
@@ -576,14 +589,18 @@ export class UploadsService {
     let albumSha256: string | null = null;
     let videoMetadata = null;
     let imageDimensions: { width: number; height: number } | null = null;
+    let albumThumbnail: StoredThumbnails | null = null;
     if (session.kind === UploadKind.ALBUM_PHOTO) {
       try {
         if (session.mimeType === 'video/mp4') {
           const video = await this.albumVideoService!.inspectAndHash(session.objectKey);
           albumSha256 = video.sha256;
           videoMetadata = video;
+          if (video.poster) {
+            albumThumbnail = await this.storeAlbumThumbnails({ large: video.poster });
+          }
         } else if (this.isAlbumImageMimeType(session.mimeType)) {
-          // Checksum and pixel size come from the same download.
+          // Checksum, pixel size, and both thumbnails come from one download.
           const inspection = await this.albumStorageService!
             .inspectImage(session.objectKey)
             .catch((error) => {
@@ -596,9 +613,17 @@ export class UploadsService {
               );
               return null;
             });
-          if (inspection) {
+          if (inspection?.value) {
             albumSha256 = inspection.sha256;
-            imageDimensions = inspection.value;
+            imageDimensions = {
+              width: inspection.value.width,
+              height: inspection.value.height,
+            };
+            if (inspection.value.thumbnail) {
+              albumThumbnail = await this.storeAlbumThumbnails(inspection.value.thumbnail);
+            }
+          } else if (inspection) {
+            albumSha256 = inspection.sha256;
           } else {
             albumSha256 = await this.albumStorageService!.computeSha256(session.objectKey);
           }
@@ -644,8 +669,12 @@ export class UploadsService {
         albumSha256,
         videoMetadata,
         imageDimensions,
+        albumThumbnail,
       });
     } catch (error) {
+      await Promise.resolve(
+        this.albumStorageService?.deleteThumbnails?.(albumThumbnail),
+      ).catch(() => undefined);
       if (error instanceof UploadSessionAlreadyFinalizedError) {
         this.logger.log(
           'complete_duplicate_returned_existing_result',
@@ -702,7 +731,12 @@ export class UploadsService {
 
     if (txResult.kind === UploadKind.CHAT_ATTACHMENT && previewJobForImage(session.mimeType))
       this.workSignals?.notify('file-preview');
-    if (txResult.kind === UploadKind.ALBUM_PHOTO) this.workSignals?.notify('album-media');
+    if (txResult.kind === UploadKind.ALBUM_PHOTO) {
+      this.workSignals?.notify('album-media');
+      if (!txResult.duplicate && txResult.photo.revision !== undefined) {
+        this.realtime?.publishRevision(txResult.photo.revision, 'content');
+      }
+    }
 
     // ── thumbnail generation (fire-and-forget, best-effort) ──
     if (txResult.kind === UploadKind.CHAT_ATTACHMENT) {
@@ -760,6 +794,9 @@ export class UploadsService {
     if (txResult.kind === UploadKind.ALBUM_PHOTO) {
       const photo = txResult.photo;
       if (txResult.duplicate) {
+        await Promise.resolve(
+          this.albumStorageService?.deleteThumbnails?.(albumThumbnail),
+        ).catch(() => undefined);
         const removed = await this.filesService.deleteS3Object(session.objectKey);
         if (removed) {
           await this.prismaService.uploadSession.update({
@@ -826,9 +863,11 @@ export class UploadsService {
       albumSha256: string | null;
       videoMetadata: { width: number; height: number; durationMs: number } | null;
       imageDimensions: { width: number; height: number } | null;
+      albumThumbnail: StoredThumbnails | null;
     },
   ): Promise<TransactionResult> {
-    const { subscriptionSha256, albumSha256, videoMetadata, imageDimensions } = context;
+    const { subscriptionSha256, albumSha256, videoMetadata, imageDimensions, albumThumbnail } =
+      context;
     return this.prismaService.$transaction(async (transaction) => {
       // Optimistic lock: one request owns finalization at a time. A failed
       // transaction rolls this state change back to ASSEMBLED/FAILED.
@@ -970,20 +1009,27 @@ export class UploadsService {
             durationMs: videoMetadata?.durationMs ?? null,
             uploaderId: session.uploaderId,
             revision: albumState.revision,
+            thumbnailStorageKey: albumThumbnail?.largeKey ?? null,
+            thumbnailSize: albumThumbnail?.largeSize ?? null,
+            smallThumbnailStorageKey: albumThumbnail?.smallKey ?? null,
+            smallThumbnailSize: albumThumbnail?.smallSize ?? null,
           },
-          select: { id: true, width: true, height: true, createdAt: true },
+          select: { id: true, width: true, height: true, createdAt: true, revision: true },
         });
-        await transaction.albumMediaJob.upsert({
-          where: { photoId_kind: { photoId: photo.id, kind: 'GENERATE_THUMBNAIL' } },
-          create: { photoId: photo.id, kind: 'GENERATE_THUMBNAIL' },
-          update: {
-            status: 'PENDING',
-            availableAt: new Date(),
-            lockedAt: null,
-            completedAt: null,
-            lastError: null,
-          },
-        });
+        if (!albumThumbnail) {
+          await transaction.albumMediaJob.upsert({
+            where: { photoId_kind: { photoId: photo.id, kind: 'GENERATE_THUMBNAIL' } },
+            create: { photoId: photo.id, kind: 'GENERATE_THUMBNAIL', priority: 0 },
+            update: {
+              status: 'PENDING',
+              priority: 0,
+              availableAt: new Date(),
+              lockedAt: null,
+              completedAt: null,
+              lastError: null,
+            },
+          });
+        }
         await transaction.uploadSession.update({
           where: { id: session.id },
           data: {
@@ -1549,6 +1595,21 @@ export class UploadsService {
       throw new ForbiddenException('上传会话无权访问。');
     }
     return session;
+  }
+
+  private async storeAlbumThumbnails(thumbnail: {
+    large: Buffer;
+    small?: Buffer;
+  }): Promise<StoredThumbnails | null> {
+    try {
+      return await this.albumStorageService!.storeGeneratedThumbnails(thumbnail);
+    } catch (error) {
+      this.logger.warn(
+        'album_thumbnail_store_failed',
+        JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown' }),
+      );
+      return null;
+    }
   }
 
   private albumPhotoResponse(photo: {

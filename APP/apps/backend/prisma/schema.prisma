@@ -620,6 +620,7 @@ model UploadSession {
   @@index([status, completedAt])
   @@index([status, abortedAt])
   @@index([objectCleanupPending, updatedAt])
+  @@index([albumPhotoId])
 }
 
 model UploadFinalizationJob {
@@ -640,10 +641,12 @@ model UploadFinalizationJob {
 }
 
 model AlbumPhoto {
-  id                  String          @id @default(uuid())
-  storageKey          String          @unique
-  thumbnailStorageKey String?
-  thumbnailSize       Int?
+  id                       String          @id @default(uuid())
+  storageKey               String          @unique
+  thumbnailStorageKey      String?
+  thumbnailSize            Int?
+  smallThumbnailStorageKey String?
+  smallThumbnailSize       Int?
   originalName        String
   mimeType            String
   size                BigInt
@@ -665,6 +668,7 @@ model AlbumPhoto {
   @@index([deletedAt, createdAt, id])
   @@index([sha256, deletedAt])
   @@index([uploaderId, createdAt])
+  @@index([deletedById])
 }
 
 model AlbumState {
@@ -696,6 +700,7 @@ model AlbumMediaJob {
   photoId     String
   kind        AlbumMediaJobKind
   status      AlbumMediaJobStatus @default(PENDING)
+  priority    Int                 @default(0)
   attempts    Int                 @default(0)
   availableAt DateTime            @default(now())
   lockedAt    DateTime?
@@ -705,17 +710,18 @@ model AlbumMediaJob {
   updatedAt   DateTime            @updatedAt
 
   @@unique([photoId, kind])
-  @@index([status, availableAt])
+  @@index([status, priority, availableAt])
 }
 
 model AlbumPhotoTag {
-  photoId String
-  tagId   String
-  photo   AlbumPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
-  tag     AlbumTag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  photoId        String
+  tagId          String
+  photoCreatedAt DateTime @default(now())
+  photo          AlbumPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  tag            AlbumTag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
   @@id([photoId, tagId])
-  @@index([tagId, photoId])
+  @@index([tagId, photoCreatedAt, photoId])
 }
 
 model SubscriptionPost {

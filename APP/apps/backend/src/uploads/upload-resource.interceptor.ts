@@ -27,8 +27,10 @@ const LIMITS: Record<string, { perUser: number; total: number }> = {
  */
 const LEASE_MS: Record<string, number> = {
   initiateUpload: 30_000,
-  uploadPart: 150_000,
-  completeUpload: 60_000,
+  // Streamed parts run as long as the client's uplink needs (nginx allows 600s).
+  uploadPart: 600_000,
+  // Completion can wait behind the serialized image pipeline during a burst.
+  completeUpload: 600_000,
 };
 
 const DEFAULT_LEASE_MS = 60_000;

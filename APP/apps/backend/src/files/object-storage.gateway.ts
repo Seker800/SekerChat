@@ -49,6 +49,9 @@ const FILE_VIEW_BROWSER_CACHE_SECONDS = 3300;
  */
 const READ_DEADLINE_MS = 15_000;
 const METADATA_DEADLINE_MS = 10_000;
+// Streamed parts include the client's own uplink time, so the deadline matches
+// nginx's 600s client body timeout instead of the buffered-upload deadline.
+const STREAMED_PART_DEADLINE_MS = 600_000;
 const COMPLETE_DEADLINE_MS = 30_000;
 const UPLOAD_DEADLINE_MS = 120_000;
 // A server-side copy moves the whole object, so it gets a transfer-sized
@@ -360,7 +363,8 @@ export class ObjectStorageGateway {
     storageKey: string,
     uploadId: string,
     partNumber: number,
-    body: Buffer,
+    body: Readable | Buffer,
+    contentLength: number,
   ): Promise<CompletedMultipartPart> {
     const result = await this.send<UploadPartCommandOutput>(
       'UploadPart',
@@ -370,9 +374,9 @@ export class ObjectStorageGateway {
         UploadId: uploadId,
         PartNumber: partNumber,
         Body: body,
-        ContentLength: body.length,
+        ContentLength: contentLength,
       }),
-      UPLOAD_DEADLINE_MS,
+      STREAMED_PART_DEADLINE_MS,
     );
     if (!result.ETag) throw new ServiceUnavailableException('对象存储未返回上传分片 ETag。');
     return { ETag: result.ETag.replace(/^"+|"+$/g, ''), PartNumber: partNumber };

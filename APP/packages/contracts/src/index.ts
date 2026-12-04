@@ -10,7 +10,8 @@ export type RealtimeEventType =
   | 'task.deleted.v1'
   | 'presence.changed.v1'
   | 'subscription.changed.v1'
-  | 'server.visibility.changed.v1';
+  | 'server.visibility.changed.v1'
+  | 'album.changed.v1';
 
 export type RealtimeJsonObject = Record<string, unknown>;
 
@@ -73,6 +74,11 @@ export interface ServerVisibilityRealtimePayload extends RealtimeJsonObject {
   hidden: boolean;
 }
 
+export interface AlbumChangedRealtimePayload extends RealtimeJsonObject {
+  revision: string;
+  reason: 'content' | 'thumbnail';
+}
+
 export type VersionedRealtimeEvent =
   | RealtimeEvent<MessageRealtimePayload, 'message.created.v1'>
   | RealtimeEvent<MessageRealtimePayload, 'message.updated.v1'>
@@ -83,7 +89,8 @@ export type VersionedRealtimeEvent =
   | RealtimeEvent<TaskRealtimePayload, 'task.deleted.v1'>
   | RealtimeEvent<PresenceRealtimePayload, 'presence.changed.v1'>
   | RealtimeEvent<SubscriptionRealtimePayload, 'subscription.changed.v1'>
-  | RealtimeEvent<ServerVisibilityRealtimePayload, 'server.visibility.changed.v1'>;
+  | RealtimeEvent<ServerVisibilityRealtimePayload, 'server.visibility.changed.v1'>
+  | RealtimeEvent<AlbumChangedRealtimePayload, 'album.changed.v1'>;
 
 export type RealtimeEventParseResult =
   | { success: true; data: VersionedRealtimeEvent }
@@ -100,6 +107,7 @@ const EVENT_TYPES = new Set<RealtimeEventType>([
   'presence.changed.v1',
   'subscription.changed.v1',
   'server.visibility.changed.v1',
+  'album.changed.v1',
 ]);
 
 export function parseRealtimeEvent(input: unknown): RealtimeEventParseResult {
@@ -169,6 +177,12 @@ function isPayloadValid(type: RealtimeEventType, payload: RealtimeJsonObject): b
       );
     case 'server.visibility.changed.v1':
       return isNonEmptyString(payload.serverId) && typeof payload.hidden === 'boolean';
+    case 'album.changed.v1':
+      return (
+        typeof payload.revision === 'string' &&
+        /^\d+$/.test(payload.revision) &&
+        (payload.reason === 'content' || payload.reason === 'thumbnail')
+      );
   }
 }
 

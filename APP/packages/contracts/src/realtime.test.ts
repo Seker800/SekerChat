@@ -55,6 +55,25 @@ describe('parseRealtimeEvent', () => {
     ).toMatchObject({ success: false, kind: 'invalid' });
   });
 
+  it('accepts album revision events and rejects malformed revisions', () => {
+    const baseEvent = {
+      eventVersion: 1,
+      eventId: 'album:12:event',
+      type: 'album.changed.v1',
+      groupId: '',
+      occurredAt: '2026-12-04T10:00:00.000Z',
+      payload: { revision: '12', reason: 'content' },
+    };
+
+    expect(parseRealtimeEvent(baseEvent).success).toBe(true);
+    expect(
+      parseRealtimeEvent({ ...baseEvent, payload: { ...baseEvent.payload, revision: 'x' } }),
+    ).toMatchObject({ success: false, kind: 'invalid' });
+    expect(
+      parseRealtimeEvent({ ...baseEvent, payload: { ...baseEvent.payload, reason: 'other' } }),
+    ).toMatchObject({ success: false, kind: 'invalid' });
+  });
+
   it('rejects malformed payloads without returning partially trusted data', () => {
     const result = parseRealtimeEvent({
       eventVersion: 1,

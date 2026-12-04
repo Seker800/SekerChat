@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
-import { createUploadBodyBudget } from './upload-body-budget';
+import { createUploadBodyBudget, createUploadPartSizeGuard } from './upload-body-budget';
 
 test('multipart body admission limits buffering before parsing or authentication', () => {
   const admit = createUploadBodyBudget(2);
@@ -40,4 +40,32 @@ test('one client cannot occupy every upload slot', () => {
   firstA.emit('finish');
   run('10.0.0.1', response());
   assert.equal(parsed, 3, 'the released slot is reusable by the same client');
+});
+
+test('streamed parts require a bounded Content-Length before reaching storage', () => {
+  const guard = createUploadPartSizeGuard(1024);
+  const response = () =>
+    Object.assign(new EventEmitter(), {
+      statusCode: 200,
+      setHeader() {},
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json() {},
+    });
+
+  let admitted = 0;
+  const run = (headers: Record<string, string | undefined>) => {
+    const res = response();
+    guard({ headers } as never, res as never, () => {
+      admitted += 1;
+    });
+    return res.statusCode;
+  };
+
+  assert.equal(run({ 'content-length': '512' }), 200);
+  assert.equal(run({ 'content-length': '2048' }), 413);
+  assert.equal(run({}), 411);
+  assert.equal(admitted, 1);
 });

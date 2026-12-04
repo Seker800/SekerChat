@@ -17,6 +17,7 @@ function createService(canManage = true) {
     ...photo,
     storageKey: `album/originals/${photo.id}`,
     thumbnailStorageKey: `album/thumbnails/${photo.id}.jpg`,
+    smallThumbnailStorageKey: `album/thumbnails/${photo.id}-small.jpg`,
     mimeType: 'image/jpeg',
   }));
   const prisma = {
@@ -45,7 +46,8 @@ function createService(canManage = true) {
       update: async () => ({}),
     },
     albumPhotoTag: {
-      findMany: async () => [],
+      findMany: async () =>
+        photos.map((photo) => ({ photoId: photo.id, photoCreatedAt: photo.createdAt })),
       groupBy: async () => [],
       deleteMany: async () => ({}),
       createMany: async () => ({}),
@@ -55,7 +57,10 @@ function createService(canManage = true) {
       upsert: async () => ({}),
       createMany: async () => ({}),
     },
-    albumTag: { findMany: async () => [] },
+    albumTag: {
+      findUnique: async () => ({ id: 'tag-1' }),
+      findMany: async () => [],
+    },
     $transaction: async (callback: (tx: unknown) => unknown) => callback(prisma),
   };
   const service = new AlbumService(
@@ -70,6 +75,9 @@ function createService(canManage = true) {
       contentUrl: (id: string) => `/api/album/photos/${id}/content`,
       thumbnailUrl: (id: string) => `/api/album/photos/${id}/thumbnail`,
       signedThumbnailUrl: (id: string) => `/api/album/photos/${id}/thumbnail?mediaTicket=test`,
+      resolveThumbnailUrl: async (id: string) =>
+        `/api/album/photos/${id}/thumbnail?mediaTicket=test`,
+      resolvePlaybackUrl: async () => null,
       getStream: async () => ({}),
       createViewUrl: async () => 'https://objects.example/photo',
     } as never,
@@ -136,18 +144,17 @@ test('album update status initializes users at the current revision without hist
   ]);
 });
 
-test('a new account still sees uploads completed after the account was created', async () => {
+test('a new account starts caught up at the current revision', async () => {
   const { service, readStateUpserts } = createUpdateStatusService({
     currentRevision: 14n,
     seenRevision: null,
-    accountBaselineRevision: 12n,
     unseenUploaderId: 'user-2',
   });
 
-  assert.deepEqual(await service.getUpdateStatus(actor), { hasUpdates: true, revision: '14' });
+  assert.deepEqual(await service.getUpdateStatus(actor), { hasUpdates: false, revision: '14' });
   assert.equal(
     (readStateUpserts[0] as { create: { seenRevision: bigint } }).create.seenRevision,
-    12n,
+    14n,
   );
 });
 
@@ -185,28 +192,31 @@ test('listPhotos returns a stable limited page without private metadata', async 
     'id',
     'mediaType',
     'mimeType',
+    'playbackUrl',
+    'smallThumbnailUrl',
     'thumbnailUrl',
     'width',
   ]);
-  const query = findManyCalls[0] as { where: { deletedAt: null; tags: unknown }; take: number };
-  assert.equal(query.take, 3);
+  const query = findManyCalls[0] as { where: { deletedAt: null; id: { in: string[] } } };
   assert.equal(query.where.deletedAt, null);
-  assert.ok(query.where.tags);
+  assert.deepEqual([...query.where.id.in].sort(), ['p2', 'p3']);
 });
 
 test('listPhotos leaves a video thumbnail empty until its JPEG poster is ready', async () => {
   const { service } = createService();
-  const video = service.serializePhoto({
+  const video = await service.serializePhoto({
     id: 'video-1',
     width: 1920,
     height: 1080,
     createdAt: new Date('2026-08-13T04:00:00Z'),
     storageKey: 'album/originals/video-1',
     thumbnailStorageKey: null,
+    smallThumbnailStorageKey: null,
     mimeType: 'video/mp4',
     durationMs: 12_000,
   });
   assert.equal(video.thumbnailUrl, null);
+  assert.equal(video.smallThumbnailUrl, null);
 });
 
 test('softDelete requires manage_album and is idempotent', async () => {
