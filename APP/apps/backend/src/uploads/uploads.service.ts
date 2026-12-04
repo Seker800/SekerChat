@@ -445,6 +445,18 @@ export class UploadsService {
     if (session.status === UploadSessionStatus.COMPLETED) {
       return this.getFinalizedUploadResult(session);
     }
+    // Terminal failures also stop here: the assembled object may already be
+    // gone, so retrying would fail on object storage instead of telling the
+    // client to start a fresh upload.
+    if (
+      session.status === UploadSessionStatus.FAILED &&
+      session.finalizationAttempts >= 10
+    ) {
+      throw new NotFoundException({
+        code: 'UPLOAD_SESSION_ENDED',
+        message: '上传会话已结束，请重新上传。',
+      });
+    }
     if (!BUILT_IN_UPLOAD_KINDS.has(session.kind)) {
       throw new ServiceUnavailableException('上传目标暂时不可用。');
     }

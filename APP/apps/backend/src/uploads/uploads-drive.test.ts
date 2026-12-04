@@ -141,3 +141,16 @@ test('a terminally failed upload session ends instead of resuming forever', asyn
     return true;
   });
 });
+
+test('completing a terminally failed upload session ends instead of retrying storage', async () => {
+  const service = createService(
+    {},
+    { ...completedDriveSession, status: 'FAILED', finalizationAttempts: 10 },
+  );
+
+  await assert.rejects(service.completeUpload('user-1', 'session-1', []), (error) => {
+    assert.ok(error instanceof NotFoundException);
+    assert.equal(responseCode(error), 'UPLOAD_SESSION_ENDED');
+    return true;
+  });
+});
