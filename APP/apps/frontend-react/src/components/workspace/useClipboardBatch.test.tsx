@@ -129,4 +129,38 @@ describe('clipboard batch sending', () => {
     expect(signal.aborted).toBe(true);
     expect(create).not.toHaveBeenCalled();
   });
+
+  it('reports unreadable images without blocking the rest of the paste', async () => {
+    const { result } = renderHook(() => useClipboardBatch({ ...options(), maxBytes: 1 }));
+    act(() =>
+      result.current.onPasteContent([
+        { kind: 'text', text: 'before' },
+        { kind: 'image', file: new File(['image'], 'a.png', { type: 'image/png' }) },
+        { kind: 'text', text: 'after' },
+      ]),
+    );
+    await waitFor(() => expect(result.current.pasteBatch?.unreadable).toBe(1));
+    expect(result.current.pasteBatch?.error).toContain('1 张图片无法读取');
+    expect(create).not.toHaveBeenCalled();
+    act(() => result.current.pasteBatch?.skipImages());
+    await waitFor(() => expect(result.current.pasteBatch).toBeNull());
+    expect(create.mock.calls.map((call) => call[2].text ?? call[2].type)).toEqual([
+      'before',
+      'after',
+    ]);
+  });
+
+  it('re-resolves images when retrying a batch that could not read them', async () => {
+    const { result } = renderHook(() => useClipboardBatch({ ...options(), maxBytes: 1 }));
+    act(() =>
+      result.current.onPasteContent([
+        { kind: 'image', file: new File(['image'], 'a.png', { type: 'image/png' }) },
+      ]),
+    );
+    await waitFor(() => expect(result.current.pasteBatch?.error).toBeTruthy());
+    act(() => result.current.pasteBatch?.retry());
+    await waitFor(() => expect(result.current.pasteBatch?.error).toBeTruthy());
+    expect(result.current.pasteBatch?.unreadable).toBe(1);
+    expect(create).not.toHaveBeenCalled();
+  });
 });

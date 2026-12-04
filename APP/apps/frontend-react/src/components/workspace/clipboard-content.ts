@@ -1,7 +1,15 @@
+import { bearerHeader } from '../../lib/api-core';
+
 export type ClipboardPart =
   | { kind: 'text'; text: string }
   | { kind: 'image'; source?: string; file?: File };
-export type ResolvedClipboardPart = { kind: 'text'; text: string } | { kind: 'image'; file: File };
+export type ResolvedClipboardPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'image'; file: File }
+  | { kind: 'unreadable'; reason: string };
+
+const SUPPORTED_IMAGE_MIME = /^image\/(?:png|jpe?g|gif|webp|bmp|avif|heic|heif|tiff)$/i;
+const IMAGE_FETCH_TIMEOUT_MS = 30_000;
 
 function textParts(text: string): ClipboardPart[] {
   const parts: ClipboardPart[] = [];
@@ -16,6 +24,11 @@ function textParts(text: string): ClipboardPart[] {
   return parts;
 }
 
+function imageFileName(index: number, mimeType: string): string {
+  const extension = mimeType.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
+  return `clipboard-image-${Date.now()}-${index}.${extension}`;
+}
+
 // Read synchronously during the paste event; browsers clear DataTransfer afterwards.
 // The detached document is only traversed, never inserted into the live DOM.
 export function readClipboardContent(data: DataTransfer): ClipboardPart[] | null {
@@ -28,14 +41,11 @@ export function readClipboardContent(data: DataTransfer): ClipboardPart[] | null
       }
     }
   }
+  // Rename before mapping so every image part carries an uploadable file name.
   for (let index = 0; index < files.length; index++) {
     const file = files[index]!;
-    if (!file.name.trim()) {
-      const extension = file.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
-      files[index] = new File([file], `clipboard-image-${Date.now()}-${index}.${extension}`, {
-        type: file.type,
-      });
-    }
+    if (!file.name.trim())
+      files[index] = new File([file], imageFileName(index, file.type), { type: file.type });
   }
   const html = data.getData?.('text/html') ?? '';
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -48,10 +58,26 @@ export function readClipboardContent(data: DataTransfer): ClipboardPart[] | null
     const text = data.getData?.('text/plain')?.trim();
     return [...textParts(text ?? ''), ...files.map((file) => ({ kind: 'image' as const, file }))];
   }
-  const sources = [...new Set(images.map((image) => image.getAttribute('src') ?? ''))];
-  const mapFiles = sources.length === files.length;
+  const sources = images.map((image) => image.getAttribute('src') ?? '');
+  const uniqueSources = [...new Set(sources)];
+  // Clipboard image files are the only bytes a browser can always read, so map them
+  // onto the HTML images whenever the counts line up: per distinct source first,
+  // then per occurrence for documents that reuse one source for several images.
+  const filesBySource = new Map<string, File>();
+  const filesByOccurrence: Array<File | undefined> = [];
+  if (files.length && files.length === uniqueSources.length) {
+    uniqueSources.forEach((source, index) => filesBySource.set(source, files[index]!));
+    images.forEach((_, index) => {
+      filesByOccurrence[index] = filesBySource.get(sources[index]!);
+    });
+  } else if (files.length === images.length) {
+    images.forEach((_, index) => {
+      filesByOccurrence[index] = files[index];
+    });
+  }
   const parts: ClipboardPart[] = [];
   let text = '';
+  let imageIndex = 0;
   const flush = () => {
     parts.push(...textParts(text));
     text = '';
@@ -80,9 +106,11 @@ export function readClipboardContent(data: DataTransfer): ClipboardPart[] | null
     if (!(node instanceof Element)) return;
     if (node.tagName === 'IMG') {
       flush();
-      const source = node.getAttribute('src') ?? '';
-      const file = mapFiles ? files[sources.indexOf(source)] : undefined;
-      parts.push(file ? { kind: 'image', file } : { kind: 'image', source });
+      const file = filesByOccurrence[imageIndex];
+      imageIndex++;
+      parts.push(
+        file ? { kind: 'image', file } : { kind: 'image', source: node.getAttribute('src') ?? '' },
+      );
       return;
     }
     if (node.tagName === 'BR') {
@@ -100,100 +128,189 @@ export function readClipboardContent(data: DataTransfer): ClipboardPart[] | null
   return parts;
 }
 
+function normalizeImageMime(mimeType: string): string | null {
+  const value = mimeType.trim().toLowerCase().split(';')[0] ?? '';
+  if (value === 'image/jpg') return 'image/jpeg';
+  return SUPPORTED_IMAGE_MIME.test(value) ? value : null;
+}
+
+function sniffImageType(bytes: Uint8Array): string | null {
+  const startsWith = (offset: number, signature: number[]) =>
+    signature.every((byte, index) => bytes[offset + index] === byte);
+  if (bytes.length >= 3 && startsWith(0, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (bytes.length >= 4 && startsWith(0, [0x89, 0x50, 0x4e, 0x47])) return 'image/png';
+  if (bytes.length >= 4 && startsWith(0, [0x47, 0x49, 0x46, 0x38])) return 'image/gif';
+  if (
+    bytes.length >= 12 &&
+    startsWith(0, [0x52, 0x49, 0x46, 0x46]) &&
+    startsWith(8, [0x57, 0x45, 0x42, 0x50])
+  )
+    return 'image/webp';
+  if (bytes.length >= 2 && startsWith(0, [0x42, 0x4d])) return 'image/bmp';
+  return null;
+}
+
+function toAbsoluteUrl(source: string): URL | null {
+  const origin = typeof window === 'undefined' ? null : window.location.origin;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(source) && !source.startsWith('//') && !origin) return null;
+  try {
+    return origin ? new URL(source, origin) : new URL(source);
+  } catch {
+    return null;
+  }
+}
+
+interface DecodedImage {
+  file?: File;
+  reason?: string;
+}
+
+function decodeDataUrl(source: string, maxBytes: number): DecodedImage {
+  const match = /^data:([^,]*),(.*)$/is.exec(source);
+  if (!match) return { reason: '图片数据格式不正确' };
+  const header = match[1] ?? '';
+  const payload = match[2] ?? '';
+  if (/svg/i.test(header)) return { reason: '暂不支持 SVG 图片' };
+  const declared = normalizeImageMime(header.split(';')[0] ?? '');
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    if (/;\s*base64/i.test(header)) {
+      const encoded = payload
+        .replace(/\s+/g, '')
+        .replace(/-/g, '+')
+        .replace(/_/g, '/');
+      bytes = Uint8Array.from(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')), (char) =>
+        char.charCodeAt(0),
+      );
+    } else {
+      bytes = new TextEncoder().encode(decodeURIComponent(payload));
+    }
+  } catch {
+    return { reason: '图片数据无法解码' };
+  }
+  if (bytes.byteLength > maxBytes) return { reason: '剪贴板图片超过附件大小限制' };
+  const mimeType = normalizeImageMime(sniffImageType(bytes) ?? '') ?? declared;
+  if (!mimeType) return { reason: '图片格式不受支持' };
+  return {
+    file: new File([bytes], imageFileName(0, mimeType), { type: mimeType }),
+  };
+}
+
+async function downloadImage(
+  url: URL,
+  maxBytes: number,
+  signal: AbortSignal,
+  accessToken: string | undefined,
+): Promise<DecodedImage> {
+  const sameOrigin = typeof window !== 'undefined' && url.origin === window.location.origin;
+  let response: Response;
+  try {
+    // Same-origin attachments sit behind the app session; other hosts must never
+    // receive Chat credentials, even when they answer without CORS headers.
+    response = await fetch(url.toString(), {
+      credentials: sameOrigin ? 'include' : 'omit',
+      headers: sameOrigin ? bearerHeader(accessToken) : undefined,
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS)]),
+    });
+  } catch {
+    signal.throwIfAborted();
+    return { reason: '来源平台禁止跨站读取图片，或图片地址需要登录' };
+  }
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    return { reason: '图片地址需要登录或被拒绝访问' };
+  }
+  if (Number(response.headers.get('content-length')) > maxBytes)
+    return { reason: '剪贴板图片超过附件大小限制' };
+  const reader = response.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) return { reason: '剪贴板图片超过附件大小限制' };
+      chunks.push(new Uint8Array(value));
+    }
+  } catch {
+    signal.throwIfAborted();
+    return { reason: '图片读取中断' };
+  } finally {
+    reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  if (!size) return { reason: '图片内容为空' };
+  const prefix = new Uint8Array(Math.min(32, size));
+  let copied = 0;
+  for (const chunk of chunks) {
+    if (copied >= prefix.length) break;
+    const take = Math.min(chunk.byteLength, prefix.length - copied);
+    prefix.set(chunk.subarray(0, take), copied);
+    copied += take;
+  }
+  const mimeType =
+    normalizeImageMime(sniffImageType(prefix) ?? '') ??
+    normalizeImageMime(response.headers.get('content-type') ?? '');
+  if (!mimeType) return { reason: '返回的内容不是图片' };
+  const blob = new Blob(chunks, { type: mimeType });
+  return {
+    file: new File([blob], imageFileName(0, mimeType), { type: mimeType }),
+  };
+}
+
+async function resolveSource(
+  source: string,
+  maxBytes: number,
+  signal: AbortSignal,
+  accessToken: string | undefined,
+): Promise<DecodedImage> {
+  if (/^data:/i.test(source)) return decodeDataUrl(source, maxBytes);
+  const url = toAbsoluteUrl(source);
+  if (!url) return { reason: '图片地址无法读取' };
+  if (!['http:', 'https:', 'blob:'].includes(url.protocol) || url.username || url.password)
+    return { reason: `不支持 ${url.protocol} 形式的图片地址` };
+  return downloadImage(url, maxBytes, signal, accessToken);
+}
+
 export async function resolveClipboardImages(
   parts: ClipboardPart[],
   maxBytes: number,
   signal: AbortSignal,
+  options: { accessToken?: string } = {},
 ): Promise<ResolvedClipboardPart[]> {
   const result: ResolvedClipboardPart[] = [];
-  const resolved = new Map<string, File>();
+  const resolved = new Map<string, DecodedImage>();
   for (const part of parts) {
     signal.throwIfAborted();
     if (part.kind === 'text') {
       result.push(part);
       continue;
     }
-    let file = part.file;
-    if (!file && part.source) {
-      file = resolved.get(part.source);
-      if (!file) {
-        let blob: Blob;
-        const embedded = /^data:(image\/(?:png|jpeg|gif|webp|bmp));base64,([a-z0-9+/=\s]+)$/i.exec(
-          part.source,
-        );
-        if (embedded) {
-          // Decode locally: fetching a data URL would violate the app's connect-src policy.
-          const encoded = embedded[2]!.replace(/\s/g, '');
-          const size =
-            Math.floor((encoded.length * 3) / 4) -
-            (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0);
-          if (size > maxBytes) throw new Error('剪贴板图片超过附件大小限制。');
-          const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-          blob = new Blob([bytes], { type: embedded[1]!.toLowerCase() });
-        } else {
-          let url: URL;
-          try {
-            url = new URL(part.source);
-          } catch {
-            throw new Error('剪贴板图片地址无法读取，请重新复制。');
-          }
-          if (
-            !['https:', 'http:', 'blob:'].includes(url.protocol) ||
-            url.username ||
-            url.password
-          ) {
-            throw new Error('剪贴板图片无法读取，请从原平台复制图片本身后重试。');
-          }
-          // Never attach Chat credentials or proxy arbitrary URLs through the backend.
-          let response: Response;
-          try {
-            response = await fetch(url, {
-              credentials: 'omit',
-              referrerPolicy: 'no-referrer',
-              signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-            });
-          } catch {
-            signal.throwIfAborted();
-            throw new Error(
-              '剪贴板图片无法读取，可能受原平台权限或跨域限制，请复制图片本身后重试。',
-            );
-          }
-          if (!response.ok || !response.body)
-            throw new Error('剪贴板图片读取失败，请从原平台复制图片本身后重试。');
-          const mimeType = (response.headers.get('content-type') ?? '').split(';')[0]!;
-          if (!/^image\/(png|jpeg|gif|webp|bmp|avif|heic|heif|tiff)$/i.test(mimeType)) {
-            await response.body.cancel();
-            throw new Error('剪贴板图片格式不受支持。');
-          }
-          const reader = response.body.getReader();
-          const chunks: Uint8Array<ArrayBuffer>[] = [];
-          let size = 0;
-          try {
-            if (Number(response.headers.get('content-length')) > maxBytes)
-              throw new Error('剪贴板图片超过附件大小限制。');
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              size += value.byteLength;
-              if (size > maxBytes) throw new Error('剪贴板图片超过附件大小限制。');
-              chunks.push(new Uint8Array(value));
-            }
-          } finally {
-            await reader.cancel();
-            reader.releaseLock();
-          }
-          blob = new Blob(chunks, { type: mimeType });
-        }
-        const extension = blob.type.split('/')[1]!.split(';')[0]!;
-        file = new File([blob], `clipboard-image-${result.length + 1}.${extension}`, {
-          type: blob.type,
-        });
-        resolved.set(part.source, file);
-      }
+    if (part.file) {
+      result.push(
+        part.file.size > maxBytes
+          ? { kind: 'unreadable', reason: '剪贴板图片超过附件大小限制' }
+          : { kind: 'image', file: part.file },
+      );
+      continue;
     }
-    if (!file) throw new Error('剪贴板图片缺少可读取的内容，请重新复制。');
-    if (file.size > maxBytes) throw new Error('剪贴板图片超过附件大小限制。');
-    result.push({ kind: 'image', file });
+    const source = part.source?.trim() ?? '';
+    if (!source) {
+      result.push({ kind: 'unreadable', reason: '剪贴板图片缺少可读取的内容' });
+      continue;
+    }
+    let image = resolved.get(source);
+    if (!image) {
+      image = await resolveSource(source, maxBytes, signal, options.accessToken);
+      resolved.set(source, image);
+    }
+    result.push(
+      image.file
+        ? { kind: 'image', file: image.file }
+        : { kind: 'unreadable', reason: image.reason ?? '图片无法读取' },
+    );
   }
   return result;
 }

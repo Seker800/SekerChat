@@ -23,6 +23,8 @@ interface Batch {
   uploaded: Map<number, string>;
   sent: number;
   error?: string;
+  unreadable: number;
+  skipUnreadable: boolean;
   running: boolean;
   controller: AbortController;
 }
@@ -30,9 +32,15 @@ export interface PasteBatchStatus {
   sent: number;
   total: number;
   queued: number;
+  unreadable: number;
   error?: string;
   retry: () => void;
+  skipImages: () => void;
   discard: () => void;
+}
+
+function countUnreadable(parts: ResolvedClipboardPart[] | undefined): number {
+  return parts?.filter((part) => part.kind === 'unreadable').length ?? 0;
 }
 
 export function useClipboardBatch(options: Options) {
@@ -65,11 +73,27 @@ export function useClipboardBatch(options: Options) {
     try {
       // Resolve every image before committing the first message; inaccessible images
       // must not silently turn a mixed paste into a text-only send.
-      batch.resolved ??= await resolveClipboardImages(batch.parts, maxBytes, signal);
+      batch.resolved ??= await resolveClipboardImages(batch.parts, maxBytes, signal, {
+        accessToken,
+      });
+      batch.unreadable = countUnreadable(batch.resolved);
+      if (batch.unreadable && !batch.skipUnreadable) {
+        const reason = batch.resolved.find((part) => part.kind === 'unreadable');
+        batch.error = `${batch.unreadable} 张图片无法读取${
+          reason?.kind === 'unreadable' ? `：${reason.reason}` : ''
+        }`;
+        return;
+      }
+      update();
       while (batch.sent < batch.resolved.length) {
         signal.throwIfAborted();
         const index = batch.sent;
         const part = batch.resolved[index]!;
+        if (part.kind === 'unreadable') {
+          batch.sent++;
+          update();
+          continue;
+        }
         let attachment: { fileId: string } | undefined;
         if (part.kind === 'image') {
           let fileId = batch.uploaded.get(index);
@@ -120,6 +144,8 @@ export function useClipboardBatch(options: Options) {
       ids: parts.map(() => createClientMessageId()),
       uploaded: new Map(),
       sent: 0,
+      unreadable: 0,
+      skipUnreadable: false,
       running: false,
       controller: new AbortController(),
     });
@@ -134,9 +160,21 @@ export function useClipboardBatch(options: Options) {
         sent: batch.sent,
         total: batch.parts.length,
         queued: queue!.length - 1,
+        unreadable: batch.unreadable,
         error: batch.error,
         retry: () => {
-          if (batch.error) void run(options.groupId);
+          if (!batch.error) return;
+          // Re-resolve on retry: a refused image may have become readable, and
+          // already uploaded files stay cached by index.
+          batch.resolved = undefined;
+          batch.skipUnreadable = false;
+          void run(options.groupId);
+        },
+        skipImages: () => {
+          if (!batch.unreadable || batch.skipUnreadable) return;
+          batch.skipUnreadable = true;
+          batch.error = undefined;
+          void run(options.groupId);
         },
         discard: () => {
           if (batch.running) return;

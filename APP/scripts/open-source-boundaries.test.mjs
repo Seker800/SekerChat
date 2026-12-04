@@ -84,6 +84,8 @@ test('frontend deployment derives public object-storage CSP from runtime configu
   );
 
   assert.match(nginxTemplate, /\$\{SEKERCHAT_CSP_OBJECT_SOURCE\}/);
+  // Pasted image+text re-downloads source images with fetch, which connect-src gates.
+  assert.match(nginxTemplate, /connect-src[^;]*https:/);
   assert.match(entrypoint, /S3_PUBLIC_ENDPOINT/);
   assert.match(entrypoint, /SEKERCHAT_CSP_OBJECT_SOURCE/);
 });

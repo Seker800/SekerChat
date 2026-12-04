@@ -124,9 +124,14 @@ test('failed mixed paste exposes progress and resumes without duplicate uploads 
   expect(getUploadCount()).toBe(1);
 });
 
-test('unreadable source images are reported before any text is sent', async ({ page }) => {
+test('unreadable source images are reported and can be skipped so the text still sends', async ({
+  page,
+}) => {
   const { requests } = await setup(page);
   await paste(page, '<p>不能单独发出</p><img src="file:///private/source.png"><p>结束</p>');
-  await expect(page.getByTestId('clipboard-batch-status')).toContainText('图片无法读取');
+  await expect(page.getByTestId('clipboard-batch-status')).toContainText('1 张图片无法读取');
   expect(requests).toHaveLength(0);
+  await page.getByRole('button', { name: '跳过 1 张图片并继续' }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests.map((item) => item.text)).toEqual(['不能单独发出', '结束']);
 });

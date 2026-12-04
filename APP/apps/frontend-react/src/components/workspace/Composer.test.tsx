@@ -134,6 +134,37 @@ describe('Composer attachment picker', () => {
     expect(uploadedFiles[0]?.name).toMatch(/^clipboard-image-\d+\.png$/);
   });
 
+  it('offers to skip unreadable pasted images instead of dropping the whole paste', () => {
+    const skipImages = vi.fn();
+    render(
+      <Composer
+        channelName="general"
+        text=""
+        isSending={false}
+        isUploading={false}
+        replyTarget={null}
+        onChange={() => undefined}
+        onClearReply={() => undefined}
+        onPickAttachments={() => undefined}
+        onSend={() => undefined}
+        pasteBatch={{
+          sent: 0,
+          total: 3,
+          queued: 0,
+          unreadable: 2,
+          error: '2 张图片无法读取：不支持 file: 形式的图片地址',
+          retry: () => undefined,
+          skipImages,
+          discard: () => undefined,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('clipboard-batch-status')).toHaveTextContent('已发送 0 / 3 条');
+    fireEvent.click(screen.getByRole('button', { name: '跳过 2 张图片并继续' }));
+    expect(skipImages).toHaveBeenCalledTimes(1);
+  });
+
   it('dispatches ordered HTML content immediately without modifying the draft', () => {
     const onPasteContent = vi.fn();
     const onChange = vi.fn();

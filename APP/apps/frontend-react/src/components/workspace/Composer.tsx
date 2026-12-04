@@ -221,6 +221,11 @@ function ComposerView({
           </span>
           {pasteBatch.error ? (
             <>
+              {pasteBatch.unreadable ? (
+                <button type="button" className={styles.bannerButton} onClick={pasteBatch.skipImages}>
+                  {t('composer.pasteSkipImages', { count: pasteBatch.unreadable })}
+                </button>
+              ) : null}
               <button type="button" className={styles.bannerButton} onClick={pasteBatch.retry}>
                 {t('composer.pasteRetry')}
               </button>

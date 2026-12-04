@@ -42,10 +42,11 @@ server {
   gzip_vary on;
 
   # The optional object-storage origin is validated and injected at container startup.
-  # `img-src`/`media-src` keep `https:` so pasted external images keep working;
-  # `script-src` stays same-origin. `frame-ancestors` is configurable so the app
-  # can still be embedded in an internal portal when explicitly allowed.
-  set $sekerchat_csp "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob: ${SEKERCHAT_CSP_OBJECT_SOURCE}; media-src 'self' https: data: blob: ${SEKERCHAT_CSP_OBJECT_SOURCE}; font-src 'self' data: https:; connect-src 'self' ws: wss: ${SEKERCHAT_CSP_OBJECT_SOURCE}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${SEKERCHAT_CSP_FRAME_ANCESTORS};";
+  # `img-src`/`media-src`/`connect-src` keep `https:` so pasted external images keep
+  # working: mixed image+text pastes re-download each source image with `fetch`,
+  # which `connect-src` gates. `script-src` stays same-origin, and `frame-ancestors`
+  # is configurable so the app can still be embedded in an internal portal.
+  set $sekerchat_csp "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob: ${SEKERCHAT_CSP_OBJECT_SOURCE}; media-src 'self' https: data: blob: ${SEKERCHAT_CSP_OBJECT_SOURCE}; font-src 'self' data: https:; connect-src 'self' https: ws: wss: ${SEKERCHAT_CSP_OBJECT_SOURCE}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${SEKERCHAT_CSP_FRAME_ANCESTORS};";
 
   add_header Content-Security-Policy $sekerchat_csp always;
   add_header X-Content-Type-Options "nosniff" always;

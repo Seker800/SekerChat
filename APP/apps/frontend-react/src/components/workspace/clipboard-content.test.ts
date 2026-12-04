@@ -9,6 +9,14 @@ function clipboard(html: string, files: File[] = [], text = '') {
   } as unknown as DataTransfer;
 }
 
+function imageResult(parts: Awaited<ReturnType<typeof resolveClipboardImages>>) {
+  return parts[0];
+}
+
+// 1x1 transparent PNG.
+const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
 describe('rich clipboard content', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('preserves text/image order, paragraphs, and repeated images without executing HTML', () => {
@@ -37,6 +45,27 @@ describe('rich clipboard content', () => {
     ]);
   });
 
+  it('maps clipboard files onto repeated sources and positional images', () => {
+    const first = new File(['a'], 'a.png', { type: 'image/png' });
+    const second = new File(['b'], 'b.png', { type: 'image/png' });
+    expect(
+      readClipboardContent(
+        clipboard('<img src="https://x/a.png"><img src="https://x/a.png">', [first, second]),
+      ),
+    ).toMatchObject([
+      { kind: 'image', file: first },
+      { kind: 'image', file: second },
+    ]);
+    expect(
+      readClipboardContent(
+        clipboard('<img src="https://x/a.png"><img src="https://x/b.png">', [first, second]),
+      ),
+    ).toMatchObject([
+      { kind: 'image', file: first },
+      { kind: 'image', file: second },
+    ]);
+  });
+
   it('leaves text-only pastes alone and keeps plain text alongside image files', () => {
     expect(readClipboardContent(clipboard('<b>hello</b>'))).toBeNull();
     const file = new File(['image'], 'a.png', { type: 'image/png' });
@@ -46,79 +75,117 @@ describe('rich clipboard content', () => {
     ]);
   });
 
-  it('rejects unreadable references explicitly instead of losing images', async () => {
+  it('reports local file references as unreadable instead of dropping them', async () => {
     await expect(
       resolveClipboardImages(
         [{ kind: 'image', source: 'file:///private/image.png' }],
         1000,
         new AbortController().signal,
       ),
-    ).rejects.toThrow('图片');
+    ).resolves.toMatchObject([
+      { kind: 'unreadable', reason: expect.stringContaining('file:') },
+    ]);
   });
 
   it('resolves embedded images and enforces the attachment limit', async () => {
-    const parts = [{ kind: 'image' as const, source: 'data:image/png;base64,aGVsbG8=' }];
+    const parts = [{ kind: 'image' as const, source: `data:image/png;base64,${PNG_BASE64}` }];
     expect(await resolveClipboardImages(parts, 100, new AbortController().signal)).toMatchObject([
       { kind: 'image', file: expect.any(File) },
     ]);
-    await expect(resolveClipboardImages(parts, 1, new AbortController().signal)).rejects.toThrow(
-      '限制',
-    );
+    expect(
+      imageResult(await resolveClipboardImages(parts, 1, new AbortController().signal)),
+    ).toMatchObject({ kind: 'unreadable', reason: expect.stringContaining('限制') });
   });
+
+  it('accepts mislabelled embedded images and sniffs the real format', async () => {
+    const jpg = await resolveClipboardImages(
+      [{ kind: 'image', source: 'data:image/jpg;base64,aGVsbG8=' }],
+      100,
+      new AbortController().signal,
+    );
+    expect(jpg[0]).toMatchObject({ kind: 'image', file: expect.objectContaining({ type: 'image/jpeg' }) });
+    const sniffed = await resolveClipboardImages(
+      [{ kind: 'image', source: `data:application/octet-stream;base64,${PNG_BASE64}` }],
+      100,
+      new AbortController().signal,
+    );
+    expect(sniffed[0]).toMatchObject({ kind: 'image', file: expect.objectContaining({ type: 'image/png' }) });
+    expect(
+      (await resolveClipboardImages(
+        [{ kind: 'image', source: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }],
+        100,
+        new AbortController().signal,
+      ))[0],
+    ).toMatchObject({ kind: 'unreadable' });
+  });
+
   it('splits long text within the existing API limit without breaking emoji', () => {
     const parts = readClipboardContent(clipboard(`<p>${'a'.repeat(9999)}😀end</p><img src="x">`))!;
     expect(parts[0]).toEqual({ kind: 'text', text: 'a'.repeat(9999) });
     expect(parts[1]).toEqual({ kind: 'text', text: '😀end' });
   });
 
-  it('reads remote images without credentials and rejects oversized streams', async () => {
+  it('reads cross-origin images without credentials', async () => {
     const fetchMock = vi
       .fn()
       .mockImplementation(
-        async () => new Response('hello', { headers: { 'content-type': 'image/png' } }),
+        async () => new Response(PNG_BASE64, { headers: { 'content-type': 'image/png' } }),
       );
     vi.stubGlobal('fetch', fetchMock);
     const parts = [{ kind: 'image' as const, source: 'https://example.com/image.png' }];
-    const result = await resolveClipboardImages(parts, 10, new AbortController().signal);
-    expect(result[0]).toMatchObject({ file: expect.any(File) });
+    const result = await resolveClipboardImages(parts, 10_000, new AbortController().signal);
+    expect(result[0]).toMatchObject({ kind: 'image', file: expect.any(File) });
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
     });
-    await expect(resolveClipboardImages(parts, 1, new AbortController().signal)).rejects.toThrow(
-      '限制',
-    );
+  });
+
+  it('reads same-origin attachments with the current session', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(PNG_BASE64, { headers: { 'content-type': 'image/png' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const source = `${window.location.origin}/api/groups/g/files/f/content`;
+    await resolveClipboardImages([{ kind: 'image', source }], 10_000, new AbortController().signal, {
+      accessToken: 'token-1',
+    });
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      credentials: 'include',
+      headers: { Authorization: 'Bearer token-1' },
+    });
   });
 
   it('explains CORS failures and rejects non-images, unsafe schemes and credential URLs', async () => {
     const parts = [{ kind: 'image' as const, source: 'https://example.com/image.png' }];
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-    await expect(resolveClipboardImages(parts, 100, new AbortController().signal)).rejects.toThrow(
-      '跨域',
-    );
+    expect(
+      imageResult(await resolveClipboardImages(parts, 100, new AbortController().signal)),
+    ).toMatchObject({ kind: 'unreadable', reason: expect.stringContaining('跨站') });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(new Response('html', { headers: { 'content-type': 'text/html' } })),
     );
-    await expect(resolveClipboardImages(parts, 100, new AbortController().signal)).rejects.toThrow(
-      '格式',
-    );
+    expect(
+      imageResult(await resolveClipboardImages(parts, 100, new AbortController().signal)),
+    ).toMatchObject({ kind: 'unreadable' });
     for (const source of [
       'javascript:alert(1)',
       'https://user:password@example.com/a.png',
-      'relative.png',
       '',
     ]) {
-      await expect(
-        resolveClipboardImages([{ kind: 'image', source }], 100, new AbortController().signal),
-      ).rejects.toThrow('图片');
+      expect(
+        imageResult(
+          await resolveClipboardImages([{ kind: 'image', source }], 100, new AbortController().signal),
+        ),
+      ).toMatchObject({ kind: 'unreadable' });
     }
   });
 
   it('reuses downloaded bytes for repeated references and respects abort', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(new Response('hello', { headers: { 'content-type': 'image/png' } }));
+      .mockResolvedValue(new Response(PNG_BASE64, { headers: { 'content-type': 'image/png' } }));
     vi.stubGlobal('fetch', fetchMock);
     const part = { kind: 'image' as const, source: 'https://example.com/image.png' };
     expect(
@@ -145,12 +212,12 @@ describe('rich clipboard content', () => {
     ]);
   });
 
-  it('rejects HTTP errors and advertised oversized images', async () => {
+  it('reports HTTP errors and advertised oversized images', async () => {
     const parts = [{ kind: 'image' as const, source: 'https://example.com/image.png' }];
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('denied', { status: 403 })));
-    await expect(resolveClipboardImages(parts, 100, new AbortController().signal)).rejects.toThrow(
-      '读取失败',
-    );
+    expect(
+      imageResult(await resolveClipboardImages(parts, 100, new AbortController().signal)),
+    ).toMatchObject({ kind: 'unreadable', reason: expect.stringContaining('登录') });
     vi.stubGlobal(
       'fetch',
       vi
@@ -161,8 +228,8 @@ describe('rich clipboard content', () => {
           }),
         ),
     );
-    await expect(resolveClipboardImages(parts, 100, new AbortController().signal)).rejects.toThrow(
-      '限制',
-    );
+    expect(
+      imageResult(await resolveClipboardImages(parts, 100, new AbortController().signal)),
+    ).toMatchObject({ kind: 'unreadable', reason: expect.stringContaining('限制') });
   });
 });
