@@ -386,7 +386,7 @@ export function ChannelSidebar({
                     }}
                   >
                     <span className={styles.specialIconWrap}>
-                      {SpecialIcon ? <SpecialIcon size={22} aria-hidden="true" /> : null}
+                      {SpecialIcon ? <SpecialIcon size={20} aria-hidden="true" /> : null}
                       {page.id === DM_ALBUM_PAGE_ID && albumHasUpdates ? (
                         <span className={styles.updateDot} aria-label={t('navigation.albumUpdated')} />
                       ) : null}
