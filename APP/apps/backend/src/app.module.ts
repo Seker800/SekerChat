@@ -31,6 +31,7 @@ import { AttendanceModule } from './attendance/attendance.module';
 import { AttendanceTrackingInterceptor } from './common/attendance-tracking.interceptor';
 import { NetworkExitInterceptor } from './network/network-exit.interceptor';
 import { RequestLoggingInterceptor } from './common/request-logging.interceptor';
+import { StreamedResponseCleanupInterceptor } from './common/streamed-response-cleanup.interceptor';
 import { UploadsModule } from './uploads/uploads.module';
 import { WorkspaceModule } from './workspace/workspace.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
@@ -81,6 +82,7 @@ import { DownloadLogsModule } from './download-logs/download-logs.module';
     AttendanceTrackingInterceptor,
     NetworkExitInterceptor,
     RequestLoggingInterceptor,
+    StreamedResponseCleanupInterceptor,
     HealthReadinessService,
   ],
 })

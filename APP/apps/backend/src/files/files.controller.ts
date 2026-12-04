@@ -172,7 +172,9 @@ export class FilesController {
     response.setHeader('ETag', etag);
     response.setHeader('Cache-Control', 'private, max-age=300');
     if (!rangeHeader && ifNoneMatch?.split(',').some((value) => value.trim() === etag)) {
-      response.status(304).end();
+      // `passthrough: true` still lets Nest write the body; ending the response
+      // here made Nest send headers twice and produced ERR_HTTP_HEADERS_SENT.
+      response.status(304);
       return;
     }
 

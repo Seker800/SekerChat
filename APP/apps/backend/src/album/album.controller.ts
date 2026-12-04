@@ -155,11 +155,11 @@ export class AlbumController {
       result.contentLength,
       result.photo.size,
     );
-    response.once('close', () => {
-      if (!response.writableEnded && !result.stream.destroyed) result.stream.destroy();
-    });
+    // Stream teardown on client disconnect is handled for every streamed
+    // response by StreamedResponseCleanupInterceptor.
     return new StreamableFile(result.stream);
   }
+
   @ApiOkResponse({ type: AlbumViewUrlResponseDto })
   @Get('photos/:photoId/view-url')
   viewUrl(@Param('photoId') id: string) {

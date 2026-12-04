@@ -10,6 +10,7 @@ import { AttendanceTrackingInterceptor } from './common/attendance-tracking.inte
 import { isAllowedCorsOrigin, resolveCorsOrigins } from './common/cors-origins';
 import { HttpExceptionLoggingFilter } from './common/http-exception.filter';
 import { RequestLoggingInterceptor } from './common/request-logging.interceptor';
+import { StreamedResponseCleanupInterceptor } from './common/streamed-response-cleanup.interceptor';
 import { RealtimeService } from './realtime/realtime.service';
 import { QqBridgeAvailabilityService } from './extensions/qq-bridge/qq-bridge-availability.service';
 import { preloadNetworkStatus } from './network/network-status';
@@ -86,6 +87,7 @@ async function bootstrap(): Promise<void> {
     app.get(AttendanceTrackingInterceptor),
     app.get(NetworkExitInterceptor),
     app.get(RequestLoggingInterceptor),
+    app.get(StreamedResponseCleanupInterceptor),
   );
   app.useGlobalFilters(new HttpExceptionLoggingFilter());
 

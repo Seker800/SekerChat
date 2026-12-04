@@ -34,16 +34,37 @@ export class RequestLoggingInterceptor implements NestInterceptor {
     const startedAt = Date.now();
     const requestSummary = summarizeLoggedRequest(request);
 
+    let reported = false;
+    let handlerFailed = false;
+
+    // Log when the response settles rather than when the handler returns.
+    // Logging on handler return hid every request that never returned, which is
+    // exactly the population that matters when something is wedged. `close`
+    // covers the client that gave up, and `finish` the one that got its bytes.
+    const report = (aborted: boolean) => {
+      if (reported || handlerFailed) return;
+      reported = true;
+      this.logger.log(
+        `${request.method} ${requestSummary.route} -> ${response.statusCode}${aborted ? ' (client closed)' : ''}`,
+        JSON.stringify({
+          userId: request.user?.sub ?? null,
+          durationMs: Date.now() - startedAt,
+          ip: request.ip,
+          aborted,
+        }),
+      );
+    };
+
+    response.once('finish', () => report(false));
+    response.once('close', () => report(!response.writableEnded));
+
+    // Failures are reported by HttpExceptionLoggingFilter with the status it
+    // actually returned, so this path must not log a second line.
     return next.handle().pipe(
-      tap(() => {
-        this.logger.log(
-          `${request.method} ${requestSummary.route} -> ${response.statusCode}`,
-          JSON.stringify({
-            userId: request.user?.sub ?? null,
-            durationMs: Date.now() - startedAt,
-            ip: request.ip,
-          }),
-        );
+      tap({
+        error: () => {
+          handlerFailed = true;
+        },
       }),
     );
   }

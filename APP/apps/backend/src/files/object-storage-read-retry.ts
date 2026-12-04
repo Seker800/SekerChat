@@ -15,6 +15,9 @@ type ObjectReadRetryOptions = {
 const MIN_RETRY_DELAY_MS = 50;
 const MAX_RETRY_DELAY_MS = 150;
 const TRANSIENT_ERROR_NAMES = new Set([
+  // A deadline hit is retried once: the gateway recycles its client when
+  // timeouts keep happening, so the retry usually lands on a clean connection.
+  'ObjectStorageTimeoutError',
   'EAI_AGAIN',
   'ECONNREFUSED',
   'ECONNRESET',
