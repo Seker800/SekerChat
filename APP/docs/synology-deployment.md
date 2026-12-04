@@ -66,6 +66,18 @@ release metadata。CI 同时为两个镜像生成 SPDX JSON SBOM。上传后先�
 sha256sum -c sekerchat-v0.9.37.sha256
 ```
 
+### 离线基础镜像
+
+`build:synology-images` 不联网拉基础镜像，而是从 `~/.sekerchat-base-images/` 载入这两份离线包：
+
+- `node-22-bookworm-slim-amd64.tar.gz`（前后端构建与运行都用它）
+- `nginx-1.27-alpine-amd64.tar.gz`（frontend 运行镜像）
+
+缺少任何一份脚本都会直接退出并列出缺项，不会静默改用其他版本。离线包里的镜像必须与两个 Dockerfile
+里 `FROM ...@sha256:...` 固定的摘要一致；升级 Node/nginx 时，先在本机
+`docker pull --platform linux/amd64 <image>`，再 `docker save <image> | gzip >` 覆盖对应离线包，
+并同步更新 Dockerfile 摘要与这两份文件的命名。不要为了绕过构建失败随手换基础镜像。
+
 不要复用已经构建过的 tag。
 
 `android` 是独立分发的原生客户端，使用自己的版本号，不参与服务端镜像 tag；
@@ -110,6 +122,9 @@ MinIO 由 2080 的 backend 通过内网 `http://<数据主机>:9000` 访问，�
 
 ## 固定发布顺序
 
+0. 本机门禁：`npm run typecheck`、`npm run test:unit`、`npm run lint`、`npm run deployment:check`。
+   本次有 Prisma 迁移时，再在**本机隔离库**上跑一次 `prisma migrate deploy`，并用
+   `TEST_DATABASE_URL` 指向该库跑相关集成测试；不要拿生产库做这一步。
 1. 本机构建、验证 checksum/SBOM，把镜像上传到 **2080** 并在 2080 `docker load`。
 2. 2080 上旧 frontend/backend 保持运行；数据主机全程不参与应用发布。
 3. `release.sh`（在 2080）验证 app-only compose 与主机角色，数据库备份成功后才继续——备份由
@@ -120,6 +135,8 @@ MinIO 由 2080 的 backend 通过内网 `http://<数据主机>:9000` 访问，�
 6. 迁移成功后替换 backend，等待 `/api/health/ready`（readiness 同时检查数据主机上的 PG 与 MinIO bucket）。
 7. 替换 frontend，记录 image ID/digest。
 8. 执行登录、消息、文件上传和 realtime smoke，再从公网入口复核一次。
+9. 验证通过后，把 2080 `.env` 的 `APP_IMAGE_TAG` 改成新版本并保持 `600` 权限，
+   再打 annotated Git tag；这两步都不能省，否则回滚或冷备启动会拿到旧 tag。
 
 上传及加载示例：
 
