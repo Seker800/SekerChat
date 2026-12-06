@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1061,6 +1062,9 @@ private fun ImageViewerDialog(
                         if (scale > 1f) {
                             offsetX += pan.x
                             offsetY += pan.y
+                        } else {
+                            offsetX = 0f
+                            offsetY = 0f
                         }
                     }
                 }
@@ -1075,7 +1079,14 @@ private fun ImageViewerDialog(
             RemoteImage(
                 url = resolveUrl(attachment.contentUrl),
                 contentDescription = attachment.originalName,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offsetX
+                        translationY = offsetY
+                    },
                 contentScale = ContentScale.Fit,
                 targetPx = 1536,
             )
