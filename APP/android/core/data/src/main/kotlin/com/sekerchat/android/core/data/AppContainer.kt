@@ -65,6 +65,9 @@ class AppContainer(context: Context) {
         foreground.set(value)
     }
 
+    /** True while any activity is resumed; the notification service picks tone vs system alert. */
+    val isAppForeground: Boolean get() = foreground.get()
+
     private val socketClient = client.bareClient.newBuilder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .pingInterval(30, TimeUnit.SECONDS)

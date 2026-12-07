@@ -66,7 +66,7 @@ object Notifications {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
 
-    fun postMessage(context: Context, notice: IncomingNotice) {
+    fun postMessage(context: Context, notice: IncomingNotice, silent: Boolean = false) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
 
@@ -116,6 +116,11 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentIntent(openPending)
+            .apply {
+                // The foreground app plays its own tone; a notification that also sounds would
+                // alert twice for the same message.
+                if (silent) setSilent(true)
+            }
             // Locked screens show only "新消息": message text is private by default.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
@@ -139,5 +144,13 @@ object Notifications {
 
     fun cancelAll(context: Context) {
         NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    /** Clears message notifications without touching the ongoing connection notification. */
+    fun cancelMessageNotifications(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications
+            .filter { it.notification.channelId == CHANNEL_MESSAGES }
+            .forEach { runCatching { manager.cancel(it.tag, it.id) } }
     }
 }

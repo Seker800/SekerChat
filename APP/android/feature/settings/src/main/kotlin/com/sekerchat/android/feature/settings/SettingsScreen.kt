@@ -1,5 +1,10 @@
 package com.sekerchat.android.feature.settings
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,7 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
@@ -163,6 +170,9 @@ fun SettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            BatteryOptimizationRow()
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text("服务器", style = MaterialTheme.typography.titleSmall)
             Text(
                 text = state.serverUrl,
@@ -251,4 +261,67 @@ private fun ThemeMode.label(): String = when (this) {
     ThemeMode.System -> "跟随系统"
     ThemeMode.Light -> "浅色"
     ThemeMode.Dark -> "深色"
+}
+
+@Composable
+private fun BatteryOptimizationRow() {
+    val context = LocalContext.current
+    var ignoringBatteryOptimizations by remember {
+        mutableStateOf(isIgnoringBatteryOptimizations(context))
+    }
+
+    LifecycleResumeEffect(Unit) {
+        ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(context)
+        onPauseOrDispose { }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("后台运行保护", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (ignoringBatteryOptimizations) {
+                    "已关闭电池优化，锁屏后更容易保持消息连接。"
+                } else {
+                    "关闭电池优化后，锁屏时更不容易被系统断开连接。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "小米、OPPO、vivo 等机型还建议在系统设置中允许自启动和后台运行。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(
+            onClick = {
+                val intent = if (ignoringBatteryOptimizations) {
+                    appDetailsIntent(context)
+                } else {
+                    Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${context.packageName}"),
+                    )
+                }
+                runCatching { context.startActivity(intent) }
+                    .onFailure { runCatching { context.startActivity(appDetailsIntent(context)) } }
+            },
+        ) {
+            Text(if (ignoringBatteryOptimizations) "应用设置" else "去关闭")
+        }
+    }
+}
+
+private fun appDetailsIntent(context: Context): Intent =
+    Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${context.packageName}"),
+    )
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val powerManager = context.getSystemService(PowerManager::class.java) ?: return false
+    return powerManager.isIgnoringBatteryOptimizations(context.packageName)
 }
