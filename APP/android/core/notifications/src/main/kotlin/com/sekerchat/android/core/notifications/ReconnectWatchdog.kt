@@ -53,8 +53,14 @@ class ReconnectWatchdogReceiver : BroadcastReceiver() {
             return
         }
 
-        runCatching {
+        val started = runCatching {
             ContextCompat.startForegroundService(context, Intent(context, RealtimeService::class.java))
+        }.isSuccess
+        if (!started) {
+            // Without the battery-optimization exemption the system refuses background
+            // foreground-service starts. Retrying every interval would only burn wake-ups;
+            // the next app launch or login schedules the watchdog again.
+            return
         }
         ReconnectWatchdog.schedule(context)
     }
