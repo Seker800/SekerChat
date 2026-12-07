@@ -57,6 +57,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name="com.sekerchat.android.core.notifications.ReconnectWatchdogReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -62,6 +62,7 @@ class RealtimeService : Service() {
         val app = container ?: return
         started = true
         app.startRealtime()
+        ReconnectWatchdog.schedule(this)
         scope.launch {
             app.coordinator.notices.collect { notice ->
                 val enabled = app.settings.notificationsEnabled.first()
@@ -87,7 +88,10 @@ class RealtimeService : Service() {
 
     override fun onDestroy() {
         val signedOut = container?.session?.state?.value !is SessionState.LoggedIn
-        if (signedOut) Notifications.cancelMessageNotifications(this)
+        if (signedOut) {
+            Notifications.cancelMessageNotifications(this)
+            ReconnectWatchdog.cancel(this)
+        }
         container?.stopRealtime()
         soundPlayer?.release()
         soundPlayer = null
