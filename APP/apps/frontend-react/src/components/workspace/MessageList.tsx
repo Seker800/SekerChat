@@ -176,22 +176,23 @@ export function MessageList({
   const language = i18n.resolvedLanguage === 'en' ? 'en' : 'zh-CN';
   const virtualized = messages.length > 100;
   const rows = useMemo(() => {
-    const result: Array<{ key: string; kind: 'history' | 'day' | 'message'; index: number }> = [
-      { key: 'history', kind: 'history', index: -1 },
-    ];
+    type Row =
+      | { key: string; kind: 'history' }
+      | { key: string; kind: 'day' | 'message'; item: MessageResponse; index: number };
+    const result: Row[] = [{ key: 'history', kind: 'history' }];
     let previousDayKey: string | null = null;
     messages.forEach((message, index) => {
       const key = message.clientKey ?? message.id;
       const dayKey = messageDayKey(message);
       if (dayKey !== previousDayKey) {
-        result.push({ key: `day:${key}`, kind: 'day', index });
+        result.push({ key: `day:${key}`, kind: 'day', item: message, index });
         previousDayKey = dayKey;
       }
-      result.push({ key, kind: 'message', index });
+      result.push({ key, kind: 'message', item: message, index });
     });
     return result;
   }, [messages]);
-  const getItemKey = useCallback((index: number) => rows[index]!.key, [rows]);
+  const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows]);
   const [restoration, setRestoration] = useState<{
     messageId: string | null;
     padding: number;
@@ -207,7 +208,7 @@ export function MessageList({
   });
   const restorationIndex = restoration
     ? rows.findIndex(
-        (row) => row.kind === 'message' && messages[row.index]!.id === restoration.messageId,
+        (row) => row.kind === 'message' && row.item.id === restoration.messageId,
       )
     : -1;
   useLayoutEffect(() => {
@@ -222,11 +223,12 @@ export function MessageList({
         if (!root || !virtualized) return null;
         const first = virtualizer.getVirtualItemForOffset(root.scrollTop)?.index ?? 0;
         const index = rows.findIndex((row, index) => index >= first && row.kind === 'message');
-        if (index < 0) return null;
+        const row = rows[index];
+        if (row?.kind !== 'message') return null;
         const offset = virtualizer.getOffsetForIndex(index, 'start')?.[0];
         if (offset === undefined) return null;
         return {
-          messageId: messages[rows[index]!.index]!.id,
+          messageId: row.item.id,
           offsetTop: offset + parseFloat(getComputedStyle(root).paddingTop) - root.scrollTop,
           scrollHeight: root.scrollHeight,
           scrollTop: root.scrollTop,
@@ -244,7 +246,7 @@ export function MessageList({
       },
       jumpToMessage(messageId) {
         const index = rows.findIndex(
-          (row) => row.kind === 'message' && messages[row.index]!.id === messageId,
+          (row) => row.kind === 'message' && row.item.id === messageId,
         );
         if (index < 0 || !virtualized) return false;
         virtualizer.scrollToIndex(index, { align: 'center' });
@@ -258,7 +260,8 @@ export function MessageList({
   useLayoutEffect(() => {
     if (virtualized) onMessageContentResized();
   }, [totalSize, virtualized, onMessageContentResized]);
-  const renderRow = (row: (typeof rows)[number]) => {
+  const renderRow = (row: (typeof rows)[number] | undefined) => {
+    if (!row) return null;
     if (row.kind === 'history')
       return hasMoreOlderMessages || isLoadingOlderMessages ? (
         <div className={styles.dayDivider} style={{ marginTop: 0, marginBottom: 12 }}>
@@ -267,7 +270,7 @@ export function MessageList({
           </span>
         </div>
       ) : null;
-    const item = messages[row.index]!;
+    const { item } = row;
     if (row.kind === 'day')
       return (
         <div className={styles.dayDivider}>
@@ -329,7 +332,7 @@ export function MessageList({
               ref={virtualizer.measureElement}
               style={{ display: 'flow-root' }}
             >
-              {renderRow(rows[row.index]!)}
+              {renderRow(rows[row.index])}
             </div>
           ))}
         </div>

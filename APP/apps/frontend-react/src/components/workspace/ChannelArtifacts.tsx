@@ -1,0 +1,327 @@
+import type { GroupArtifactResponse } from '../../lib/messages-files-api';
+import { apiBaseUrl, downloadFile } from '../../lib/api-core';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useTranslation } from 'react-i18next';
+import styles from './RightSidebar.module.css';
+
+export interface ArtifactsPanelModel {
+  items: Array<GroupArtifactResponse & { isOptimistic?: boolean; optimisticLabel?: string }>;
+  confirmation: {
+    isConfirmed: boolean;
+    confirmedAt: string | null;
+    confirmedByUserId: string | null;
+    confirmedByDisplayName: string | null;
+  };
+  canConfirm: boolean;
+  hasArtifacts: boolean;
+  isConfirming: boolean;
+  isLocked: boolean;
+  isUploading: boolean;
+  pendingDeleteArtifactId: string;
+  pendingDeleteArtifactName: string;
+  onDelete: (artifactId: string) => void;
+  onPick: (files: File[]) => void;
+  onRefresh: () => void;
+  onToggleConfirmation: () => void;
+}
+
+interface Props {
+  groupId: string;
+  accessToken: string;
+  artifacts: ArtifactsPanelModel;
+  isMember: boolean;
+  canManageArtifacts: boolean;
+  isArtifactDropActive: boolean;
+  onArtifactDropHandled?: () => void;
+}
+
+function ArtifactActions({
+  artifacts,
+  isMember,
+  mediaInputId,
+  fileInputId,
+  busy,
+  uploadDisabled,
+}: {
+  artifacts: ArtifactsPanelModel;
+  isMember: boolean;
+  mediaInputId: string;
+  fileInputId: string;
+  busy: boolean;
+  uploadDisabled: boolean;
+}) {
+  const { t } = useTranslation();
+  const isNarrowViewport = useMediaQuery('(max-width: 880px)');
+  return (
+    <div className={styles.sectionHead}>
+      <span className={styles.sectionLabel}>{t('rightSidebar.artifacts')}</span>
+      <div className={styles.sectionActions}>
+        <button
+          className={styles.addBtn}
+          type="button"
+          disabled={busy}
+          onClick={() => artifacts.onRefresh()}
+          title={t('rightSidebar.refreshArtifacts')}
+        >
+          {artifacts.isUploading || artifacts.pendingDeleteArtifactId ? '…' : '↻'}
+        </button>
+        <label
+          className={styles.addBtn}
+          style={{ display: isMember ? undefined : 'none' }}
+          aria-disabled={uploadDisabled}
+          data-disabled={uploadDisabled}
+          htmlFor={uploadDisabled ? undefined : mediaInputId}
+          onClick={(event) => {
+            if (uploadDisabled) {
+              event.preventDefault();
+            }
+          }}
+          title={
+            artifacts.isLocked
+              ? t('rightSidebar.locked')
+              : artifacts.isUploading
+                ? t('rightSidebar.uploading')
+                : isNarrowViewport
+                  ? t('composer.uploadMedia')
+                  : t('rightSidebar.uploadArtifact')
+          }
+        >
+          {artifacts.isUploading ? '…' : '+'}
+        </label>
+        {isNarrowViewport ? (
+          <label
+            className={styles.filePill}
+            style={{ display: isMember ? undefined : 'none' }}
+            aria-disabled={uploadDisabled}
+            data-disabled={uploadDisabled}
+            htmlFor={uploadDisabled ? undefined : fileInputId}
+            onClick={(event) => {
+              if (uploadDisabled) {
+                event.preventDefault();
+              }
+            }}
+            title={
+              artifacts.isLocked
+                ? t('rightSidebar.locked')
+                : artifacts.isUploading
+                  ? t('rightSidebar.uploading')
+                  : t('composer.uploadFile')
+            }
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true" className={styles.fileIcon}>
+              <path
+                d="M5 2.5h4.25L12.5 5.75V13a1 1 0 0 1-1 1h-6A1.5 1.5 0 0 1 4 12.5v-8A2 2 0 0 1 6 2.5Z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M9.25 2.5v3h3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M6.5 9.25h3.5M6.5 11h3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+              />
+            </svg>
+          </label>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function ChannelArtifacts({
+  groupId,
+  accessToken,
+  artifacts,
+  isMember,
+  canManageArtifacts,
+  isArtifactDropActive,
+  onArtifactDropHandled,
+}: Props) {
+  const { t } = useTranslation();
+  const busy = artifacts.isUploading || Boolean(artifacts.pendingDeleteArtifactId);
+  const uploadDisabled = artifacts.isLocked || busy;
+  function pickFiles(event: React.ChangeEvent<HTMLInputElement>) {
+    artifacts.onPick(Array.from(event.currentTarget.files ?? []));
+    event.currentTarget.value = '';
+  }
+  const isEdgeAndroid = typeof navigator !== 'undefined' && /EdgA\//.test(navigator.userAgent);
+  const mediaInputId = `artifact-media-upload-${groupId}`;
+  const fileInputId = `artifact-file-upload-${groupId}`;
+  const fileInputAccept = isEdgeAndroid
+    ? 'application/*,text/*,.zip,.rar,.7z,.csv,.json,.xml,.md'
+    : '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.txt,.md,.csv,.json,.xml,.apk,.ipa,.psd,.ai,.sketch';
+  const fileInputMultiple = !isEdgeAndroid;
+
+  async function handleDownloadArtifact(artifact: GroupArtifactResponse) {
+    const downloadUrl = `${apiBaseUrl}/groups/${artifact.groupId}/artifacts/${artifact.id}/content`;
+    try {
+      await downloadFile(downloadUrl, artifact.originalName, accessToken);
+    } catch {
+      artifacts.onRefresh();
+    }
+  }
+  function handleArtifactDrop(event: React.DragEvent<HTMLDivElement>) {
+    const hasFiles = Array.from(event.dataTransfer?.types ?? []).includes('Files');
+    if (!hasFiles || !isMember) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    onArtifactDropHandled?.();
+    const files = Array.from(event.dataTransfer.files ?? []);
+    if (files.length > 0 && !uploadDisabled) {
+      artifacts.onPick(files);
+    }
+  }
+
+  return (
+    <div className={styles.sectionFlat}>
+      <ArtifactActions
+        artifacts={artifacts}
+        isMember={isMember}
+        mediaInputId={mediaInputId}
+        fileInputId={fileInputId}
+        busy={busy}
+        uploadDisabled={uploadDisabled}
+      />
+      <p className={styles.sectionHint}>{t('rightSidebar.description')}</p>
+      {artifacts.isLocked ? (
+        <p className={styles.confirmMeta}>
+          {t('rightSidebar.confirmedBy', {
+            name: artifacts.confirmation.confirmedByDisplayName || t('rightSidebar.someone'),
+          })}
+          {artifacts.confirmation.confirmedAt
+            ? ` · ${new Date(artifacts.confirmation.confirmedAt).toLocaleString()}`
+            : ''}
+        </p>
+      ) : null}
+      <input
+        id={mediaInputId}
+        type="file"
+        multiple
+        accept="image/*,video/*"
+        className={styles.fileInput}
+        style={{ display: isMember ? undefined : 'none' }}
+        disabled={uploadDisabled}
+        onChange={pickFiles}
+      />
+      <input
+        id={fileInputId}
+        type="file"
+        multiple={fileInputMultiple}
+        accept={fileInputAccept}
+        className={styles.fileInput}
+        style={{ display: isMember ? undefined : 'none' }}
+        disabled={uploadDisabled}
+        onChange={pickFiles}
+      />
+      <div
+        className={`${styles.artifactDropZone} ${isArtifactDropActive ? styles.artifactDropZoneActive : ''} ${artifacts.isLocked ? styles.artifactDropZoneDisabled : ''}`}
+        style={{ display: isMember ? undefined : 'none' }}
+        onDragOver={(event) => {
+          const hasFiles = Array.from(event.dataTransfer?.types ?? []).includes('Files');
+          if (!hasFiles) {
+            return;
+          }
+          event.preventDefault();
+          event.dataTransfer.dropEffect = artifacts.isLocked ? 'none' : 'copy';
+        }}
+        onDrop={handleArtifactDrop}
+        data-testid="artifact-drop-zone"
+      >
+        {artifacts.isLocked ? t('rightSidebar.dropLocked') : t('rightSidebar.drop')}
+      </div>
+      {artifacts.isUploading ? (
+        <p className={styles.pendingNotice}>{t('rightSidebar.uploadPending')}</p>
+      ) : null}
+      {artifacts.pendingDeleteArtifactId ? (
+        <p className={styles.pendingNotice}>
+          正在删除产出文件
+          {artifacts.pendingDeleteArtifactName ? `「${artifacts.pendingDeleteArtifactName}」` : ''}
+          ...
+        </p>
+      ) : null}
+      {artifacts.items.length > 0 ? (
+        <div className={styles.artifactList}>
+          {artifacts.items.map((artifact) => (
+            <div
+              key={artifact.id}
+              className={`${styles.artifactRow} ${artifact.isOptimistic ? styles.artifactRowPending : ''}`}
+            >
+              <div className={styles.artifactCopy}>
+                <button
+                  className={`${styles.artifactNameBtn} ${artifact.fileExists === false ? styles.artifactNameBroken : ''}`}
+                  type="button"
+                  onClick={() => handleDownloadArtifact(artifact)}
+                  disabled={artifact.isOptimistic}
+                >
+                  {artifact.originalName}
+                </button>
+                <span>
+                  {artifact.isOptimistic
+                    ? `${artifact.optimisticLabel || t('rightSidebar.processing')} · ${artifact.mimeType}`
+                    : artifact.mimeType}
+                </span>
+              </div>
+
+              <button
+                className={styles.artifactDeleteBtn}
+                type="button"
+                disabled={
+                  artifact.isOptimistic || !canManageArtifacts || !isMember || uploadDisabled
+                }
+                onClick={() => artifacts.onDelete(artifact.id)}
+                title={
+                  artifact.isOptimistic
+                    ? t('rightSidebar.deleteBeforeUpload')
+                    : artifacts.isLocked
+                      ? t('rightSidebar.locked')
+                      : artifacts.pendingDeleteArtifactId === artifact.id
+                        ? t('rightSidebar.deleting')
+                        : canManageArtifacts
+                          ? t('rightSidebar.delete')
+                          : t('rightSidebar.noDeletePermission')
+                }
+              >
+                {artifacts.pendingDeleteArtifactId === artifact.id ? '…' : '✕'}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className={styles.subtle}>{t('rightSidebar.empty')}</p>
+      )}
+      <div className={styles.confirmFooter} style={{ display: isMember ? undefined : 'none' }}>
+        <button
+          className={`${styles.confirmBtn} ${artifacts.isLocked ? styles.confirmBtnActive : ''}`}
+          type="button"
+          onClick={() => artifacts.onToggleConfirmation()}
+          disabled={artifacts.isConfirming || !artifacts.canConfirm}
+          title={
+            !artifacts.canConfirm
+              ? t('rightSidebar.cannotConfirmEmpty')
+              : artifacts.isLocked
+                ? t('rightSidebar.unlock')
+                : t('rightSidebar.confirmReady')
+          }
+        >
+          {artifacts.isConfirming
+            ? t('rightSidebar.processing')
+            : artifacts.isLocked
+              ? t('rightSidebar.unlockAction')
+              : t('rightSidebar.confirmAction')}
+        </button>
+      </div>
+    </div>
+  );
+}

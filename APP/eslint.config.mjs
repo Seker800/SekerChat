@@ -16,6 +16,15 @@ const vitestGlobals = {
   vi: 'readonly',
 };
 
+// Keep existing large components from masking complexity regressions in new code.
+const workspace = 'apps/frontend-react/src/components/workspace';
+const complexityBaseline = {
+  'WorkspaceShell.tsx': 94,
+  'useWorkspaceShellModel.ts': 66,
+  'DmSubscriptionPage.tsx': 49,
+  'WorkspaceDialogs.tsx': 48,
+};
+
 export default [
   {
     ignores: [
@@ -138,5 +147,18 @@ export default [
       'vue/max-attributes-per-line': 'off',
       'vue/singleline-html-element-content-newline': 'off',
     },
+  },
+  {
+    files: ['apps/**/src/**/*.{ts,tsx}', 'packages/**/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.*', '**/*.spec.*', '**/generated/**'],
+    rules: { complexity: ['error', 40] },
+  },
+  ...Object.entries(complexityBaseline).map(([file, limit]) => ({
+    files: [`${workspace}/${file}`],
+    rules: { complexity: ['error', limit] },
+  })),
+  {
+    files: [`${workspace}/{MessageItem,MessageList,ChannelMembers,RightSidebar}.tsx`, `${workspace}/useClipboardBatch.ts`],
+    rules: { '@typescript-eslint/no-non-null-assertion': 'error' },
   },
 ];

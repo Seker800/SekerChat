@@ -64,7 +64,7 @@ export function useClipboardBatch(options: Options) {
   const run = async (groupId: string) => {
     const queue = queues.current.get(groupId);
     const batch = queue?.[0];
-    if (!batch || batch.running || !mounted.current) return;
+    if (!queue || !batch || batch.running || !mounted.current) return;
     batch.running = true;
     batch.error = undefined;
     update();
@@ -88,7 +88,8 @@ export function useClipboardBatch(options: Options) {
       while (batch.sent < batch.resolved.length) {
         signal.throwIfAborted();
         const index = batch.sent;
-        const part = batch.resolved[index]!;
+        const part = batch.resolved[index];
+        if (!part) throw new Error('粘贴内容不完整，请重试');
         if (part.kind === 'unreadable') {
           batch.sent++;
           update();
@@ -124,8 +125,8 @@ export function useClipboardBatch(options: Options) {
         if (mounted.current) onMessage(message, groupId);
         update();
       }
-      queue!.shift();
-      if (!queue!.length) queues.current.delete(groupId);
+      queue.shift();
+      if (!queue.length) queues.current.delete(groupId);
     } catch (error) {
       if (!signal.aborted)
         batch.error = error instanceof Error ? error.message : '图文粘贴发送失败。';
@@ -151,15 +152,15 @@ export function useClipboardBatch(options: Options) {
     });
     queues.current.set(options.groupId, queue);
     update();
-    if (!queue[0]!.error) void run(options.groupId);
+    if (!queue[0]?.error) void run(options.groupId);
   };
   const queue = queues.current.get(options.groupId);
   const batch = queue?.[0];
-  const pasteBatch: PasteBatchStatus | null = batch
+  const pasteBatch: PasteBatchStatus | null = queue && batch
     ? {
         sent: batch.sent,
         total: batch.parts.length,
-        queued: queue!.length - 1,
+        queued: queue.length - 1,
         unreadable: batch.unreadable,
         error: batch.error,
         retry: () => {
@@ -179,8 +180,8 @@ export function useClipboardBatch(options: Options) {
         discard: () => {
           if (batch.running) return;
           batch.controller.abort();
-          queue!.shift();
-          if (!queue!.length) queues.current.delete(options.groupId);
+          queue.shift();
+          if (!queue.length) queues.current.delete(options.groupId);
           update();
           void run(options.groupId);
         },

@@ -60,6 +60,14 @@ interface MessageItemProps {
   onSetEditText: React.Dispatch<React.SetStateAction<string>>;
 }
 
+function imageSources(attachment: NonNullable<MessageResponse['attachment']>) {
+  return {
+    src: attachment.thumbnailUrl ? resolveApiResourceUrl(attachment.thumbnailUrl) : '',
+    directSrc: attachment.thumbnailDirectUrl ?? '',
+    previewSrc: resolveApiResourceUrl(attachment.contentUrl),
+  };
+}
+
 export const MessageItem = memo(function MessageItem({
   accessToken,
   isReceiptActive,
@@ -93,6 +101,8 @@ export const MessageItem = memo(function MessageItem({
     null,
   );
   const [shareError, setShareError] = useState('');
+  const { attachment, replyTo } = item;
+  const replyAttachment = replyTo?.attachment;
   const isCurrentUserMessage = item.senderId === currentUserId;
   const isMentioningCurrentUser = item.mentionedUserIds.includes(currentUserId);
   const renderedText = useMemo(() => {
@@ -104,36 +114,6 @@ export const MessageItem = memo(function MessageItem({
       currentUserMentionTargets,
     );
   }, [currentUserMentionTargets, isMentioningCurrentUser, item.text, item.type, item.source]);
-
-  const attachmentContentUrl = useMemo(
-    () => (item.attachment ? resolveApiResourceUrl(item.attachment.contentUrl) : ''),
-    [item.attachment?.contentUrl],
-  );
-  const attachmentThumbnailUrl = useMemo(
-    () =>
-      item.attachment?.thumbnailUrl ? resolveApiResourceUrl(item.attachment.thumbnailUrl) : '',
-    [item.attachment?.thumbnailUrl],
-  );
-  const attachmentDirectThumbnailUrl = useMemo(
-    () => item.attachment?.thumbnailDirectUrl ?? '',
-    [item.attachment?.thumbnailDirectUrl],
-  );
-  const replyAttachmentContentUrl = useMemo(
-    () =>
-      item.replyTo?.attachment ? resolveApiResourceUrl(item.replyTo.attachment.contentUrl) : '',
-    [item.replyTo?.attachment?.contentUrl],
-  );
-  const replyAttachmentThumbnailUrl = useMemo(
-    () =>
-      item.replyTo?.attachment?.thumbnailUrl
-        ? resolveApiResourceUrl(item.replyTo.attachment.thumbnailUrl)
-        : '',
-    [item.replyTo?.attachment?.thumbnailUrl],
-  );
-  const replyAttachmentDirectThumbnailUrl = useMemo(
-    () => item.replyTo?.attachment?.thumbnailDirectUrl ?? '',
-    [item.replyTo?.attachment?.thumbnailDirectUrl],
-  );
 
   const articleClassName = useMemo(
     () =>
@@ -163,8 +143,8 @@ export const MessageItem = memo(function MessageItem({
 
     try {
       await downloadFile(contentUrl, attachment.originalName, accessToken);
-    } catch (err) {
-      console.warn('Protected attachment download failed:', err);
+    } catch {
+      console.warn('Protected attachment download failed');
     }
   }
 
@@ -256,32 +236,32 @@ export const MessageItem = memo(function MessageItem({
               <div className={styles.revoked}>{t('messages.revoked')}</div>
             ) : (
               <>
-                {item.replyTo ? (
-                  item.replyTo.attachment?.kind === 'file' ? (
+                {replyTo ? (
+                  replyAttachment?.kind === 'file' ? (
                     <div className={styles.reply}>
                       <button
                         className={styles.replyJump}
                         type="button"
-                        onClick={() => onJumpToMessage?.(item.replyTo!.id)}
+                        onClick={() => onJumpToMessage?.(replyTo.id)}
                       >
                         <span className={styles.replyLabel}>
-                          {t('messages.replyTo', { name: userDisplayName(item.replyTo.sender) })}
+                          {t('messages.replyTo', { name: userDisplayName(replyTo.sender) })}
                         </span>
-                        {item.replyTo.textPreview ? (
-                          <span className={styles.replyPreview}>{item.replyTo.textPreview}</span>
+                        {replyTo.textPreview ? (
+                          <span className={styles.replyPreview}>{replyTo.textPreview}</span>
                         ) : null}
                       </button>
                       <FileAttachmentCard
                         compact
-                        filename={item.replyTo.attachment.originalName}
-                        size={item.replyTo.attachment.size}
-                        isSharing={item.replyTo.attachment.isSharing}
+                        filename={replyAttachment.originalName}
+                        size={replyAttachment.size}
+                        isSharing={replyAttachment.isSharing}
                         canShare={
-                          canManageFileShare?.(item.replyTo.attachment) ??
-                          item.replyTo.attachment.uploaderId === currentUserId
+                          canManageFileShare?.(replyAttachment) ??
+                          replyAttachment.uploaderId === currentUserId
                         }
-                        onShare={() => void handleShareAttachment(item.replyTo!.attachment!)}
-                        onDownload={() => void handleOpenAttachment(item.replyTo!.attachment!)}
+                        onShare={() => void handleShareAttachment(replyAttachment)}
+                        onDownload={() => void handleOpenAttachment(replyAttachment)}
                       />
                     </div>
                   ) : (
@@ -289,28 +269,26 @@ export const MessageItem = memo(function MessageItem({
                       <button
                         className={styles.replyJump}
                         type="button"
-                        onClick={() => onJumpToMessage?.(item.replyTo!.id)}
+                        onClick={() => onJumpToMessage?.(replyTo.id)}
                       >
                         <span className={styles.replyLabel}>
-                          {t('messages.replyTo', { name: userDisplayName(item.replyTo.sender) })}
+                          {t('messages.replyTo', { name: userDisplayName(replyTo.sender) })}
                         </span>
-                        {item.replyTo.textPreview ? (
-                          <span className={styles.replyPreview}>{item.replyTo.textPreview}</span>
+                        {replyTo.textPreview ? (
+                          <span className={styles.replyPreview}>{replyTo.textPreview}</span>
                         ) : null}
                       </button>
-                      {item.replyTo.attachment?.kind === 'image' ? (
+                      {replyAttachment?.kind === 'image' ? (
                         <span className={styles.replyPreview} style={{ whiteSpace: 'normal' }}>
                           <ProtectedImageAttachment
                             accessToken={accessToken}
                             viewerId={currentUserId}
-                            src={replyAttachmentThumbnailUrl}
-                            directSrc={replyAttachmentDirectThumbnailUrl}
-                            thumbnailStatus={item.replyTo.attachment.thumbnailStatus}
-                            thumbnailError={item.replyTo.attachment.thumbnailError}
-                            previewSrc={replyAttachmentContentUrl}
-                            alt={item.replyTo.attachment.originalName}
-                            imageWidth={item.replyTo.attachment.width}
-                            imageHeight={item.replyTo.attachment.height}
+                            {...imageSources(replyAttachment)}
+                            thumbnailStatus={replyAttachment.thumbnailStatus}
+                            thumbnailError={replyAttachment.thumbnailError}
+                            alt={replyAttachment.originalName}
+                            imageWidth={replyAttachment.width}
+                            imageHeight={replyAttachment.height}
                             onPreview={onPreviewImage}
                           />
                         </span>
@@ -422,35 +400,33 @@ export const MessageItem = memo(function MessageItem({
                       />
                     ) : null}
 
-                    {item.attachment ? (
-                      item.attachment.kind === 'image' ? (
+                    {attachment ? (
+                      attachment.kind === 'image' ? (
                         <ProtectedImageAttachment
                           accessToken={accessToken}
                           viewerId={currentUserId}
-                          src={attachmentThumbnailUrl}
-                          directSrc={attachmentDirectThumbnailUrl}
-                          thumbnailStatus={item.attachment.thumbnailStatus}
-                          thumbnailError={item.attachment.thumbnailError}
-                          previewSrc={attachmentContentUrl}
-                          alt={item.attachment.originalName}
-                          imageWidth={item.attachment.width}
-                          imageHeight={item.attachment.height}
+                          {...imageSources(attachment)}
+                          thumbnailStatus={attachment.thumbnailStatus}
+                          thumbnailError={attachment.thumbnailError}
+                          alt={attachment.originalName}
+                          imageWidth={attachment.width}
+                          imageHeight={attachment.height}
                           onLoad={onMessageContentResized}
                           onPreview={onPreviewImage}
-                          accessory={artifactButtonFor(item.attachment)}
+                          accessory={artifactButtonFor(attachment)}
                         />
                       ) : (
                         <FileAttachmentCard
-                          filename={item.attachment.originalName}
-                          size={item.attachment.size}
-                          isSharing={item.attachment.isSharing}
+                          filename={attachment.originalName}
+                          size={attachment.size}
+                          isSharing={attachment.isSharing}
                           canShare={
-                            canManageFileShare?.(item.attachment) ??
-                            item.attachment.uploaderId === currentUserId
+                            canManageFileShare?.(attachment) ??
+                            attachment.uploaderId === currentUserId
                           }
-                          onShare={() => void handleShareAttachment(item.attachment!)}
-                          onDownload={() => void handleOpenAttachment(item.attachment!)}
-                          accessory={artifactButtonFor(item.attachment)}
+                          onShare={() => void handleShareAttachment(attachment)}
+                          onDownload={() => void handleOpenAttachment(attachment)}
+                          accessory={artifactButtonFor(attachment)}
                         />
                       )
                     ) : isAttachmentMessageWithoutAttachment(item) ? (
@@ -485,7 +461,7 @@ export const MessageItem = memo(function MessageItem({
           </>
         )}
       </div>
-      {managedShare && shareTarget ? (
+      {managedShare && shareTarget && accessToken ? (
         <FileShareDialog
           filename={shareTarget.originalName}
           initialShare={managedShare}
@@ -495,17 +471,17 @@ export const MessageItem = memo(function MessageItem({
           }}
           onSave={async (input) =>
             setManagedShare(
-              await saveFileShare(accessToken!, shareTarget.groupId, shareTarget.fileId, input),
+              await saveFileShare(accessToken, shareTarget.groupId, shareTarget.fileId, input),
             )
           }
           onRevoke={async () =>
             setManagedShare(
-              await revokeFileShare(accessToken!, shareTarget.groupId, shareTarget.fileId),
+              await revokeFileShare(accessToken, shareTarget.groupId, shareTarget.fileId),
             )
           }
           onRotateLink={async (input) => {
             const nextShare = await rotateFileShare(
-              accessToken!,
+              accessToken,
               shareTarget.groupId,
               shareTarget.fileId,
               input,
