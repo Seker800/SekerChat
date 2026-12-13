@@ -1,3 +1,4 @@
+import { errorCategory } from './error-category';
 import {
   CallHandler,
   ExecutionContext,
@@ -35,13 +36,12 @@ export class AttendanceTrackingInterceptor implements NestInterceptor {
         }
 
         void this.attendanceService.recordManualAction(request).catch((error: unknown) => {
-          const message = error instanceof Error ? error.message : 'unknown error';
           this.logger.error(
-            `Failed to record attendance action for ${request.method} ${request.originalUrl}`,
+            `Failed to record attendance action for ${request.method}`,
             JSON.stringify({
               userId: request.user?.sub ?? null,
               actorType: request.user?.actorType ?? null,
-              message,
+              errorType: errorCategory(error),
             }),
           );
         });

@@ -74,7 +74,8 @@ test('AttendanceTrackingInterceptor logs attendance recording failures without b
   assert.equal(logged.length, 1);
   assert.match(String(logged[0]?.[0]), /Failed to record attendance action/);
   assert.match(String(logged[0]?.[1]), /user-2/);
-  assert.match(String(logged[0]?.[1]), /db unavailable/);
+  assert.equal(JSON.parse(String(logged[0]?.[1])).errorType, 'Error');
+  assert.doesNotMatch(JSON.stringify(logged), /db unavailable|group-1|task-1/);
 });
 
 async function runInterceptor(

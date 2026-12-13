@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import { isPassiveImageMimeType } from './file-content-policy';
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -169,7 +170,7 @@ export class ObjectStorageGateway {
     } catch (error) {
       this.logger.warn(
         's3_delete_failed',
-        JSON.stringify({ storageKey, error: error instanceof Error ? error.message : 'Unknown' }),
+        JSON.stringify({ errorType: errorCategory(error) }),
       );
       return false;
     }

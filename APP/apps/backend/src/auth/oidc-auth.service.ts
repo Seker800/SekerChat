@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -76,10 +77,7 @@ export class OidcAuthService {
     try {
       return await this.createOidcLoginUrlOrThrow();
     } catch (error) {
-      this.logger.warn('oidc_login_start_failed');
-      this.logger.warn(
-        error instanceof Error ? { message: error.message } : { message: 'Unknown OIDC login start error.' },
-      );
+      this.logger.warn('oidc_login_start_failed', { errorType: errorCategory(error) });
       return this.buildFrontendAuthErrorRedirect(this.resolveOidcCallbackErrorCode(error));
     }
   }
@@ -152,10 +150,7 @@ export class OidcAuthService {
         session,
       };
     } catch (error) {
-      this.logger.warn('oidc_login_failed');
-      this.logger.warn(
-        error instanceof Error ? { message: error.message } : { message: 'Unknown OIDC callback error.' },
-      );
+      this.logger.warn('oidc_login_failed', { errorType: errorCategory(error) });
       return { redirectUrl: this.buildFrontendAuthErrorRedirect(this.resolveOidcCallbackErrorCode(error)) };
     }
   }
@@ -213,10 +208,7 @@ export class OidcAuthService {
         session,
       };
     } catch (error) {
-      this.logger.warn('oidc_implicit_login_failed');
-      this.logger.warn(
-        error instanceof Error ? { message: error.message } : { message: 'Unknown OIDC implicit callback error.' },
-      );
+      this.logger.warn('oidc_implicit_login_failed', { errorType: errorCategory(error) });
       return { redirectUrl: this.buildFrontendAuthErrorRedirect(this.resolveOidcCallbackErrorCode(error)) };
     }
   }

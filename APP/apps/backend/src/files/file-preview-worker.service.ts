@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import { IdlePollSchedule } from '../work-queues/idle-poll-schedule';
 import { WorkQueueSignals } from '../work-queues/work-queue-signals.service';
 import { Injectable, Logger, Optional } from '@nestjs/common';
@@ -87,7 +88,7 @@ export class FilePreviewWorkerService {
           JSON.stringify({
             fileId: job.fileId,
             attempts: job.attempts,
-            error: error instanceof Error ? error.message : 'Unknown',
+            errorType: errorCategory(error),
           }),
         );
       } finally {
@@ -122,7 +123,7 @@ export class FilePreviewWorkerService {
             fileId: job.fileId,
             width: header.width,
             height: header.height,
-            error: error.message,
+            errorType: errorCategory(error),
           }),
         );
         return;

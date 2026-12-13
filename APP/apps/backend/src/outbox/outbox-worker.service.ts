@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { OutboxDispatcherService } from './outbox-dispatcher.service';
@@ -23,7 +24,7 @@ export class OutboxWorkerService implements OnModuleInit, OnModuleDestroy {
       void this.processPendingEvents().catch((error) => {
         this.logger.warn(
           'outbox_immediate_delivery_failed',
-          error instanceof Error ? error.message : 'Unknown',
+          errorCategory(error),
         );
       });
     });
@@ -80,7 +81,7 @@ export class OutboxWorkerService implements OnModuleInit, OnModuleDestroy {
             eventId: event.id,
             eventType: event.eventType,
             attempts: event.attempts,
-            error: error instanceof Error ? error.message : 'Unknown',
+            errorType: errorCategory(error),
           }),
         );
       }

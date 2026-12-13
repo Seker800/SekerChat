@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import {
   BadRequestException,
   ForbiddenException,
@@ -211,7 +212,7 @@ export class FileSharesService {
         JSON.stringify({
           actorUserId,
           groupId,
-          error: error instanceof Error ? error.message : 'Unknown error',
+          errorType: errorCategory(error),
         }),
       );
     }
@@ -266,7 +267,7 @@ export class FileSharesService {
             'file_share_download_statistics_update_failed',
             JSON.stringify({
               shareId: share.id,
-              error: error instanceof Error ? error.message : 'Unknown error',
+              errorType: errorCategory(error),
             }),
           );
         });

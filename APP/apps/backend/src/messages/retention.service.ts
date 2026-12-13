@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { MessageType } from '@prisma/client';
@@ -102,7 +103,7 @@ export class RetentionService {
           'file_retirement_failed',
           JSON.stringify({
             fileId: file.id,
-            error: error instanceof Error ? error.message : 'Unknown',
+            errorType: errorCategory(error),
           }),
         );
       }

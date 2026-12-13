@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import type { Server } from 'http';
 import { randomUUID } from 'crypto';
@@ -278,11 +279,10 @@ export class RealtimeService implements OnModuleDestroy {
 
     try {
       if (!isAllowedCorsOrigin(new URL(originHeader).origin, this.allowedOrigins)) {
-        throw new Error(`WebSocket origin rejected: ${originHeader}`);
+        throw new Error('WebSocket origin rejected');
       }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Invalid origin';
-      this.logger.warn(message);
+    } catch {
+      this.logger.warn('WebSocket origin rejected');
       throw new Error('Unauthorized WebSocket origin');
     }
   }
@@ -308,12 +308,11 @@ export class RealtimeService implements OnModuleDestroy {
       socket.on('close', () => this.disconnectClient(socket));
 
       socket.on('error', (error) => {
-        this.logger.warn(`Realtime socket error for user ${authResult.userId}: ${error.message}`);
+        this.logger.warn(`Realtime socket error for user ${authResult.userId}: ${errorCategory(error)}`);
         this.disconnectClient(socket);
       });
     } catch (error) {
-      const reason = error instanceof Error ? error.message : 'Unauthorized';
-      this.logger.warn(`Rejected realtime connection: ${reason}`);
+      this.logger.warn(`Rejected realtime connection: ${errorCategory(error)}`);
       socket.close(4401, 'Unauthorized');
     }
   }

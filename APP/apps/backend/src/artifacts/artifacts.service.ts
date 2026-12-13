@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import {
   BadRequestException,
   ForbiddenException,
@@ -161,8 +162,7 @@ export class ArtifactsService {
         JSON.stringify({
           userId,
           groupId,
-          originalName: normalizedOriginalName,
-          error: error instanceof Error ? error.message : 'Unknown artifact upload error',
+          errorType: errorCategory(error),
         }),
       );
       throw new ServiceUnavailableException('Artifact storage is unavailable.');
@@ -242,7 +242,7 @@ export class ArtifactsService {
           userId,
           groupId,
           fileId,
-          error: error instanceof Error ? error.message : 'Unknown artifact copy error',
+          errorType: errorCategory(error),
         }),
       );
       throw new ServiceUnavailableException('无法将附件添加到产出，请稍后重试。');
@@ -777,14 +777,13 @@ export class ArtifactsService {
         contentRange,
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown object storage read error';
       this.logger.error(
         'group_artifact_stream_failed',
         JSON.stringify({
           userId: context.userId ?? null,
           groupId: context.groupId,
           artifactId: context.artifactId,
-          error: message,
+          errorType: errorCategory(error),
         }),
       );
       if (error instanceof NotFoundException) {

@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
@@ -97,4 +97,15 @@ test('existence checks are bounded by the storage deadline', async () => {
   } finally {
     mock.timers.reset();
   }
+});
+
+test('storage failures log neither object identifiers nor upstream error contents', async (context) => {
+  const messages: string[] = [];
+  context.mock.method(Logger.prototype, 'warn', (...args: unknown[]) => {
+    messages.push(JSON.stringify(args));
+  });
+  const gateway = createGateway(async () => { throw new Error('private-upstream-value'); });
+  assert.equal(await gateway.delete('private-object-key'), false);
+  assert.match(messages.join(' '), /s3_delete_failed/);
+  assert.doesNotMatch(messages.join(' '), /private-object-key|private-upstream-value/);
 });

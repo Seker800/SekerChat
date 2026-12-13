@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import { IdlePollSchedule } from '../work-queues/idle-poll-schedule';
 import { WorkQueueSignals } from '../work-queues/work-queue-signals.service';
 import { Injectable, Logger, Optional } from '@nestjs/common';
@@ -79,7 +80,7 @@ export class AlbumMediaWorkerService {
             photoId: job.photoId,
             kind: job.kind,
             attempts: job.attempts,
-            error: error instanceof Error ? error.message : 'Unknown',
+            errorType: errorCategory(error),
           }),
         );
       }

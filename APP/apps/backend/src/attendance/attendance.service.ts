@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import {
   BadRequestException,
   ForbiddenException,
@@ -652,7 +653,7 @@ export class AttendanceService {
       .catch((error: unknown) => {
         this.logger.error(
           'attendance_recompute_failed',
-          error instanceof Error ? (error.stack ?? error.message) : String(error),
+          errorCategory(error),
         );
       })
       .finally(() => {

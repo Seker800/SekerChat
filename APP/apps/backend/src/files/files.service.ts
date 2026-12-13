@@ -1,3 +1,4 @@
+import { errorCategory } from '../common/error-category';
 import { WorkQueueSignals } from '../work-queues/work-queue-signals.service';
 import {
   BadRequestException,
@@ -64,8 +65,7 @@ export class FilesService {
         JSON.stringify({
           userId,
           groupId,
-          originalName: normalizedOriginalName,
-          error: error instanceof Error ? error.message : 'Unknown upload error',
+          errorType: errorCategory(error),
         }),
       );
       throw new ServiceUnavailableException('对象存储不可用，请检查 S3 配置或存储服务状态。');
