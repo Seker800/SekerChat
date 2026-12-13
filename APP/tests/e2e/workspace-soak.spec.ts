@@ -8,7 +8,9 @@ test('workspace navigation releases detached views and preserves draft isolation
 }, info) => {
   test.skip(!rounds, 'Set WORKSPACE_SOAK_ROUNDS for the opt-in Chromium memory profile');
   expect(Number.isSafeInteger(rounds) && rounds >= 50).toBe(true);
-  test.setTimeout(120_000 + rounds * 5000);
+  const idleMs = Number(process.env.WORKSPACE_IDLE_MS ?? 0);
+  expect(Number.isSafeInteger(idleMs) && idleMs >= 0).toBe(true);
+  test.setTimeout(120_000 + rounds * 5000 + idleMs);
   const groups = groupSummaries.slice(0, 2).map((group, index) => ({
     ...group,
     serverId: 'server-' + (index + 1),
@@ -37,6 +39,19 @@ test('workspace navigation releases detached views and preserves draft isolation
     await expect(page).toHaveURL(/\/groups\/group-1$/);
     await expect(composer).toHaveValue('keep this draft');
     if (i === 10 || i % 50 === 0 || i === rounds) await sample(i);
+  }
+  if (idleMs > 0) {
+    let requests = 0;
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/')) requests++;
+    });
+    await page.waitForTimeout(idleMs);
+    await sample(rounds);
+    const before = samples.at(-2);
+    const after = samples.at(-1);
+    if (!before || !after) throw new Error('Missing idle samples');
+    const idle = after.TaskDuration - before.TaskDuration;
+    console.log('workspace idle', { idleMs, requests, taskSeconds: idle });
   }
   await info.attach('workspace-metrics', {
     body: JSON.stringify(samples),
