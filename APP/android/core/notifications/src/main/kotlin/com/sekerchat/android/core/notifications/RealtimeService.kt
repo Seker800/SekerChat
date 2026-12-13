@@ -51,9 +51,11 @@ class RealtimeService : Service() {
             }
             if (state is SessionState.LoggedIn) {
                 startForSession()
-            } else {
-                stopSelf()
+                // A boot/update receiver can start us before Application finishes restoring
+                // credentials. Only this registered service may stop itself on logout.
+                host.container.session.state.first { it !is SessionState.LoggedIn }
             }
+            stopSelf()
         }
     }
 

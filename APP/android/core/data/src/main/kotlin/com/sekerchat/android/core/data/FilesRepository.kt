@@ -152,6 +152,11 @@ class FilesRepository(
         runCatching { downloadDirectory().listFiles()?.forEach { it.delete() } }
     }
 
+    /** Stop at the first byte beyond the avatar/icon limit, including for unknown-size providers. */
+    fun readBytes(uri: Uri, maxBytes: Long = 5L * 1024 * 1024): ByteArray? = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { it.readBounded(maxBytes) }
+    }.getOrNull()
+
     /**
      * Rebases API-owned URLs onto the configured origin.
      *
@@ -160,14 +165,6 @@ class FilesRepository(
      * storage URLs keep their own host so the signature stays valid. Mirrors the web client's
      * `resolveApiResourceUrl`.
      */
-    /** Reads a picked image fully into memory for avatar/icon uploads, refusing oversized files. */
-    fun readBytes(uri: Uri, maxBytes: Long = 5L * 1024 * 1024): ByteArray? = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            val bytes = input.readBytes()
-            if (bytes.size > maxBytes) null else bytes
-        }
-    }.getOrNull()
-
     fun resolveUrl(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         val origin = client.address.origin

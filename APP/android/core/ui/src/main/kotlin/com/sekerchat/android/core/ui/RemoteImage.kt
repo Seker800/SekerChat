@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 /**
  * How the app fetches bytes for images.
  *
- * Bound once at startup to the authenticated HTTP client, so private attachments and avatars load
+ * Bound per login to the authenticated HTTP client, so private attachments and avatars load
  * without putting a token into an image URL.
  */
 fun interface ByteFetcher {
@@ -38,16 +38,21 @@ fun interface ByteFetcher {
 }
 
 object ImageFetch {
-    @Volatile
-    var fetcher: ByteFetcher? = null
+    internal var session by mutableStateOf<BitmapCache?>(null)
+        private set
+
+    fun bind(fetcher: ByteFetcher?) {
+        session = fetcher?.let(::BitmapCache)
+    }
 }
 
 /**
  * Decoded-bitmap cache bounded by bytes rather than entries: a few thumbnails and avatars must
  * not be able to hold tens of megabytes of full-size bitmaps.
  */
-private object BitmapCache {
-    private const val MAX_BYTES = 24L * 1024 * 1024
+private const val MAX_BYTES = 24L * 1024 * 1024
+
+internal class BitmapCache(val fetcher: ByteFetcher) {
 
     private val cache = object : LinkedHashMap<String, ImageBitmap>(0, 0.75f, true) {}
     private var totalBytes = 0L
@@ -101,15 +106,15 @@ fun RemoteImage(
     /** Long-edge target in pixels: avatars stay tiny, thumbnails moderate, the viewer large. */
     targetPx: Int = 512,
 ) {
+    val session = ImageFetch.session
     val cacheKey = "$url@$targetPx"
-    var image by remember(cacheKey) { mutableStateOf(url?.let { BitmapCache.get(cacheKey) }) }
-    var failed by remember(cacheKey) { mutableStateOf(false) }
+    var image by remember(session, cacheKey) { mutableStateOf(url?.let { session?.get(cacheKey) }) }
+    var failed by remember(session, cacheKey) { mutableStateOf(false) }
 
-    LaunchedEffect(cacheKey) {
-        if (url.isNullOrBlank() || image != null) return@LaunchedEffect
-        val bytes = ImageFetch.fetcher?.fetch(url)
+    LaunchedEffect(session, cacheKey) {
+        if (session == null || url.isNullOrBlank() || image != null) return@LaunchedEffect
+        val bytes = session.fetcher.fetch(url)
         if (bytes == null) {
-            android.util.Log.w("RemoteImage", "no bytes for $url")
             failed = true
             return@LaunchedEffect
         }
@@ -118,10 +123,9 @@ fun RemoteImage(
             decodeSampled(bytes, targetPx)
         }
         if (decoded == null) {
-            android.util.Log.w("RemoteImage", "decode failed (${bytes.size} bytes) for $url")
             failed = true
         } else {
-            BitmapCache.put(cacheKey, decoded)
+            session.put(cacheKey, decoded)
             image = decoded
         }
     }

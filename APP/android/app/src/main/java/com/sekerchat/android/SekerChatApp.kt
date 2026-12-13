@@ -15,9 +15,10 @@ import com.sekerchat.android.core.ui.ImageFetch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
+import com.sekerchat.android.core.data.SessionImages
+import com.sekerchat.android.core.network.owns
 import kotlinx.coroutines.launch
-import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Owns the process-wide [AppContainer].
@@ -31,17 +32,17 @@ class SekerChatApp : Application(), SekerChatHost {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val imageCache by lazy { ImageDiskCache(this) }
-
-    /** Deduplicates concurrent fetches for the same URL (two rows showing one avatar, etc.). */
-    private val inFlightFetches = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ByteArray?>>()
+    private val imageCache by lazy { ImageDiskCache(cacheDir) }
+    private var images: SessionImages? = null
 
     override fun onCreate() {
         super.onCreate()
-        container.onSignOutCleanup = { imageCache.clear() }
+        container.onSignOutCleanup = {
+            unbindImages()
+            imageCache.clear()
+        }
         Notifications.ensureChannels(this)
-        bindImageLoader()
-        scope.launch { imageCache.prune() }
+        scope.launch(Dispatchers.IO) { imageCache.prune() }
         trackForeground()
         trackSessionService()
         scope.launch { container.session.bootstrap() }
@@ -55,14 +56,11 @@ class SekerChatApp : Application(), SekerChatHost {
         scope.launch {
             container.session.state.collect { state ->
                 if (state is SessionState.LoggedIn) {
-                    runCatching {
-                        ContextCompat.startForegroundService(
-                            this@SekerChatApp,
-                            Intent(this@SekerChatApp, RealtimeService::class.java),
-                        )
-                    }
+                    bindImageLoader()
+                    ensureRealtimeService()
                 } else {
-                    runCatching { stopService(Intent(this@SekerChatApp, RealtimeService::class.java)) }
+                    unbindImages()
+                    // RealtimeService owns shutdown after its foreground registration.
                 }
             }
         }
@@ -102,37 +100,30 @@ class SekerChatApp : Application(), SekerChatHost {
         )
     }
 
+    @Synchronized
     private fun bindImageLoader() {
-        ImageFetch.fetcher = ByteFetcher { rawUrl ->
-            kotlinx.coroutines.withContext(Dispatchers.IO) {
-                val origin = container.address.origin
-                val url = container.files.resolveUrl(rawUrl) ?: rawUrl
-
-                imageCache.read(url)?.let { return@withContext it }
-                // Only our own API gets the bearer token; presigned object URLs are self-authorising.
-                val client = if (origin.isNotEmpty() && url.startsWith(origin)) {
-                    container.client.rawClient
-                } else {
-                    container.client.bareClient
-                }
-                val pending = inFlightFetches.computeIfAbsent(url) {
-                    scope.async {
-                        runCatching {
-                            client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
-                                if (!response.isSuccessful) return@runCatching null
-                                val bytes = response.body.bytes()
-                                imageCache.write(url, bytes)
-                                bytes
-                            }
-                        }.getOrNull()
-                    }
-                }
-                try {
-                    pending.await()
-                } finally {
-                    inFlightFetches.remove(url, pending)
-                }
+        if (images != null) return
+        val state = container.session.state.value as? SessionState.LoggedIn ?: return
+        val account = "${container.address.origin}/${state.user.id}"
+        val loader = SessionImages(imageCache, account) { request ->
+            val client = if (container.address.owns(request.url)) {
+                container.client.rawClient
+            } else {
+                container.client.bareClient
             }
+            client.newCall(request)
         }
+        images = loader
+        ImageFetch.bind(ByteFetcher { rawUrl ->
+            val url = container.files.resolveUrl(rawUrl)?.toHttpUrlOrNull() ?: return@ByteFetcher null
+            loader.fetch(url)
+        })
+    }
+
+    @Synchronized
+    private fun unbindImages() {
+        ImageFetch.bind(null)
+        images?.close()
+        images = null
     }
 }
