@@ -7,7 +7,8 @@
 环境边界以 [`environment-model.md`](./environment-model.md) 为准，数据库迁移安全规则以
 [`database-migration-runbook.md`](./database-migration-runbook.md) 为准。
 
-最近一次生产发布为 2026-12-04 的 `v0.9.39`（相册工具栏修复、多文件上传许可、成员删除自己的照片），
+最近一次生产发布为 2026-12-13 的 [v0.9.40](./production-release-v0.9.40.md)（工作区、文件处理与实时同步优化）。
+2026-12-04 的 `v0.9.39`（相册工具栏修复、多文件上传许可、成员删除自己的照片），
 来源、回滚及验收证据见 [`production-release-v0.9.39.md`](./production-release-v0.9.39.md)。
 此前的 `v0.9.38`（相册性能改造、全员上传、网盘默认 30G）、`v0.9.37`（个人网盘）均为双主机发布，
 `v0.9.36` 仍在 `.89` 单机执行，之后按本文的双主机流程操作。
