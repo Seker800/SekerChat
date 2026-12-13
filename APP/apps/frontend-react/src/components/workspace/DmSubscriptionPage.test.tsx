@@ -433,6 +433,26 @@ describe('DmSubscriptionPage', () => {
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
 
+  it('drops management data when permissions change without remounting', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = (canManage: boolean) => (
+      <QueryClientProvider client={client}>
+        <DmSubscriptionPage accessToken="token" canManage={canManage} />
+      </QueryClientProvider>
+    );
+    listManageableSubscriptionPosts.mockResolvedValueOnce({
+      items: [{ ...detail, title: '只有管理人员可见', status: 'DRAFT' }],
+    });
+    const { rerender } = render(view(true));
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    expect(await screen.findByText('只有管理人员可见')).toBeInTheDocument();
+    rerender(view(false));
+    expect(screen.queryByText('只有管理人员可见')).not.toBeInTheDocument();
+    expect(client.getQueryData(['subscriptions', 'manage'])).toBeUndefined();
+    rerender(view(true));
+    expect(screen.queryByText('内容管理')).not.toBeInTheDocument();
+  });
+
   it('shows publishing entry only to authorized managers', async () => {
     listSubscriptionPosts.mockResolvedValueOnce({ items: [], pendingConfirmationCount: 0 });
     const { unmount } = renderPage(true);

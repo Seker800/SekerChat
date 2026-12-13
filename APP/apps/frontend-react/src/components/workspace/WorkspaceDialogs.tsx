@@ -1,18 +1,12 @@
 import { DialogFrame } from './DialogFrame';
-import { useRef, useState } from 'react';
+import { WorkspaceServerDialog, type ServerDialogState } from './WorkspaceServerDialog';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import type { CurrentUserResponse } from '../../lib/auth-api';
-import type {
-  GroupMemberResponse,
-  GroupResponse,
-  ManageableCategoryResponse,
-} from '../../lib/groups-api';
-import { deleteServerAvatar, uploadServerAvatar } from '../../lib/groups-api';
+import type { GroupMemberResponse, GroupResponse } from '../../lib/groups-api';
 import type { GroupWorkStatus } from '../../lib/ops-api';
 
 import { Avatar } from '../shared/Avatar';
 import { LazyAvatarCropDialog } from '../shared/LazyAvatarCropDialog';
-import { ServerIconPickerDialog } from './ServerIconPickerDialog';
 import { useUserSettingsDialogController } from './useUserSettingsDialogController';
 import styles from './WorkspaceDialogs.module.css';
 import { useTranslation } from 'react-i18next';
@@ -45,24 +39,6 @@ interface ManagePanelModel {
   onSaveGroup: () => void;
   onSaveWorkState: () => void;
   onRemoveMember: (memberUserId: string) => void;
-}
-
-interface ServerDialogState {
-  mode: 'create' | 'settings';
-  isOpen: boolean;
-  currentServerId: string;
-  currentServerName: string;
-  categoryStats: ManageableCategoryResponse | null;
-  createServerName: string;
-  createChannelName: string;
-  renameServerName: string;
-  isSubmitting: boolean;
-  onClose: () => void;
-  onCreateServerNameChange: (value: string) => void;
-  onCreateChannelNameChange: (value: string) => void;
-  onRenameServerNameChange: (value: string) => void;
-  onSubmitCreate: () => void;
-  onSubmitRename: () => void;
 }
 
 interface MemberDialogState {
@@ -162,13 +138,6 @@ export function WorkspaceDialogs({
   const { t } = useTranslation();
   const { language, setLanguage } = useLanguage();
   const resolvedAccessToken = useResolvedAccessToken(accessToken);
-  const serverAvatarFileRef = useRef<HTMLInputElement | null>(null);
-  const [serverCropFile, setServerCropFile] = useState<File | null>(null);
-  const [isServerIconPickerOpen, setIsServerIconPickerOpen] = useState(false);
-  const [isSavingServerIcon, setIsSavingServerIcon] = useState(false);
-  const [isDeletingServerIcon, setIsDeletingServerIcon] = useState(false);
-  const [isEditingServerName, setIsEditingServerName] = useState(false);
-  const isArchived = Boolean(group?.categoryArchivedAt);
   const userSettings = useUserSettingsDialogController({
     accessToken: resolvedAccessToken,
     currentUser,
@@ -202,44 +171,6 @@ export function WorkspaceDialogs({
     saveAvatar: handleUserCropSave,
     saveDisplayName: handleSaveDisplayName,
   } = userSettings;
-
-  const handleServerCropSave = async (blob: Blob) => {
-    setServerCropFile(null);
-    try {
-      await uploadServerAvatar(resolvedAccessToken, serverDialog.currentServerId, blob);
-      onServerAvatarUploaded?.();
-      onShowNotice?.('success', 'Server 头像已更新。');
-    } catch (e) {
-      onShowNotice?.('error', e instanceof Error ? e.message : 'Server 头像上传失败。');
-    }
-  };
-
-  const handleServerIconSave = async (blob: Blob) => {
-    setIsSavingServerIcon(true);
-    try {
-      await uploadServerAvatar(resolvedAccessToken, serverDialog.currentServerId, blob);
-      setIsServerIconPickerOpen(false);
-      onServerAvatarUploaded?.();
-      onShowNotice?.('success', 'Server 图标已更新。');
-    } catch (e) {
-      onShowNotice?.('error', e instanceof Error ? e.message : 'Server 图标保存失败。');
-    } finally {
-      setIsSavingServerIcon(false);
-    }
-  };
-
-  const handleDeleteServerIcon = async () => {
-    setIsDeletingServerIcon(true);
-    try {
-      await deleteServerAvatar(resolvedAccessToken, serverDialog.currentServerId);
-      onServerAvatarUploaded?.();
-      onShowNotice?.('success', 'Server 图标已删除。');
-    } catch (e) {
-      onShowNotice?.('error', e instanceof Error ? e.message : 'Server 图标删除失败。');
-    } finally {
-      setIsDeletingServerIcon(false);
-    }
-  };
 
   return (
     <>
@@ -335,207 +266,19 @@ export function WorkspaceDialogs({
         </DialogFrame>
       ) : null}
 
-      {serverDialog.isOpen ? (
-        <DialogFrame
-          title={serverDialog.mode === 'create' ? '新建 Server' : serverDialog.currentServerName}
-          description={
-            serverDialog.mode === 'create'
-              ? undefined
-              : `${serverDialog.categoryStats?.activeGroupCount ?? 0} 个活跃频道 · ${serverDialog.categoryStats?.archivedGroupCount ?? 0} 个归档`
-          }
-          onClose={() => {
-            setIsEditingServerName(false);
-            serverDialog.onClose();
-          }}
-          testId="server-settings-dialog"
-          footer={
-            serverDialog.mode === 'create' ? (
-              <>
-                <button
-                  className={`${styles.button} ${styles.buttonGhost}`}
-                  type="button"
-                  onClick={serverDialog.onClose}
-                >
-                  取消
-                </button>
-                <div className={styles.footerActions}>
-                  <button
-                    className={styles.button}
-                    type="button"
-                    disabled={serverDialog.isSubmitting}
-                    onClick={serverDialog.onSubmitCreate}
-                  >
-                    {serverDialog.isSubmitting ? '创建中...' : '创建 Server'}
-                  </button>
-                </div>
-              </>
-            ) : null
-          }
-        >
-          {serverDialog.mode === 'create' ? (
-            <div className={styles.section}>
-              <div className={styles.field}>
-                <label>Server 名称</label>
-                <input
-                  value={serverDialog.createServerName}
-                  placeholder="例如：研发"
-                  onChange={(event) => serverDialog.onCreateServerNameChange(event.target.value)}
-                />
-              </div>
-              <div className={styles.field}>
-                <label>首个频道名称</label>
-                <input
-                  value={serverDialog.createChannelName}
-                  placeholder="例如：需求讨论"
-                  onChange={(event) => serverDialog.onCreateChannelNameChange(event.target.value)}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className={styles.serverPreview}>
-              <div className={styles.accountSummary}>
-                <button
-                  className={styles.accountAvatarButton}
-                  type="button"
-                  title="点击更换图标"
-                  aria-label="更换 Server 图标"
-                  onClick={() => setIsServerIconPickerOpen(true)}
-                >
-                  <Avatar
-                    avatarUrl={group?.serverAvatarUrl ?? null}
-                    name={serverDialog.currentServerName}
-                    size={68}
-                    accessToken={resolvedAccessToken}
-                  />
-                </button>
-                <input
-                  ref={serverAvatarFileRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className={styles.fileInput}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0] ?? null;
-                    if (file) setServerCropFile(file);
-                    if (serverAvatarFileRef.current) serverAvatarFileRef.current.value = '';
-                  }}
-                />
-
-                <div className={styles.accountIdentity}>
-                  {isEditingServerName ? (
-                    <form
-                      className={styles.displayNameEditor}
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (
-                          serverDialog.renameServerName.trim() &&
-                          serverDialog.renameServerName !== serverDialog.currentServerName
-                        ) {
-                          serverDialog.onSubmitRename();
-                        }
-                        setIsEditingServerName(false);
-                      }}
-                    >
-                      <input
-                        value={serverDialog.renameServerName}
-                        autoFocus
-                        placeholder="Server 名称"
-                        disabled={serverDialog.isSubmitting}
-                        onChange={(event) =>
-                          serverDialog.onRenameServerNameChange(event.target.value)
-                        }
-                        onKeyDown={(event) => {
-                          if (event.key === 'Escape') {
-                            serverDialog.onRenameServerNameChange(serverDialog.currentServerName);
-                            setIsEditingServerName(false);
-                          }
-                        }}
-                      />
-                      <button
-                        className={styles.textAction}
-                        type="submit"
-                        disabled={serverDialog.isSubmitting}
-                      >
-                        保存
-                      </button>
-                    </form>
-                  ) : (
-                    <button
-                      className={styles.displayNameButton}
-                      type="button"
-                      onClick={() => {
-                        serverDialog.onRenameServerNameChange(serverDialog.currentServerName);
-                        setIsEditingServerName(true);
-                      }}
-                    >
-                      <span className={styles.displayNameText}>
-                        {serverDialog.currentServerName}
-                      </span>
-                    </button>
-                  )}
-                  <div className={styles.serverIconActions}>
-                    <button
-                      className={styles.textAction}
-                      type="button"
-                      onClick={() => serverAvatarFileRef.current?.click()}
-                    >
-                      上传头像
-                    </button>
-                    {group?.serverAvatarUrl ? (
-                      <>
-                        <span className={styles.actionSep}>·</span>
-                        <button
-                          className={styles.textAction}
-                          type="button"
-                          disabled={isDeletingServerIcon}
-                          onClick={handleDeleteServerIcon}
-                        >
-                          {isDeletingServerIcon ? '删除中...' : '移除'}
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              <div className={styles.divider} />
-
-              <div className={styles.statsGrid}>
-                <div className={styles.statItem}>
-                  <span className={styles.statValue}>
-                    {serverDialog.categoryStats?.activeGroupCount ?? 0}
-                  </span>
-                  <span className={styles.statLabel}>活跃</span>
-                </div>
-                <div className={styles.statItem}>
-                  <span className={styles.statValue}>
-                    {serverDialog.categoryStats?.archivedGroupCount ?? 0}
-                  </span>
-                  <span className={styles.statLabel}>归档</span>
-                </div>
-                <div className={styles.statItem}>
-                  <span className={styles.statValue}>
-                    {serverDialog.categoryStats?.groupCount ?? 0}
-                  </span>
-                  <span className={styles.statLabel}>总数</span>
-                </div>
-              </div>
-
-              {isSuperAdmin ? (
-                <>
-                  <div className={styles.divider} />
-                  <button
-                    className={`${styles.button} ${isArchived ? styles.buttonGhost : styles.buttonDanger}`}
-                    type="button"
-                    onClick={() => onArchiveServer?.(serverDialog.currentServerId)}
-                  >
-                    {isArchived ? '取消归档 Server' : '归档此 Server'}
-                  </button>
-                </>
-              ) : null}
-            </div>
-          )}
-        </DialogFrame>
-      ) : null}
+      {serverDialog.isOpen && (
+        <WorkspaceServerDialog
+          key={serverDialog.currentServerId}
+          serverDialog={serverDialog}
+          accessToken={resolvedAccessToken}
+          avatarUrl={group?.serverAvatarUrl}
+          isArchived={Boolean(group?.categoryArchivedAt)}
+          isSuperAdmin={isSuperAdmin}
+          onArchiveServer={onArchiveServer}
+          onServerAvatarUploaded={onServerAvatarUploaded}
+          onShowNotice={onShowNotice}
+        />
+      )}
 
       {createChannelDialog.isOpen ? (
         <DialogFrame
@@ -910,23 +653,6 @@ export function WorkspaceDialogs({
             </section>
           </div>
         </DialogFrame>
-      ) : null}
-
-      {serverCropFile ? (
-        <LazyAvatarCropDialog
-          file={serverCropFile}
-          onSave={handleServerCropSave}
-          onCancel={() => setServerCropFile(null)}
-        />
-      ) : null}
-
-      {isServerIconPickerOpen ? (
-        <ServerIconPickerDialog
-          serverName={serverDialog.currentServerName}
-          isSaving={isSavingServerIcon}
-          onCancel={() => setIsServerIconPickerOpen(false)}
-          onSave={handleServerIconSave}
-        />
       ) : null}
 
       {userCropFile ? (

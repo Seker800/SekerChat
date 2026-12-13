@@ -1,12 +1,11 @@
 import {
-  fileKey,
   type EditorState,
   createEditorState,
-  uniqueAttachments,
   isDownloadableAttachment,
 } from './article-editor/subscriptionEditorState';
-import { useUploadSignal } from '../../hooks/useUploadSignal';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { SubscriptionEditor } from './article-editor/SubscriptionEditor';
+import { formatStatus } from './article-editor/subscriptionFormat';
+import { useEffect, useMemo, useState } from 'react';
 import { IconPaperclip, IconPinFilled } from '@tabler/icons-react';
 import {
   useMutation,
@@ -16,42 +15,25 @@ import {
   type InfiniteData,
 } from '@tanstack/react-query';
 import { downloadFile } from '../../lib/api-core';
-import { uploadFileViaMultipart } from '../../lib/multipart-upload';
 import {
-  createSubscriptionDraft,
   recordSubscriptionView,
   deleteSubscriptionPost,
-  getSubscriptionAttachmentViewUrl,
   getSubscriptionPost,
   listManageableSubscriptionPosts,
   listSubscriptionPosts,
-  publishSubscriptionPost,
   setSubscriptionPostPinned,
   subscriptionAttachmentContentUrl,
-  updateSubscriptionPost,
   withdrawSubscriptionPost,
-  type SubscriptionAttachment,
   type SubscriptionPost,
-  type SubscriptionPostInput,
   type SubscriptionPostSummary,
 } from '../../lib/subscriptions-api';
 import { SubscriptionMarkdown } from './SubscriptionMarkdown';
 import { Avatar } from '../shared/Avatar';
 import { userDisplayName } from '../../lib/users-api';
 import { FileAttachmentCard } from './FileAttachmentCard';
-import { SubscriptionDraftController } from './article-editor/SubscriptionDraftController';
 import styles from './DmSubscriptionPage.module.css';
 
-const SubscriptionArticleEditor = lazy(() => import('./article-editor/SubscriptionArticleEditor'));
-
 const DEFAULT_ATTACHMENT_MAX_MB = 5 * 1024;
-
-function formatBytes(value: number): string {
-  if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(2)} GB`;
-  if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toFixed(1)} MB`;
-  if (value >= 1024) return `${(value / 1024).toFixed(1)} KB`;
-  return `${value} B`;
-}
 
 const publicationDate = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
@@ -66,12 +48,6 @@ function formatDate(value: string | null): string {
   return publicationDate.format(new Date(value));
 }
 
-function formatStatus(status: SubscriptionPost['status']): string {
-  if (status === 'PUBLISHED') return '已发布';
-  if (status === 'WITHDRAWN') return '已撤回';
-  return '草稿';
-}
-
 interface DmSubscriptionPageProps {
   accessToken: string;
   canManage: boolean;
@@ -84,16 +60,18 @@ export function DmSubscriptionPage({
   attachmentMaxMB = DEFAULT_ATTACHMENT_MAX_MB,
 }: DmSubscriptionPageProps) {
   const queryClient = useQueryClient();
-  const getUploadSignal = useUploadSignal();
-  const attachmentInputRef = useRef<HTMLInputElement>(null);
-  const editorRef = useRef<EditorState | null>(null);
-  const draftControllerRef = useRef<SubscriptionDraftController | null>(null);
-  const lastSavedSnapshotRef = useRef('');
-  const imageUploadReservationsRef = useRef(0);
   const [selectedPostId, setSelectedPostId] = useState('');
   const [editor, setEditor] = useState<EditorState | null>(null);
-  const [showManage, setShowManage] = useState(false);
-  const [isDownloadAttachmentDragActive, setIsDownloadAttachmentDragActive] = useState(false);
+  const [manageOpen, setShowManage] = useState(false);
+  const showManage = canManage && manageOpen;
+  useEffect(() => {
+    if (!canManage) {
+      setShowManage(false);
+      setEditor(null);
+      queryClient.removeQueries({ queryKey: ['subscriptions', 'manage'] });
+    }
+  }, [canManage, queryClient]);
+  const openEditor = (post?: SubscriptionPost | null) => setEditor(createEditorState(post));
 
   const postsQuery = useInfiniteQuery({
     queryKey: ['subscriptions'],
@@ -105,7 +83,7 @@ export function DmSubscriptionPage({
   const detailQuery = useQuery({
     queryKey: ['subscriptions', 'detail', selectedPostId],
     queryFn: () => getSubscriptionPost(accessToken, selectedPostId),
-    enabled: Boolean(selectedPostId),
+    enabled: Boolean(selectedPostId) && !editor,
     staleTime: 5_000,
   });
   const manageQuery = useInfiniteQuery({
@@ -113,7 +91,7 @@ export function DmSubscriptionPage({
     queryFn: ({ pageParam }) => listManageableSubscriptionPosts(accessToken, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: canManage && showManage,
+    enabled: showManage && !editor && !selectedPostId,
     staleTime: 5_000,
   });
   const refresh = async () => {
@@ -137,7 +115,6 @@ export function DmSubscriptionPage({
   const manageItems = manageQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const selectedPost = detailQuery.data ?? null;
   const attachmentMaxBytes = attachmentMaxMB * 1024 * 1024;
-  editorRef.current = editor;
 
   const viewMutation = useMutation({
     mutationFn: (postId: string) => recordSubscriptionView(accessToken, postId),
@@ -188,241 +165,21 @@ export function DmSubscriptionPage({
     postActionMutation.mutate({ kind: 'delete', post });
   };
 
-  const snapshotKey = (input: SubscriptionPostInput) => JSON.stringify(input);
-
-  const openEditor = (post?: SubscriptionPost | null) => {
-    const initialState = createEditorState(post);
-    const controller = new SubscriptionDraftController({
-      draftId: initialState.draftId,
-      create: (input) => createSubscriptionDraft(accessToken, input),
-      update: (draftId, input) => updateSubscriptionPost(accessToken, draftId, input),
-      onSaved: (savedPost) => {
-        if (draftControllerRef.current !== controller) return;
-        setEditor((current) =>
-          current
-            ? {
-                ...current,
-                post: savedPost,
-                draftId: savedPost.id,
-                attachments: uniqueAttachments([...current.attachments, ...savedPost.attachments]),
-              }
-            : current,
-        );
-      },
-    });
-    draftControllerRef.current = controller;
-    lastSavedSnapshotRef.current = snapshotKey(initialState.input);
-    imageUploadReservationsRef.current = 0;
-    setIsDownloadAttachmentDragActive(false);
-    setEditor(initialState);
-  };
-
-  const queueDownloadAttachments = (incomingFiles: File[]) => {
-    setEditor((current) => {
-      if (!current || current.isBusy || incomingFiles.length === 0) return current;
-      const availableSlots = Math.max(0, 5 - current.attachments.length);
-      const queuedFiles = new Map(current.files.map((file) => [fileKey(file), file]));
-      for (const file of incomingFiles) queuedFiles.set(fileKey(file), file);
-      return {
-        ...current,
-        files: [...queuedFiles.values()].slice(0, availableSlots),
-        error: '',
-      };
-    });
-  };
-
-  const persistEditorInput = async (input: SubscriptionPostInput): Promise<string> => {
-    const controller = draftControllerRef.current;
-    if (!controller) throw new Error('文章编辑会话已结束。');
-    const key = snapshotKey(input);
-    setEditor((current) => (current ? { ...current, saveStatus: 'saving' } : current));
-    try {
-      const draftId = await controller.ensureDraft(input);
-      lastSavedSnapshotRef.current = key;
-      setEditor((current) =>
-        current
-          ? {
-              ...current,
-              saveStatus: snapshotKey(current.input) === key ? 'saved' : 'idle',
-            }
-          : current,
-      );
-      return draftId;
-    } catch (error) {
-      setEditor((current) =>
-        current
-          ? {
-              ...current,
-              saveStatus: 'error',
-              error: error instanceof Error ? error.message : '草稿保存失败。',
-            }
-          : current,
-      );
-      throw error;
-    }
-  };
-
-  const closeEditor = async () => {
-    const current = editorRef.current;
-    if (!current || current.isBusy) return;
-    if (snapshotKey(current.input) !== lastSavedSnapshotRef.current) {
-      try {
-        await persistEditorInput(current.input);
-      } catch {
-        return;
-      }
-    }
-    draftControllerRef.current = null;
-    setIsDownloadAttachmentDragActive(false);
-    setEditor(null);
-  };
-
-  useEffect(() => {
-    if (!editor) return undefined;
-    const input = editor.input;
-    if (snapshotKey(input) === lastSavedSnapshotRef.current) return undefined;
-    const timeout = window.setTimeout(() => {
-      void persistEditorInput(input).catch(() => undefined);
-    }, 800);
-    return () => window.clearTimeout(timeout);
-  }, [editor?.input]);
-
-  const uploadEditorFile = async (
-    targetId: string,
-    file: File,
-    usage: SubscriptionAttachment['usage'],
-  ): Promise<SubscriptionAttachment> => {
-    const key = fileKey(file);
-    const result = await uploadFileViaMultipart(
-      accessToken,
-      'SUBSCRIPTION_ATTACHMENT',
-      targetId,
-      file,
-      (progress) => {
-        setEditor((latest) =>
-          latest
-            ? { ...latest, progress: { ...latest.progress, [key]: progress.percent } }
-            : latest,
-        );
-      },
-      getUploadSignal(),
-      { subscriptionUsage: usage },
-    );
-    if (result.finalized.kind !== 'SUBSCRIPTION_ATTACHMENT') {
-      throw new Error('附件上传结果不正确。');
-    }
-    const attachment = result.finalized.attachment;
-    setEditor((latest) => {
-      if (!latest) return latest;
-      const uploadedFileKeys = new Set(latest.uploadedFileKeys);
-      uploadedFileKeys.add(key);
-      return {
-        ...latest,
-        uploadedFileKeys,
-        attachments: uniqueAttachments([...latest.attachments, attachment]),
-      };
-    });
-    return attachment;
-  };
-
-  const uploadEditorImage = async (file: File): Promise<string> => {
-    const current = editorRef.current;
-    if (!current) throw new Error('文章编辑会话已结束。');
-    if (!file.type.startsWith('image/')) {
-      throw new Error('请选择图片文件。');
-    }
-    if (file.size > attachmentMaxBytes) {
-      throw new Error(`“${file.name}”超过 ${formatBytes(attachmentMaxBytes)} 限制。`);
-    }
-    if (
-      current.attachments.length + current.files.length + imageUploadReservationsRef.current >=
-      5
-    ) {
-      throw new Error('每篇内容最多 5 个附件。');
-    }
-    imageUploadReservationsRef.current += 1;
-    setEditor((latest) => (latest ? { ...latest, isBusy: true, error: '' } : latest));
-    try {
-      const targetId = await persistEditorInput(current.input);
-      const attachment = await uploadEditorFile(targetId, file, 'INLINE_IMAGE');
-      return `attachment://${attachment.id}`;
-    } catch (error) {
-      setEditor((latest) =>
-        latest
-          ? {
-              ...latest,
-              error: error instanceof Error ? error.message : '图片上传失败。',
-            }
-          : latest,
-      );
-      throw error;
-    } finally {
-      imageUploadReservationsRef.current -= 1;
-      setEditor((latest) =>
-        latest
-          ? {
-              ...latest,
-              isBusy: imageUploadReservationsRef.current > 0,
-            }
-          : latest,
-      );
-    }
-  };
-
-  const submitEditor = async () => {
-    if (!editor || editor.isBusy) return;
-    const title = editor.input.title.trim();
-    if (!title) {
-      setEditor({ ...editor, error: '请填写标题。' });
-      return;
-    }
-    const oversized = editor.files.find((file) => file.size > attachmentMaxBytes);
-    if (oversized) {
-      setEditor({
-        ...editor,
-        error: `“${oversized.name}”超过 ${formatBytes(attachmentMaxBytes)} 限制。`,
-      });
-      return;
-    }
-    if (editor.files.length + editor.attachments.length > 5) {
-      setEditor({ ...editor, error: '每篇内容最多 5 个附件。' });
-      return;
-    }
-
-    setEditor({ ...editor, isBusy: true, error: '' });
-    try {
-      const targetId = await persistEditorInput(editor.input);
-      for (const file of editor.files) {
-        if (editor.uploadedFileKeys.has(fileKey(file))) continue;
-        await uploadEditorFile(targetId, file, 'DOWNLOADABLE_FILE');
-      }
-      if (!editor.post || editor.post.status === 'DRAFT') {
-        await publishSubscriptionPost(accessToken, targetId);
-      }
-      draftControllerRef.current = null;
-      setIsDownloadAttachmentDragActive(false);
-      setEditor(null);
-      await refresh();
-      if (editor.post?.status === 'PUBLISHED') {
-        setSelectedPostId(targetId);
-      }
-    } catch (error) {
-      setEditor((current) =>
-        current
-          ? {
-              ...current,
-              isBusy: false,
-              error: error instanceof Error ? error.message : '发布失败，请重试。',
-            }
-          : current,
-      );
-    }
-  };
-
-  if (editor) {
+  if (editor && canManage) {
     return (
       <section className={styles.page} data-testid="article-page">
-        {renderEditor()}
+        <SubscriptionEditor
+          key={editor.sessionKey}
+          initial={editor}
+          accessToken={accessToken}
+          attachmentMaxBytes={attachmentMaxBytes}
+          onClose={() => setEditor(null)}
+          onSubmitted={async (publishedId) => {
+            setEditor(null);
+            await refresh();
+            if (publishedId) setSelectedPostId(publishedId);
+          }}
+        />
       </section>
     );
   }
@@ -551,163 +308,6 @@ export function DmSubscriptionPage({
             </section>
           </article>
         ) : null}
-      </section>
-    );
-  }
-
-  function renderEditor() {
-    if (!editor) return null;
-    const submitLabel = editor.post && editor.post.status !== 'DRAFT' ? '保存修改' : '发布文章';
-    return (
-      <section className={styles.editorPanel} aria-label="文章编辑器">
-        <header className={styles.editorTopbar} data-testid="article-editor-action-bar">
-          <div className={styles.editorIdentity}>
-            <button
-              type="button"
-              className={styles.editorBackButton}
-              onClick={() => void closeEditor()}
-            >
-              ← 返回
-            </button>
-            <div>
-              <span>{editor.post ? formatStatus(editor.post.status) : '草稿'}</span>
-              <h2>{editor.post ? '编辑文章' : '新建文章'}</h2>
-            </div>
-          </div>
-          <div className={styles.editorHeaderActions}>
-            <span aria-live="polite">
-              {editor.saveStatus === 'saving' ? '正在保存…' : null}
-              {editor.saveStatus === 'saved' ? '草稿已保存' : null}
-              {editor.saveStatus === 'error' ? '保存失败' : null}
-            </span>
-            <button
-              type="button"
-              className={styles.primaryButton}
-              disabled={editor.isBusy}
-              onClick={() => void submitEditor()}
-            >
-              {editor.isBusy ? '处理中…' : submitLabel}
-            </button>
-          </div>
-        </header>
-        <div className={styles.editorWorkspace}>
-          <main className={styles.editorDocument}>
-            <label className={styles.documentTitleField}>
-              <span>标题</span>
-              <input
-                value={editor.input.title}
-                placeholder="输入文章标题"
-                onChange={(event) =>
-                  setEditor({
-                    ...editor,
-                    input: { ...editor.input, title: event.target.value },
-                  })
-                }
-                maxLength={160}
-              />
-            </label>
-            <div className={styles.articleEditorField}>
-              <Suspense fallback={<div className={styles.editorLoading}>正在加载编辑器…</div>}>
-                <SubscriptionArticleEditor
-                  documentKey={editor.sessionKey}
-                  initialMarkdown={editor.input.body}
-                  disabled={editor.isBusy}
-                  onMarkdownChange={(body) =>
-                    setEditor((current) =>
-                      current
-                        ? {
-                            ...current,
-                            input: { ...current.input, body },
-                          }
-                        : current,
-                    )
-                  }
-                  uploadImage={uploadEditorImage}
-                  resolveImageUrl={async (attachmentId) => {
-                    const result = await getSubscriptionAttachmentViewUrl(
-                      accessToken,
-                      attachmentId,
-                    );
-                    return result.url;
-                  }}
-                />
-              </Suspense>
-            </div>
-          </main>
-
-          <aside className={styles.publishSettings} role="region" aria-label="发布设置">
-            <section>
-              <h3>下载附件</h3>
-              <p>
-                提供给读者单独下载的文件，最多 5 个，单文件最大 {formatBytes(attachmentMaxBytes)}。
-              </p>
-              <button
-                type="button"
-                className={`${styles.addAttachmentButton} ${
-                  isDownloadAttachmentDragActive ? styles.addAttachmentButtonDragActive : ''
-                }`}
-                data-workspace-file-drop="local"
-                onClick={() => attachmentInputRef.current?.click()}
-                onDragEnter={(event) => {
-                  if (!Array.from(event.dataTransfer.types).includes('Files')) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setIsDownloadAttachmentDragActive(true);
-                }}
-                onDragOver={(event) => {
-                  if (!Array.from(event.dataTransfer.types).includes('Files')) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  event.dataTransfer.dropEffect = 'copy';
-                  setIsDownloadAttachmentDragActive(true);
-                }}
-                onDragLeave={(event) => {
-                  if (!Array.from(event.dataTransfer.types).includes('Files')) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  const nextTarget = event.relatedTarget;
-                  if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget))
-                    return;
-                  setIsDownloadAttachmentDragActive(false);
-                }}
-                onDrop={(event) => {
-                  if (!Array.from(event.dataTransfer.types).includes('Files')) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setIsDownloadAttachmentDragActive(false);
-                  queueDownloadAttachments(Array.from(event.dataTransfer.files));
-                }}
-              >
-                <IconPaperclip size={16} aria-hidden="true" />
-                {isDownloadAttachmentDragActive ? '松开添加为下载附件' : '选择下载附件'}
-              </button>
-              <input
-                ref={attachmentInputRef}
-                className={styles.hiddenFileInput}
-                type="file"
-                multiple
-                onChange={(event) => {
-                  queueDownloadAttachments(Array.from(event.target.files ?? []));
-                  event.currentTarget.value = '';
-                }}
-              />
-              <small>正文图片请粘贴或拖入左侧正文；这里选择的文件会作为下载附件。</small>
-              {editor.attachments.filter(isDownloadableAttachment).map((attachment) => (
-                <div key={attachment.id} className={styles.uploadRow}>
-                  <span>{attachment.originalName}</span>
-                  <span>已上传</span>
-                </div>
-              ))}
-              {editor.files.map((file) => (
-                <div key={fileKey(file)} className={styles.uploadRow}>
-                  <span>{file.name}</span>
-                  <span>{editor.progress[fileKey(file)] ?? 0}%</span>
-                </div>
-              ))}
-            </section>
-            {editor.error ? <div className={styles.error}>{editor.error}</div> : null}
-          </aside>
-        </div>
       </section>
     );
   }
@@ -848,7 +448,6 @@ export function DmSubscriptionPage({
           加载更多文章
         </button>
       ) : null}
-      {editor ? renderEditor() : null}
     </section>
   );
 }

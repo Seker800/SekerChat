@@ -493,10 +493,12 @@ export function useWorkspaceShellModel({
         try {
           await leaveGroup(accessToken, selectedGroupId);
           dialogs.pushNotice('success', '已退出频道。');
-          await discoverableQuery.refetch();
-          await groupsQuery.refetch();
-          if (mode === 'dm') await serversQuery.refetch();
-          await serverDirectoryQuery.refetch();
+          await Promise.all([
+            groupsQuery.refetch(),
+            mode === 'dm' && serversQuery.refetch(),
+            hasFullAccess && mode === 'server' && selectedServerId && discoverableQuery.refetch(),
+            hasFullAccess && mode === 'server' && serverDirectoryQuery.refetch(),
+          ]);
           // Navigate to next group in same server, fallback to any other
           const sameServer = groups.find(
             (group) => group.id !== selectedGroupId && group.serverId === selectedServerId,
@@ -514,6 +516,8 @@ export function useWorkspaceShellModel({
     groupsQuery,
     dialogs,
     discoverableQuery,
+    hasFullAccess,
+    mode,
     navigation,
     selectedGroupId,
     selectedServerId,
@@ -653,7 +657,7 @@ export function useWorkspaceShellModel({
     refreshGroupList,
     refreshServerList: () => {
       void serversQuery.refetch();
-      void serverDirectoryQuery.refetch();
+      if (hasFullAccess && mode === 'server') void serverDirectoryQuery.refetch();
     },
     requestedGroupId,
     selectedGroupQuery,
