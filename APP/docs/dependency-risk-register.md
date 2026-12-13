@@ -1,24 +1,10 @@
-# Dependency risk register
+# 依赖风险登记
 
-This register documents narrowly accepted dependency advisories. The CI gate fails if an entry changes or if
-any additional high/critical vulnerability appears.
+2026-12-13 本地复核。当前没有高危例外。CI 对全部依赖执行高危门禁，对运行时依赖从低危开始拦截，并运行兼容性测试。
 
-## GHSA-ggr8-5vv4-36mx
+| 风险 | 处理 | 移除覆盖的条件 |
+|---|---|---|
+| [Prisma 配置合并](https://github.com/advisories/GHSA-ggr8-5vv4-36mx) | 限定 @prisma/config 6.19.3 使用 deepmerge-ts 8.0.2，移除旧例外。验证配置加载、迁移和客户端生成 | 升级父依赖后检查锁文件、运行时审计和配置加载 |
+| [数学公式渲染](https://github.com/advisories/GHSA-238p-pmpm-9mq7) | micromark-extension-math 3.1.0 与编辑器共用 KaTeX 0.19.1，验证行内和块级公式 | 父依赖原生支持修复版，编辑器及公式回归通过 |
 
-- Status: temporarily accepted
-- Affected chain: `prisma -> @prisma/config -> deepmerge-ts@7.1.5`
-- Impact: stack exhaustion when recursively merging a cyclic object graph
-- Exposure: Prisma configuration and migration tooling; application HTTP input is not passed to this merge API
-- Current constraint: installed Prisma 6.19.3 pins `deepmerge-ts@7.1.5`; the audit recommends Prisma 7.10.1, a major upgrade requiring its own compatibility and migration validation.
-- Unsafe automated fix: `npm audit fix --force` proposes downgrading Prisma to 6.12.0
-- Compensating controls: migration/configuration is maintainer-controlled; CI accepts only this exact advisory
-  chain and rejects all other High/Critical findings
-- Removal condition: upgrade when Prisma publishes a compatible release using `deepmerge-ts>=8.0.0`, then delete
-  this exception and restore a zero-exception audit gate
-- Reviewed: 2026-10-22 against the installed lockfile and GHSA advisory; HTTP input still cannot supply recursive configuration object graphs.
-- Review by: 2026-11-21, or immediately when upgrading Prisma.
-- The existing audit gate remains restricted to this exact chain; Markdown and Vite advisories are fixed by compatible patch upgrades rather than added to the exception.
-- 2026-10-23 release preparation: upgraded the locked DOMPurify dependency from 3.4.13 to 3.4.17, the upstream patch for the newly reported sanitization advisories. No additional audit exception was added.
-- 2026-11-25 release preparation: added a root npm override for `effect@3.22.1`, the upstream patch for GHSA-7589-6fvf-x4pw (ReDoS in `Schema.TemplateLiteral`). The lockfile now resolves the Prisma CLI chain to 3.22.1 and the audit gate again accepts only GHSA-ggr8-5vv4-36mx.
-
-Reference: [GitHub Advisory GHSA-ggr8-5vv4-36mx](https://github.com/advisories/GHSA-ggr8-5vv4-36mx)
+覆盖限定在上述父依赖版本。升级后如果再次引入旧版本，运行时审计会失败。全量审计仍报告开发工具链的 glob 和 minimatch 中危告警，涉及 Electron 打包、类型及静态分析工具。不要用全局跨主版本覆盖替换旧式调用接口。
