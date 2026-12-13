@@ -15,11 +15,16 @@ export async function validateObjectMime(
   const { stream } = await files.getStreamFromS3(objectKey, 'bytes=0-511');
   const chunks: Buffer[] = [];
   let remaining = 512;
-  for await (const chunk of stream) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    chunks.push(bytes.subarray(0, remaining));
-    remaining -= bytes.length;
-    if (remaining <= 0) break;
+  try {
+    for await (const chunk of stream) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      chunks.push(bytes.subarray(0, remaining));
+      remaining -= bytes.length;
+      if (remaining <= 0) break;
+    }
+  } finally {
+    // A live HTTP response may outlast an early iterator return.
+    if (!stream.destroyed && !stream.readableEnded) stream.destroy();
   }
   if (remaining === 512) throw new Error('Empty object header');
   const head = Buffer.concat(chunks);

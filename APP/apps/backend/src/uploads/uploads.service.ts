@@ -658,7 +658,7 @@ export class UploadsService {
   }
 
   async abortUpload(userId: string, sessionId: string) {
-    const session = await this.sessions.getSessionOrThrow(sessionId, userId);
+    const session = await this.sessions.getAbortSessionOrThrow(sessionId, userId);
     if (session.status === UploadSessionStatus.ABORTED) {
       return {
         uploadSessionId: session.id,

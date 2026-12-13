@@ -41,3 +41,18 @@ test('header validation stops consuming after 512 bytes even when storage ignore
   assert.ok(read <= 2);
   assert.equal(stream.destroyed, true);
 });
+
+test('explicitly closes an HTTP-like stream that stays open on iterator return', async () => {
+  const stream = new Readable({
+    read() { this.push(Buffer.alloc(512)); },
+    autoDestroy: false,
+  });
+  const iterator = stream.iterator({ destroyOnReturn: false });
+  stream[Symbol.asyncIterator] = () => iterator;
+  await validateObjectMime(
+    { getStreamFromS3: async () => ({ stream } as never) },
+    'key',
+    'application/octet-stream',
+  );
+  assert.equal(stream.destroyed, true);
+});
