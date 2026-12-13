@@ -36,8 +36,21 @@ class ActiveGroupTracker {
     private val _groupId = MutableStateFlow<String?>(null)
     val groupId: StateFlow<String?> = _groupId.asStateFlow()
 
+    private var owner: Any? = null
+
+    @Synchronized
     fun set(groupId: String?) {
+        owner = null
         _groupId.value = groupId
+    }
+
+    /** An outgoing screen can pause after its replacement has already resumed. */
+    @Synchronized
+    fun enter(groupId: String): () -> Unit {
+        val token = Any()
+        owner = token
+        _groupId.value = groupId
+        return { synchronized(this) { if (owner === token) set(null) } }
     }
 }
 

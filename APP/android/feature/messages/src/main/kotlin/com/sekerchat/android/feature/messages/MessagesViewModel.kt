@@ -14,6 +14,8 @@ import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.data.TimelineItem
 import com.sekerchat.android.core.model.GroupMember
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,17 +64,22 @@ class MessagesViewModel(
     val state: StateFlow<MessagesUiState> = _state.asStateFlow()
 
     private val history = MessageHistory()
-    private var lastRefreshAtMs = 0L
+    private var observers: Job? = null
+    private var releaseGroup: (() -> Unit)? = null
 
     init {
-        _state.value = _state.value.copy(
-            currentUserId = currentUserId,
-        )
-        activeGroup.set(groupId)
+        _state.value = MessagesUiState(currentUserId = currentUserId, draft = drafts.get(groupId))
+    }
 
-        _state.value = _state.value.copy(draft = drafts.get(groupId))
+    fun enterScreen() {
+        if (observers != null) return
+        releaseGroup = activeGroup.enter(groupId)
+        observers = viewModelScope.launch { observeConversation() }
+        refresh()
+    }
 
-        viewModelScope.launch {
+    private fun CoroutineScope.observeConversation() {
+        launch {
             groups.observeGroup(groupId).collect { group ->
                 _state.value = _state.value.copy(
                     groupName = group?.name.orEmpty(),
@@ -82,7 +89,7 @@ class MessagesViewModel(
             }
         }
 
-        viewModelScope.launch {
+        launch {
             history.anchor.collectLatest { anchor ->
                 messages.observeTimeline(groupId, anchor).collect { window ->
                     history.onWindow(window)
@@ -97,7 +104,7 @@ class MessagesViewModel(
             }
         }
 
-        viewModelScope.launch {
+        launch {
             state.map { it.items }
                 .distinctUntilChanged()
                 .map { items ->
@@ -110,8 +117,6 @@ class MessagesViewModel(
                     if (sequence != null) messages.advanceReadCursor(groupId, sequence)
                 }
         }
-
-        refresh()
     }
 
     /**
@@ -121,17 +126,16 @@ class MessagesViewModel(
      * manual sync (or coming back to the screen) must always be able to rebuild the list.
      */
     fun refresh() {
-        val now = System.currentTimeMillis()
-        // 进入页面时的 init 同步和随后的 ON_RESUME 会前后脚各来一次，合并成一次请求。
-        if (_state.value.syncing || now - lastRefreshAtMs < REFRESH_COALESCE_MS) return
-        lastRefreshAtMs = now
+        if (_state.value.syncing || observers == null) return
         viewModelScope.launch {
             _state.value = _state.value.copy(syncing = true, error = null)
             val result = runCatching { messages.refreshLatest(groupId) }
             result.onSuccess { cursor ->
                 history.onRefresh(cursor)
                 _state.value = _state.value.copy(canLoadOlder = history.hasMore, historyFailed = false)
-                runCatching { groups.markRead(groupId) }.onFailure { if (it is CancellationException) throw it }
+                if (observers != null) {
+                    runCatching { groups.markRead(groupId) }.onFailure { if (it is CancellationException) throw it }
+                }
             }
             _state.value = result.exceptionOrNull()?.let { error ->
                 if (error is CancellationException) throw error
@@ -265,11 +269,14 @@ class MessagesViewModel(
     }
 
     fun leaveScreen() {
-        activeGroup.set(null)
+        observers?.cancel()
+        observers = null
+        releaseGroup?.invoke()
+        releaseGroup = null
     }
 
     override fun onCleared() {
-        activeGroup.set(null)
+        leaveScreen()
         super.onCleared()
     }
 }
@@ -290,6 +297,3 @@ fun messagesViewModelFactory(
             groupId = groupId,
         ) as T
 }
-
-/** Same-request entry sync and resume sync collapse into one round trip. */
-private const val REFRESH_COALESCE_MS = 1_000L

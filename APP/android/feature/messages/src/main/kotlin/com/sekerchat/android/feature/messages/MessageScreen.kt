@@ -54,8 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
@@ -92,7 +91,10 @@ fun MessageScreen(
     val listState = rememberLazyListState()
 
     // 回到聊天页（含从后台回来）时补拉一次最新消息，避免断线期间的消息一直不出现。
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.enterScreen()
+        onPauseOrDispose { viewModel.leaveScreen() }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
