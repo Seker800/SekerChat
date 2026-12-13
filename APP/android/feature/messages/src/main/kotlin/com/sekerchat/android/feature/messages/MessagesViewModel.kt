@@ -4,6 +4,11 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sekerchat.android.core.data.DraftStore
+import com.sekerchat.android.core.data.ActiveGroupTracker
+import com.sekerchat.android.core.data.GroupsRepository
+import com.sekerchat.android.core.data.MessagesRepository
+import com.sekerchat.android.core.data.FilesRepository
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.data.TimelineItem
@@ -42,7 +47,12 @@ data class MessagesUiState(
  * and keeps failed sends visible so they can be retried instead of silently disappearing.
  */
 class MessagesViewModel(
-    private val container: AppContainer,
+    currentUserId: String?,
+    private val drafts: DraftStore,
+    private val activeGroup: ActiveGroupTracker,
+    private val groups: GroupsRepository,
+    private val messages: MessagesRepository,
+    private val files: FilesRepository,
     private val groupId: String,
 ) : ViewModel() {
 
@@ -54,14 +64,14 @@ class MessagesViewModel(
 
     init {
         _state.value = _state.value.copy(
-            currentUserId = (container.session.state.value as? SessionState.LoggedIn)?.user?.id,
+            currentUserId = currentUserId,
         )
-        container.activeGroup.set(groupId)
+        activeGroup.set(groupId)
 
-        _state.value = _state.value.copy(draft = container.drafts.get(groupId))
+        _state.value = _state.value.copy(draft = drafts.get(groupId))
 
         viewModelScope.launch {
-            container.groups.observeGroup(groupId).collect { group ->
+            groups.observeGroup(groupId).collect { group ->
                 _state.value = _state.value.copy(
                     groupName = group?.name.orEmpty(),
                     muted = group?.notificationsMuted == true,
@@ -72,7 +82,7 @@ class MessagesViewModel(
 
         viewModelScope.launch {
             history.limit.collectLatest { limit ->
-                container.messages.observeTimeline(groupId, limit).collect { items ->
+                messages.observeTimeline(groupId, limit).collect { items ->
                     _state.value = _state.value.copy(items = items, loadingInitial = false)
                 }
             }
@@ -88,7 +98,7 @@ class MessagesViewModel(
                 }
                 .distinctUntilChanged()
                 .collect { sequence ->
-                    if (sequence != null) container.messages.advanceReadCursor(groupId, sequence)
+                    if (sequence != null) messages.advanceReadCursor(groupId, sequence)
                 }
         }
 
@@ -104,19 +114,19 @@ class MessagesViewModel(
     fun refresh() {
         val now = System.currentTimeMillis()
         // 进入页面时的 init 同步和随后的 ON_RESUME 会前后脚各来一次，合并成一次请求。
-        if (now - lastRefreshAtMs < REFRESH_COALESCE_MS) return
+        if (_state.value.syncing || now - lastRefreshAtMs < REFRESH_COALESCE_MS) return
         lastRefreshAtMs = now
         viewModelScope.launch {
             _state.value = _state.value.copy(syncing = true, error = null)
-            val result = runCatching { container.messages.refreshLatest(groupId) }
+            val result = runCatching { messages.refreshLatest(groupId) }
             result.onSuccess { cursor ->
                 history.onRefresh(cursor)
                 _state.value = _state.value.copy(canLoadOlder = history.hasMore)
-                runCatching { container.groups.markRead(groupId) }
+                runCatching { groups.markRead(groupId) }.onFailure { if (it is CancellationException) throw it }
             }
             _state.value = result.exceptionOrNull()?.let { error ->
                 if (error is CancellationException) throw error
-                Log.w("MessagesViewModel", "refreshLatest failed for $groupId", error)
+                Log.w("MessagesViewModel", "Refresh failed: ${error.javaClass.simpleName}")
                 _state.value.copy(
                     syncing = false,
                     loadingInitial = false,
@@ -131,11 +141,11 @@ class MessagesViewModel(
         viewModelScope.launch {
             _state.value = _state.value.copy(loadingOlder = true, historyFailed = false)
             try {
-                history.loadOlder { container.messages.loadOlder(groupId, it) }
+                history.loadOlder { messages.loadOlder(groupId, it) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Log.w("MessagesViewModel", "History fetch failed", error)
+                Log.w("MessagesViewModel", "History fetch failed: ${error.javaClass.simpleName}")
                 _state.value = _state.value.copy(historyFailed = true)
             } finally {
                 _state.value = _state.value.copy(loadingOlder = false, canLoadOlder = history.hasMore)
@@ -144,33 +154,34 @@ class MessagesViewModel(
     }
 
     fun updateDraft(text: String) {
-        container.drafts.set(groupId, text)
+        drafts.set(groupId, text)
         _state.value = _state.value.copy(draft = text)
     }
 
     fun sendText(text: String, replyToMessageId: String? = null) {
         val body = text.trim()
         if (body.isEmpty()) return
-        container.drafts.clear(groupId)
+        drafts.clear(groupId)
         _state.value = _state.value.copy(draft = "")
         // No "one at a time" guard: each send gets its own pending row, so quick successive
         // messages must not be dropped.
         viewModelScope.launch {
             _state.value = _state.value.copy(sending = true)
-            container.messages.sendText(groupId, body, replyToMessageId)
+            messages.sendText(groupId, body, replyToMessageId)
             _state.value = _state.value.copy(sending = false)
         }
     }
 
     fun retry(clientMessageId: String) {
-        viewModelScope.launch { container.messages.retry(clientMessageId) }
+        viewModelScope.launch { messages.retry(clientMessageId) }
     }
 
     fun edit(messageId: String, text: String) {
         if (text.isBlank()) return
         viewModelScope.launch {
-            runCatching { container.messages.editMessage(groupId, messageId, text) }
+            runCatching { messages.editMessage(groupId, messageId, text) }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     _state.value = _state.value.copy(error = error.message ?: "这条消息不能编辑。")
                 }
         }
@@ -178,8 +189,9 @@ class MessagesViewModel(
 
     fun revoke(messageId: String) {
         viewModelScope.launch {
-            runCatching { container.messages.revokeMessage(groupId, messageId) }
+            runCatching { messages.revokeMessage(groupId, messageId) }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     _state.value = _state.value.copy(error = error.message ?: "撤回失败。")
                 }
         }
@@ -187,29 +199,31 @@ class MessagesViewModel(
 
     /** Picks, uploads and sends one attachment, reporting progress in the composer area. */
     fun sendAttachment(uri: Uri) {
-        val file = container.files.describe(uri) ?: run {
+        val file = files.describe(uri) ?: run {
             _state.value = _state.value.copy(error = "读不到这个文件，请换一个。")
             return
         }
         viewModelScope.launch {
             _state.value = _state.value.copy(uploadLabel = "上传中 0%")
-            val result = container.files.upload(groupId, file) { sent, total ->
+            val result = files.upload(groupId, file) { sent, total ->
                 val percent = if (total <= 0) 0 else ((sent * 100) / total).toInt()
                 _state.value = _state.value.copy(uploadLabel = "上传中 $percent%")
             }
             _state.value = _state.value.copy(uploadLabel = null)
             result
                 .onSuccess { attachment ->
-                    container.messages.sendAttachment(
+                    messages.sendAttachment(
                         groupId = groupId,
                         fileId = attachment.id,
                         fileName = attachment.originalName,
                         kind = attachment.resolvedKind,
                     ).onFailure { error ->
+                        if (error is CancellationException) throw error
                         _state.value = _state.value.copy(error = error.message ?: "发送文件失败。")
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     _state.value = _state.value.copy(error = error.message ?: "上传失败。")
                 }
         }
@@ -220,11 +234,11 @@ class MessagesViewModel(
     }
 
     fun leaveScreen() {
-        container.activeGroup.set(null)
+        activeGroup.set(null)
     }
 
     override fun onCleared() {
-        container.activeGroup.set(null)
+        activeGroup.set(null)
         super.onCleared()
     }
 }
@@ -235,7 +249,15 @@ fun messagesViewModelFactory(
 ): androidx.lifecycle.ViewModelProvider.Factory = object : androidx.lifecycle.ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-        MessagesViewModel(container, groupId) as T
+        MessagesViewModel(
+            currentUserId = (container.session.state.value as? SessionState.LoggedIn)?.user?.id,
+            drafts = container.drafts,
+            activeGroup = container.activeGroup,
+            groups = container.groups,
+            messages = container.messages,
+            files = container.files,
+            groupId = groupId,
+        ) as T
 }
 
 /** Same-request entry sync and resume sync collapse into one round trip. */
