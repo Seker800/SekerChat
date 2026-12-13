@@ -14,6 +14,7 @@ import com.sekerchat.android.core.network.ServerAddress
 import com.sekerchat.android.core.network.SessionStore
 import com.sekerchat.android.core.network.apiCall
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +41,7 @@ class SessionManager(
     private val settings: SettingsStore,
     private val database: SekerChatDatabase,
     private val deviceName: String,
+    private val clearAccountData: suspend () -> Unit,
 ) {
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -71,16 +73,14 @@ class SessionManager(
             }
             val refreshed = withContext(Dispatchers.IO) { client.refreshBlocking() }
             if (!refreshed) {
-                store.clear()
-                _state.value = SessionState.LoggedOut
+                endSession()
                 return
             }
             try {
                 apiCall { client.api().currentUser() }
             } catch (second: ApiException) {
                 if (second.status == 401) {
-                    store.clear()
-                    _state.value = SessionState.LoggedOut
+                    endSession()
                 } else {
                     restoreFromCache()
                 }
@@ -162,6 +162,9 @@ class SessionManager(
     }
 
     private suspend fun finishSignIn(session: TokenSession) {
+        // Explicit authentication may switch accounts or servers after an expired login.
+        store.clear()
+        clearAccountData()
         store.saveTokens(session.accessToken, session.refreshToken)
         ensureAppDevice()
 
@@ -199,8 +202,16 @@ class SessionManager(
                 }
             }
         }
+        endSession()
+    }
+
+    private suspend fun endSession() = withContext(NonCancellable) {
         store.clear()
-        _state.value = SessionState.LoggedOut
+        try {
+            clearAccountData()
+        } finally {
+            _state.value = SessionState.LoggedOut
+        }
     }
 
     /** Applies a locally-updated profile (name, avatar, DND) without re-authenticating. */

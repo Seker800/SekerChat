@@ -17,6 +17,8 @@ class DraftStore {
         }
     }
 
+    fun clearAll() = synchronized(drafts) { drafts.clear() }
+
     fun clear(groupId: String) {
         synchronized(drafts) { drafts.remove(groupId) }
     }

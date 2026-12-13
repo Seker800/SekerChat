@@ -43,6 +43,7 @@ class AppContainer(context: Context) {
         settings = settings,
         database = database,
         deviceName = defaultDeviceName(),
+        clearAccountData = ::clearAccountData,
     )
 
     val groups: GroupsRepository = GroupsRepository(client, database.serverDao(), database.groupDao())
@@ -111,13 +112,19 @@ class AppContainer(context: Context) {
 
     suspend fun signOut() {
         stopRealtime()
+        session.signOut()
+    }
+
+    private suspend fun clearAccountData() {
+        stopRealtime()
+        drafts.clearAll()
+        activeGroup.set(null)
         withContext(Dispatchers.IO) {
+            remoteCache.clear()
             database.clearAllTables()
             files.clearDownloads()
-            remoteCache.clear()
             onSignOutCleanup()
         }
-        session.signOut()
     }
 
     /** Extra cleanup hook (image cache lives in the app layer) so it does not outlive the session. */

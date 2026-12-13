@@ -31,6 +31,9 @@ interface RemoteSnapshotDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(snapshot: RemoteSnapshotEntity)
 
+    @Query("DELETE FROM RemoteSnapshot WHERE key = :key")
+    suspend fun remove(key: String)
+
     @Query("DELETE FROM RemoteSnapshot")
     suspend fun clear()
 }
