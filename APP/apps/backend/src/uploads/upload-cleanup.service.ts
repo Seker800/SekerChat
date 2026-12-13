@@ -1,3 +1,4 @@
+import { MAX_FINALIZATION_ATTEMPTS } from './upload-limits';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma, SubscriptionAttachmentStatus, UploadSessionStatus } from '@prisma/client';
@@ -102,7 +103,7 @@ export class UploadCleanupService {
     const sessions = await this.prismaService.uploadSession.findMany({
       where: {
         status: UploadSessionStatus.FAILED,
-        finalizationAttempts: { gte: 10 },
+        finalizationAttempts: { gte: MAX_FINALIZATION_ATTEMPTS },
         updatedAt: { lt: cutoff },
       },
       select: {

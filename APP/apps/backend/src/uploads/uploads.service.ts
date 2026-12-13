@@ -1,10 +1,11 @@
 import { UploadSessions } from './upload-sessions';
-import { assertPartSize, parseCompletionParts, validatePartsCompleteness } from './multipart-parts';
-import { validateObjectMime } from './upload-mime';
+import { assertPartSize, parseCompletionParts } from './multipart-parts';
+import { UploadAssembly } from './upload-assembly';
+import { AlbumUploadInspection } from '../album/album-upload-inspection';
 import { createChatAttachment } from '../files/chat-attachment-upload';
 import { completeSubscriptionAttachment } from '../subscriptions/subscription-upload';
 import { validateAlbumUpload, createAlbumMedia } from '../album/album-upload';
-import { validateDriveUpload } from '../drive/drive-upload';
+import { createDriveUpload, validateDriveUpload } from '../drive/drive-upload';
 import type { Readable } from 'node:stream';
 import { WorkQueueSignals } from '../work-queues/work-queue-signals.service';
 import {
@@ -24,13 +25,11 @@ import {
   UploadKind,
   UploadSessionStatus,
 } from '@prisma/client';
-import { Buffer } from 'node:buffer';
 import { ArtifactRepository } from '../artifacts/artifact.repository';
 import { ArtifactStorageService } from '../artifacts/artifact-storage.service';
 import { ArtifactWorkflowService } from '../artifacts/artifact-workflow.service';
 import { FilesService } from '../files/files.service';
 import { previewJobForImage } from '../files/file-preview-state';
-import { ObjectSizeMismatchError } from '../files/object-size-mismatch.error';
 import { PrismaService } from '../prisma/prisma.service';
 import { FileUploadConfigService } from '../system-config/file-upload-config.service';
 import { PermissionService } from '../system-config/permission.service';
@@ -45,7 +44,7 @@ import {
   type UploadSessionRecord,
 } from './upload-session.types';
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
-import { UPLOAD_PART_SIZE_BYTES } from './upload-limits';
+import { MAX_FINALIZATION_ATTEMPTS, UPLOAD_PART_SIZE_BYTES } from './upload-limits';
 import { AlbumStorageService, type StoredThumbnails } from '../album/album-storage.service';
 import { AlbumRealtimePublisher } from '../album/album-realtime-publisher.service';
 import { DriveQuotaService } from '../drive/drive-quota.service';
@@ -84,6 +83,8 @@ export class UploadsService {
   private readonly artifactMaxUploadBytes = 10n * 1024n * 1024n * 1024n;
 
   private readonly sessions: UploadSessions;
+  private readonly assembly: UploadAssembly;
+  private readonly albumInspection: AlbumUploadInspection;
   constructor(
     private readonly prismaService: PrismaService,
     private readonly filesService: FilesService,
@@ -94,7 +95,7 @@ export class UploadsService {
     private readonly permissionService: PermissionService,
     private readonly subscriptionStorageService: SubscriptionStorageService,
     private readonly albumStorageService: AlbumStorageService,
-    private readonly albumVideoService: AlbumVideoService,
+    albumVideoService: AlbumVideoService,
     private readonly driveService: DriveService,
     private readonly driveStorageService: DriveStorageService,
     private readonly driveQuotaService: DriveQuotaService,
@@ -102,6 +103,8 @@ export class UploadsService {
     @Optional() private readonly realtime?: AlbumRealtimePublisher,
   ) {
     this.sessions = new UploadSessions(prismaService);
+    this.assembly = new UploadAssembly(prismaService, filesService);
+    this.albumInspection = new AlbumUploadInspection(albumStorageService, albumVideoService);
   }
 
   async initiateUpload(userId: string, dto: InitiateUploadDto) {
@@ -135,7 +138,6 @@ export class UploadsService {
       mimeType: dto.mimeType || 'application/octet-stream',
       size: sizeBigInt,
       objectKey,
-
       uploaderId: userId,
       groupId: group.id,
     });
@@ -152,7 +154,6 @@ export class UploadsService {
       mimeType,
       size: BigInt(dto.size),
       objectKey,
-
       uploaderId: userId,
     });
   }
@@ -177,7 +178,6 @@ export class UploadsService {
       mimeType,
       size: sizeBigInt,
       objectKey,
-
       uploaderId: userId,
       driveParentId: parentId,
     });
@@ -359,7 +359,10 @@ export class UploadsService {
     // Terminal failures also stop here: the assembled object may already be
     // gone, so retrying would fail on object storage instead of telling the
     // client to start a fresh upload.
-    if (session.status === UploadSessionStatus.FAILED && session.finalizationAttempts >= 10) {
+    if (
+      session.status === UploadSessionStatus.FAILED &&
+      session.finalizationAttempts >= MAX_FINALIZATION_ATTEMPTS
+    ) {
       throw new NotFoundException({
         code: 'UPLOAD_SESSION_ENDED',
         message: '上传会话已结束，请重新上传。',
@@ -368,194 +371,20 @@ export class UploadsService {
     if (!BUILT_IN_UPLOAD_KINDS.has(session.kind)) {
       throw new ServiceUnavailableException('上传目标暂时不可用。');
     }
-    if (parts.length < 1) {
-      throw new BadRequestException('至少要提供一个分片。');
-    }
-
-    // ── integrity validation: verify parts cover the expected file ──
-    const expectedPartCount = Math.max(1, Math.ceil(Number(session.size) / UPLOAD_PART_SIZE_BYTES));
-    const sortedParts = validatePartsCompleteness(parts, expectedPartCount);
-
-    await this.prismaService.uploadSession.updateMany({
-      where: {
-        id: session.id,
-        status: {
-          in: [
-            UploadSessionStatus.INITIATED,
-            UploadSessionStatus.ASSEMBLED,
-            UploadSessionStatus.FAILED,
-          ],
-        },
-      },
-      data: {
-        completionParts: parts.map((part) => ({
-          partNumber: part.partNumber,
-          etag: part.etag,
-        })),
-      },
-    });
-
+    await this.assembly.prepare(session, parts);
+    let metadata: UploadMetadata;
     try {
-      await this.filesService.completeMultipartUpload(
-        session.objectKey,
-        session.multipartUploadId,
-        sortedParts,
-      );
+      metadata = await this.inspectUpload(session);
     } catch (error) {
-      // If a prior attempt already completed the multipart upload but the DB transaction
-      // failed, the object exists in S3. Recover by checking whether the object is present.
-      const alreadyExists = await this.filesService.hasS3Object(session.objectKey);
-      if (!alreadyExists) {
-        throw error;
-      }
-      this.logger.warn('complete_multipart_recovered', JSON.stringify({ sessionId: session.id }));
+      await this.recordFailure(session, error);
+      throw error;
     }
-
-    // From this point onward the multipart object exists. Persist that boundary before
-    // reading it so a transient validation or database failure can be recovered safely.
-    await this.prismaService.uploadSession.updateMany({
-      where: {
-        id: session.id,
-        status: UploadSessionStatus.INITIATED,
-      },
-      data: {
-        status: UploadSessionStatus.ASSEMBLED,
-        assembledAt: new Date(),
-        lastError: null,
-      },
-    });
-
-    try {
-      // Both checks read the assembled object independently; run them together so the
-      // completion path pays one storage round trip instead of two.
-      await Promise.all([
-        this.filesService.assertObjectSize(session.objectKey, Number(session.size)),
-        validateObjectMime(this.filesService, session.objectKey, session.mimeType),
-      ]);
-    } catch (error) {
-      this.logger.error(
-        'assembled_object_validation_failed',
-        JSON.stringify({
-          sessionId: session.id,
-          expectedSize: Number(session.size),
-          error: error instanceof Error ? error.name : 'Unknown',
-        }),
-      );
-      const isPermanentValidationFailure =
-        error instanceof ObjectSizeMismatchError || error instanceof BadRequestException;
-      await this.prismaService.uploadSession.updateMany({
-        where: {
-          id: session.id,
-          status: UploadSessionStatus.ASSEMBLED,
-        },
-        data: isPermanentValidationFailure
-          ? {
-              status: UploadSessionStatus.FAILED,
-              finalizationAttempts: 10,
-              lastError: error.message.slice(0, 2000),
-            }
-          : {
-              lastError: error instanceof Error ? error.message.slice(0, 2000) : 'Unknown',
-            },
-      });
-      if (error instanceof BadRequestException) throw error;
-      if (error instanceof ObjectSizeMismatchError) {
-        throw new BadRequestException('文件上传完整性校验失败，请重新上传。');
-      }
-      throw new ServiceUnavailableException('对象存储暂时不可用，系统将自动重试。');
-    }
-
-    const subscriptionSha256 =
-      session.kind === UploadKind.SUBSCRIPTION_ATTACHMENT
-        ? await this.subscriptionStorageService.computeSha256(session.objectKey)
-        : null;
-    let albumSha256: string | null = null;
-    let videoMetadata = null;
-    let imageDimensions: { width: number; height: number } | null = null;
-    let albumThumbnail: StoredThumbnails | null = null;
-    if (session.kind === UploadKind.ALBUM_PHOTO) {
-      try {
-        if (session.mimeType === 'video/mp4') {
-          const video = await this.albumVideoService.inspectAndHash(session.objectKey);
-          albumSha256 = video.sha256;
-          videoMetadata = video;
-          if (video.poster) {
-            albumThumbnail = await this.storeAlbumThumbnails({ large: video.poster });
-          }
-        } else if (this.isAlbumImageMimeType(session.mimeType)) {
-          // Checksum, pixel size, and both thumbnails come from one download.
-          const inspection = await this.albumStorageService
-            .inspectImage(session.objectKey)
-            .catch((error) => {
-              this.logger.warn(
-                'image_metadata_extraction_failed_in_complete_upload',
-                JSON.stringify({
-                  sessionId: session.id,
-                  error: error instanceof Error ? error.name : 'Unknown',
-                }),
-              );
-              return null;
-            });
-          if (inspection?.value) {
-            albumSha256 = inspection.sha256;
-            imageDimensions = {
-              width: inspection.value.width,
-              height: inspection.value.height,
-            };
-            if (inspection.value.thumbnail) {
-              albumThumbnail = await this.storeAlbumThumbnails(inspection.value.thumbnail);
-            }
-          } else if (inspection) {
-            albumSha256 = inspection.sha256;
-          } else {
-            albumSha256 = await this.albumStorageService.computeSha256(session.objectKey);
-          }
-        } else {
-          albumSha256 = await this.albumStorageService.computeSha256(session.objectKey);
-        }
-      } catch (error) {
-        const isPermanentFailure = error instanceof BadRequestException;
-        await this.prismaService.uploadSession.updateMany({
-          where: {
-            id: session.id,
-            status: { in: [UploadSessionStatus.ASSEMBLED, UploadSessionStatus.FAILED] },
-          },
-          data: {
-            status: UploadSessionStatus.FAILED,
-            finalizationAttempts: isPermanentFailure ? 10 : { increment: 1 },
-            lastError:
-              error instanceof Error
-                ? error.message.slice(0, 2_000)
-                : 'Unknown preprocessing error',
-          },
-        });
-        throw error;
-      }
-    }
-    if (session.kind === UploadKind.ALBUM_PHOTO && !imageDimensions && !videoMetadata) {
-      await this.prismaService.uploadSession.updateMany({
-        where: { id: session.id, status: UploadSessionStatus.ASSEMBLED },
-        data: {
-          status: UploadSessionStatus.FAILED,
-          finalizationAttempts: 10,
-          lastError: '无法读取相册图片尺寸。',
-        },
-      });
-      throw new BadRequestException('无法读取相册图片尺寸。');
-    }
-    // ── DB transaction with optimistic locking on recoverable assembled state ──
 
     let txResult: TransactionResult;
     try {
-      txResult = await this.finalizeUploadTransaction(session, {
-        subscriptionSha256,
-        albumSha256,
-        videoMetadata,
-        imageDimensions,
-        albumThumbnail,
-      });
+      txResult = await this.finalizeUploadTransaction(session, metadata);
     } catch (error) {
-      await this.discardAlbumThumbnails(session.id, albumThumbnail);
+      await this.albumInspection.discard(session.id, metadata.albumThumbnail);
       if (error instanceof UploadSessionAlreadyFinalizedError) {
         this.logger.log(
           'complete_duplicate_returned_existing_result',
@@ -565,59 +394,112 @@ export class UploadsService {
           session.id,
           session.uploaderId,
         );
+        if (finalizedSession.status !== UploadSessionStatus.COMPLETED) {
+          throw new BadRequestException('上传会话已结束或状态已改变，请刷新。');
+        }
         return this.getFinalizedUploadResult(finalizedSession);
       }
 
-      // Retryable failures keep the assembled object so a later recovery pass
-      // can finalize it without forcing another upload.
-      const isPermanentFailure = error instanceof BadRequestException;
-      try {
-        await this.prismaService.uploadSession.updateMany({
-          where: {
-            id: session.id,
-            status: {
-              in: [
-                UploadSessionStatus.ASSEMBLED,
-                UploadSessionStatus.FINALIZING,
-                UploadSessionStatus.FAILED,
-              ],
-            },
-          },
-          data: {
-            status: UploadSessionStatus.FAILED,
-            finalizationAttempts: isPermanentFailure ? 10 : { increment: 1 },
-            lastError: error instanceof Error ? error.message.slice(0, 2000) : 'Unknown',
-          },
-        });
-      } catch (statusError) {
-        this.logger.error(
-          'upload_finalization_status_update_failed',
-          JSON.stringify({
-            sessionId: session.id,
-            error: statusError instanceof Error ? statusError.name : 'Unknown',
-          }),
-        );
-      }
-      if (isPermanentFailure && session.kind === UploadKind.DRIVE_FILE) {
-        // No recovery pass will ever use an assembled object whose drive
-        // finalization failed permanently (quota, deleted target folder, …).
-        // Drop it now instead of leaving it for the 7-day sweep.
-        const removed = await this.filesService.deleteS3Object(session.objectKey);
-        if (removed) {
-          await this.prismaService.uploadSession
-            .update({ where: { id: session.id }, data: { objectCleanupPending: false } })
-            .catch(() => undefined);
-        }
-      }
+      await this.recordFailure(session, error);
       throw error;
     }
+    return this.afterCommit(session, txResult, metadata.albumThumbnail);
+  }
 
+  private async inspectUpload(session: UploadSessionRecord): Promise<UploadMetadata> {
+    const base = {
+      albumSha256: null,
+      videoMetadata: null,
+      imageDimensions: null,
+      albumThumbnail: null,
+      subscriptionSha256: null,
+    };
+    if (session.kind === UploadKind.ALBUM_PHOTO) {
+      return {
+        ...base,
+        ...(await this.albumInspection.inspect(session.objectKey, session.mimeType)),
+      };
+    }
+    if (session.kind === UploadKind.SUBSCRIPTION_ATTACHMENT) {
+      return {
+        ...base,
+        subscriptionSha256: await this.subscriptionStorageService.computeSha256(session.objectKey),
+      };
+    }
+    return base;
+  }
+
+  private async recordFailure(session: UploadSessionRecord, error: unknown) {
+    // Retryable failures keep the assembled object so a later recovery pass
+    // can finalize it without forcing another upload.
+    const isPermanentFailure = error instanceof BadRequestException;
+    try {
+      const updated = await this.prismaService.uploadSession.updateMany({
+        where: {
+          id: session.id,
+          finalizationAttempts: { lt: MAX_FINALIZATION_ATTEMPTS },
+          status: {
+            in: [UploadSessionStatus.ASSEMBLED, UploadSessionStatus.FAILED],
+          },
+        },
+        data: {
+          status: UploadSessionStatus.FAILED,
+          finalizationAttempts: isPermanentFailure ? MAX_FINALIZATION_ATTEMPTS : { increment: 1 },
+          lastError: error instanceof Error ? error.message.slice(0, 2000) : 'Unknown',
+        },
+      });
+      if (!updated.count) return;
+    } catch (statusError) {
+      this.logger.error(
+        'upload_finalization_status_update_failed',
+        JSON.stringify({
+          sessionId: session.id,
+          error: statusError instanceof Error ? statusError.name : 'Unknown',
+        }),
+      );
+      return;
+    }
+    if (isPermanentFailure && session.kind === UploadKind.DRIVE_FILE) {
+      // No recovery pass will ever use an assembled object whose drive
+      // finalization failed permanently (quota, deleted target folder, …).
+      // Drop it now instead of leaving it for the 7-day sweep.
+      await this.cleanupUnusedObject(session);
+    }
+  }
+
+  private async cleanupUnusedObject(session: UploadSessionRecord) {
+    try {
+      if (await this.filesService.deleteS3Object(session.objectKey)) {
+        await this.prismaService.uploadSession.update({
+          where: { id: session.id },
+          data: { objectCleanupPending: false },
+        });
+        return;
+      }
+    } catch {
+      // The scheduled sweep can retry cleanup. Never turn a committed write into a failed response.
+    }
+    this.logger.warn('upload_cleanup_deferred', JSON.stringify({ sessionId: session.id }));
+  }
+
+  private async afterCommit(
+    session: UploadSessionRecord,
+    txResult: TransactionResult,
+    albumThumbnail: StoredThumbnails | null,
+  ): Promise<FinalizedUploadResult> {
     if (txResult.kind === UploadKind.CHAT_ATTACHMENT && previewJobForImage(session.mimeType))
       this.workSignals?.notify('file-preview');
     if (txResult.kind === UploadKind.ALBUM_PHOTO) {
       this.workSignals?.notify('album-media');
       if (!txResult.duplicate && txResult.photo.revision !== undefined) {
-        this.realtime?.publishRevision(txResult.photo.revision, 'content');
+        try {
+          this.realtime?.publishRevision(txResult.photo.revision, 'content');
+        } catch {
+          this.logger.warn(
+            'album_revision_notification_failed',
+            JSON.stringify({ sessionId: session.id }),
+          );
+        }
       }
     }
 
@@ -631,19 +513,8 @@ export class UploadsService {
     if (txResult.kind === UploadKind.ALBUM_PHOTO) {
       const photo = txResult.photo;
       if (txResult.duplicate) {
-        await this.discardAlbumThumbnails(session.id, albumThumbnail);
-        const removed = await this.filesService.deleteS3Object(session.objectKey);
-        if (removed) {
-          await this.prismaService.uploadSession.update({
-            where: { id: session.id },
-            data: { objectCleanupPending: false },
-          });
-        } else {
-          this.logger.warn(
-            'album_duplicate_object_cleanup_deferred',
-            JSON.stringify({ sessionId: session.id }),
-          );
-        }
+        await this.albumInspection.discard(session.id, albumThumbnail);
+        await this.cleanupUnusedObject(session);
       }
       return presentAlbumPhoto(
         photo,
@@ -673,6 +544,7 @@ export class UploadsService {
       const updated = await transaction.uploadSession.updateMany({
         where: {
           id: session.id,
+          finalizationAttempts: { lt: MAX_FINALIZATION_ATTEMPTS },
           status: {
             in: [UploadSessionStatus.ASSEMBLED, UploadSessionStatus.FAILED],
           },
@@ -736,24 +608,7 @@ export class UploadsService {
       case UploadKind.ALBUM_PHOTO:
         return { kind, ...(await createAlbumMedia(transaction, session, context)) };
       case UploadKind.DRIVE_FILE: {
-        const file = await this.driveService.createEntryFromUpload(transaction, {
-          ownerId: session.uploaderId,
-          parentId: session.driveParentId ?? null,
-          name: session.originalName,
-          storageKey: session.objectKey,
-          mimeType: session.mimeType,
-          size: session.size,
-        });
-        return {
-          kind: UploadKind.DRIVE_FILE,
-          file: {
-            id: file.id,
-            name: file.name,
-            mimeType: file.mimeType,
-            size: file.size,
-            createdAt: file.createdAt,
-          },
-        };
+        return { kind, file: await createDriveUpload(this.driveService, transaction, session) };
       }
 
       case UploadKind.ARTIFACT:
@@ -892,7 +747,10 @@ export class UploadsService {
     // A session that exhausted its finalization budget can never finish.
     // Reporting it as resumable makes clients retry forever with the same
     // persisted parts, so end it and let the client start a fresh upload.
-    if (session.status === UploadSessionStatus.FAILED && session.finalizationAttempts >= 10) {
+    if (
+      session.status === UploadSessionStatus.FAILED &&
+      session.finalizationAttempts >= MAX_FINALIZATION_ATTEMPTS
+    ) {
       throw new NotFoundException({
         code: 'UPLOAD_SESSION_ENDED',
         message: '上传会话已结束，请重新上传。',
@@ -1062,35 +920,6 @@ export class UploadsService {
         message: '网盘文件已被删除，请重新上传。',
       });
     }
-  }
-
-  private async discardAlbumThumbnails(sessionId: string, thumbnail: StoredThumbnails | null) {
-    if (!thumbnail) return;
-    try {
-      await this.albumStorageService.deleteThumbnails(thumbnail);
-    } catch {
-      this.logger.warn('album_thumbnail_cleanup_failed', JSON.stringify({ sessionId }));
-    }
-  }
-
-  private async storeAlbumThumbnails(thumbnail: {
-    large: Buffer;
-    small?: Buffer;
-  }): Promise<StoredThumbnails | null> {
-    try {
-      return await this.albumStorageService.storeGeneratedThumbnails(thumbnail);
-    } catch (error) {
-      this.logger.warn(
-        'album_thumbnail_store_failed',
-        JSON.stringify({ error: error instanceof Error ? error.name : 'Unknown' }),
-      );
-      return null;
-    }
-  }
-
-  /** Static album images are inspected once for checksum and pixel size. */
-  private isAlbumImageMimeType(mimeType: string): boolean {
-    return mimeType.startsWith('image/') && mimeType !== 'image/svg+xml';
   }
 
   private normalizeOriginalName(originalName: string) {

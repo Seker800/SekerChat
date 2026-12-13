@@ -570,6 +570,7 @@ test('abortUpload is idempotent after the session was already aborted', async ()
 
 test('completeUpload returns the existing file when a concurrent completion wins', async () => {
   const deletedKeys: string[] = [];
+  let reads = 0;
   const prisma = {
     group: {
       findFirst: async () => ({
@@ -579,7 +580,11 @@ test('completeUpload returns the existing file when a concurrent completion wins
       }),
     },
     uploadSession: {
-      findUnique: async () => createUploadSession({ size: 32 * 1024 * 1024 }),
+      findUnique: async () =>
+        createUploadSession({
+          size: 32 * 1024 * 1024,
+          status: reads++ === 0 ? 'INITIATED' : 'COMPLETED',
+        }),
       updateMany: async () => ({ count: 1 }),
     },
     $transaction: async (callback: (transaction: unknown) => Promise<unknown>) =>
@@ -646,91 +651,94 @@ test('completeUpload returns the existing file when a concurrent completion wins
   assert.deepEqual(deletedKeys, []);
 });
 
-test('completeUpload ignores an album photo with an existing SHA-256 hash', async () => {
-  const session = createUploadSession({
-    kind: UploadKind.ALBUM_PHOTO,
-    groupId: null,
-    objectKey: 'album/originals/duplicate',
-    originalName: 'duplicate.png',
-    mimeType: 'image/png',
-    size: 1024n,
-  });
-  const sessionUpdates: Array<Record<string, unknown>> = [];
-  const transactionUpdates: Array<Record<string, unknown>> = [];
-  let advisoryLockQuery = '';
-  let createdPhotos = 0;
-  const prisma = {
-    uploadSession: {
-      findUnique: async () => session,
-      updateMany: async () => ({ count: 1 }),
-      update: async ({ data }: { data: Record<string, unknown> }) => {
-        sessionUpdates.push(data);
+for (const deferred of [false, true]) {
+  test(`duplicate album upload succeeds when cleanup is ${deferred ? 'deferred' : 'immediate'}`, async () => {
+    const session = createUploadSession({
+      kind: UploadKind.ALBUM_PHOTO,
+      groupId: null,
+      objectKey: 'album/originals/duplicate',
+      originalName: 'duplicate.png',
+      mimeType: 'image/png',
+      size: 1024n,
+    });
+    const sessionUpdates: Array<Record<string, unknown>> = [];
+    const transactionUpdates: Array<Record<string, unknown>> = [];
+    let advisoryLockQuery = '';
+    let createdPhotos = 0;
+    const prisma = {
+      uploadSession: {
+        findUnique: async () => session,
+        updateMany: async () => ({ count: 1 }),
+        update: async ({ data }: { data: Record<string, unknown> }) => {
+          sessionUpdates.push(data);
+        },
       },
-    },
-    albumPhoto: { findMany: async () => [] },
-    $transaction: async (callback: (transaction: any) => Promise<unknown>) =>
-      callback({
-        $queryRaw: async (query: { strings?: readonly string[] }) => {
-          advisoryLockQuery = query.strings?.join('?') ?? '';
-          return [{ locked: '' }];
-        },
-        uploadSession: {
-          updateMany: async () => ({ count: 1 }),
-          update: async ({ data }: { data: Record<string, unknown> }) => {
-            transactionUpdates.push(data);
+      albumPhoto: { findMany: async () => [] },
+      $transaction: async (callback: (transaction: any) => Promise<unknown>) =>
+        callback({
+          $queryRaw: async (query: { strings?: readonly string[] }) => {
+            advisoryLockQuery = query.strings?.join('?') ?? '';
+            return [{ locked: '' }];
           },
-        },
-        albumPhoto: {
-          findFirst: async () => ({
-            id: 'existing-photo',
-            width: 1200,
-            height: 800,
-            createdAt: new Date('2026-08-13T00:00:00.000Z'),
-          }),
-          create: async () => {
-            createdPhotos += 1;
+          uploadSession: {
+            updateMany: async () => ({ count: 1 }),
+            update: async ({ data }: { data: Record<string, unknown> }) => {
+              transactionUpdates.push(data);
+            },
           },
+          albumPhoto: {
+            findFirst: async () => ({
+              id: 'existing-photo',
+              width: 1200,
+              height: 800,
+              createdAt: new Date('2026-08-13T00:00:00.000Z'),
+            }),
+            create: async () => {
+              createdPhotos += 1;
+            },
+          },
+        }),
+    };
+    const deletedKeys: string[] = [];
+    const service = makeUploadsService({
+      prisma,
+      files: {
+        completeMultipartUpload: async () => undefined,
+        assertObjectSize: async () => undefined,
+        getStreamFromS3: async () => ({ stream: Readable.from([Buffer.from('png')]) }),
+        getImageDimensionsFromS3Object: async () => ({ width: 1200, height: 800 }),
+        deleteS3Object: async (key: string) => {
+          deletedKeys.push(key);
+          if (deferred) throw new Error('storage temporarily unavailable');
+          return true;
         },
-      }),
-  };
-  const deletedKeys: string[] = [];
-  const service = makeUploadsService({
-    prisma,
-    files: {
-      completeMultipartUpload: async () => undefined,
-      assertObjectSize: async () => undefined,
-      getStreamFromS3: async () => ({ stream: Readable.from([Buffer.from('png')]) }),
-      getImageDimensionsFromS3Object: async () => ({ width: 1200, height: 800 }),
-      deleteS3Object: async (key: string) => {
-        deletedKeys.push(key);
-        return true;
       },
-    },
-    albumStorage: {
-      computeSha256: async () => 'same-sha256',
-      inspectImage: async () => ({
-        sha256: 'same-sha256',
-        value: { width: 1200, height: 800 },
-      }),
-      contentUrl: (id: string) => `/content/${id}`,
-      thumbnailUrl: (id: string) => `/thumbnail/${id}`,
-    },
+      albumStorage: {
+        computeSha256: async () => 'same-sha256',
+        inspectImage: async () => ({
+          sha256: 'same-sha256',
+          value: { width: 1200, height: 800 },
+        }),
+        contentUrl: (id: string) => `/content/${id}`,
+        thumbnailUrl: (id: string) => `/thumbnail/${id}`,
+      },
+    });
+
+    const result = await service.completeUpload('user-1', 'upload-1', [
+      { partNumber: 1, etag: 'etag-part-1' },
+    ]);
+
+    assert.equal(result.kind, UploadKind.ALBUM_PHOTO);
+    assert.equal(result.photo.id, 'existing-photo');
+    assert.equal(result.photo.duplicate, true);
+    assert.match(advisoryLockQuery, /pg_advisory_xact_lock.*::text/s);
+    assert.equal(createdPhotos, 0);
+    assert.deepEqual(deletedKeys, ['album/originals/duplicate']);
+    assert.equal(transactionUpdates[0]?.albumPhotoId, 'existing-photo');
+    assert.equal(transactionUpdates[0]?.objectCleanupPending, true);
+    assert.equal(sessionUpdates.at(-1)?.objectCleanupPending, deferred ? undefined : false);
   });
-
-  const result = await service.completeUpload('user-1', 'upload-1', [
-    { partNumber: 1, etag: 'etag-part-1' },
-  ]);
-
-  assert.equal(result.kind, UploadKind.ALBUM_PHOTO);
-  assert.equal(result.photo.id, 'existing-photo');
-  assert.equal(result.photo.duplicate, true);
-  assert.match(advisoryLockQuery, /pg_advisory_xact_lock.*::text/s);
-  assert.equal(createdPhotos, 0);
-  assert.deepEqual(deletedKeys, ['album/originals/duplicate']);
-  assert.equal(transactionUpdates[0]?.albumPhotoId, 'existing-photo');
-  assert.equal(transactionUpdates[0]?.objectCleanupPending, true);
-  assert.equal(sessionUpdates.at(-1)?.objectCleanupPending, false);
-});
+}
 
 test('completeUpload reloads the winning album session after concurrent finalization', async () => {
   const initiated = createUploadSession({
@@ -1155,4 +1163,76 @@ test('album resume reads the storage key once without exposing it or accepting o
   assert.equal(result.photo.duplicate, false);
   assert.equal(result.photo.thumbnailUrl, null);
   assert.equal('storageKey' in result.photo, false);
+});
+
+test('retrying assembled data does not reassemble or hash again on inspection failure', async () => {
+  const writes: unknown[] = [];
+  let assembled = 0;
+  const service = makeUploadsService({
+    prisma: {
+      uploadSession: {
+        findUnique: async () =>
+          createUploadSession({
+            kind: UploadKind.ALBUM_PHOTO,
+            status: 'ASSEMBLED',
+            mimeType: 'image/png',
+            finalizationAttempts: 1,
+          }),
+        updateMany: async ({ data }: { data: unknown }) => {
+          writes.push(data);
+          return { count: 1 };
+        },
+      },
+    },
+    files: {
+      completeMultipartUpload: async () => {
+        assembled++;
+      },
+      assertObjectSize: async () => undefined,
+      getStreamFromS3: async () => ({ stream: Readable.from([Buffer.from('png')]) }),
+    },
+    albumStorage: {
+      inspectImage: async () => {
+        throw new Error('read interrupted');
+      },
+      computeSha256: async () => assert.fail('second download'),
+    },
+  });
+  await assert.rejects(
+    service.completeUpload('user-1', 'upload-1', [{ partNumber: 1, etag: 'etag' }]),
+    /read interrupted/,
+  );
+  assert.equal(assembled, 0);
+  assert.deepEqual(writes, [
+    { status: 'FAILED', finalizationAttempts: { increment: 1 }, lastError: 'read interrupted' },
+  ]);
+});
+
+test('a transient validation failure at the retry limit becomes eligible for cleanup', async () => {
+  const writes: unknown[] = [];
+  const service = makeUploadsService({
+    prisma: {
+      uploadSession: {
+        findUnique: async () =>
+          createUploadSession({ status: 'ASSEMBLED', finalizationAttempts: 9 }),
+        updateMany: async ({ data }: { data: unknown }) => {
+          writes.push(data);
+          return { count: 1 };
+        },
+      },
+    },
+    files: {
+      assertObjectSize: async () => {
+        throw new Error('timeout');
+      },
+      getStreamFromS3: async () => ({ stream: Readable.from([Buffer.from('data')]) }),
+    },
+  });
+  await assert.rejects(
+    service.completeUpload('user-1', 'upload-1', [{ partNumber: 1, etag: 'etag' }]),
+    ServiceUnavailableException,
+  );
+  assert.deepEqual(writes, [
+    { status: 'FAILED', finalizationAttempts: { increment: 1 }, lastError: 'timeout' },
+  ]);
 });

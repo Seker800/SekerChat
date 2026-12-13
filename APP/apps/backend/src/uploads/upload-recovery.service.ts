@@ -1,3 +1,4 @@
+import { MAX_FINALIZATION_ATTEMPTS } from './upload-limits';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma, UploadSessionStatus } from '@prisma/client';
@@ -33,7 +34,7 @@ export class UploadRecoveryService {
     });
     const sessions = await this.prismaService.uploadSession.findMany({
       where: {
-        finalizationAttempts: { lt: 10 },
+        finalizationAttempts: { lt: MAX_FINALIZATION_ATTEMPTS },
         OR: [
           {
             status: {
@@ -60,7 +61,7 @@ export class UploadRecoveryService {
           'upload_finalization_recovery_failed',
           JSON.stringify({
             sessionId: session.id,
-            error: error instanceof Error ? error.message : 'Unknown',
+            error: error instanceof Error ? error.name : 'Unknown',
           }),
         );
       }

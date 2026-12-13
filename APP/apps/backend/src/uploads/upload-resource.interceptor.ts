@@ -1,3 +1,4 @@
+import { MAX_FINALIZATION_ATTEMPTS } from './upload-limits';
 import {
   CallHandler,
   ExecutionContext,
@@ -99,7 +100,10 @@ export class UploadResourceInterceptor implements NestInterceptor {
           ? this.assertSessionBudget(request.user.sub, request.body?.size)
           : Promise.resolve();
 
-      return from(admission).pipe(mergeMap(() => next.handle()), finalize(release));
+      return from(admission).pipe(
+        mergeMap(() => next.handle()),
+        finalize(release),
+      );
     });
   }
 
@@ -110,15 +114,19 @@ export class UploadResourceInterceptor implements NestInterceptor {
         createdAt: { gt: new Date(Date.now() - UPLOAD_SESSION_RESUME_WINDOW_MS) },
         OR: [
           { status: { in: ['INITIATED', 'ASSEMBLED', 'FINALIZING'] } },
-          { status: 'FAILED', finalizationAttempts: { lt: 10 } },
+          { status: 'FAILED', finalizationAttempts: { lt: MAX_FINALIZATION_ATTEMPTS } },
         ],
       },
       _count: true,
       _sum: { size: true },
     });
-    const requested = Number.isSafeInteger(size) && size! > 0 ? BigInt(size!) : 0n;
+    const requested =
+      typeof size === 'number' && Number.isSafeInteger(size) && size > 0 ? BigInt(size) : 0n;
     if (usage._count >= 8 || (usage._sum.size ?? 0n) + requested > 20n * 1024n ** 3n) {
-      throw new HttpException('未完成上传会话过多或预留容量超过 20GB，请先完成或取消已有上传。', 429);
+      throw new HttpException(
+        '未完成上传会话过多或预留容量超过 20GB，请先完成或取消已有上传。',
+        429,
+      );
     }
   }
 }

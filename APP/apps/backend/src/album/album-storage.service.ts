@@ -139,8 +139,7 @@ export class AlbumStorageService {
           this.logger.warn(
             'album_thumbnail_generation_skipped',
             JSON.stringify({
-              storageKey,
-              error: error instanceof Error ? error.message : 'Unknown',
+              error: error instanceof Error ? error.name : 'Unknown',
             }),
           );
         }
