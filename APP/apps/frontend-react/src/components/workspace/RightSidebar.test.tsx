@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import type { GroupResponse } from '../../lib/groups-api';
@@ -296,5 +296,40 @@ describe('RightSidebar invite members menu', () => {
     await waitFor(() => {
       expect(onPick).toHaveBeenCalledWith([pickedFile]);
     });
+  });
+});
+
+describe('member removal permissions', () => {
+  afterEach(cleanup);
+
+  it.each([
+    { remove: false, manage: false, admin: false, allowed: false },
+    { remove: false, manage: true, admin: false, allowed: false },
+    { remove: true, manage: false, admin: false, allowed: true },
+    { remove: true, manage: false, admin: true, allowed: false },
+    { remove: true, manage: true, admin: true, allowed: true },
+  ])('keeps row and menu consistent for %o', ({ remove, manage, admin, allowed }) => {
+    renderSidebar({
+      currentUserRole: 'MEMBER',
+      rolePermissions: {
+        MEMBER: [
+          ...(remove ? ['remove_members' as const] : []),
+          ...(manage ? ['manage_user_roles' as const] : []),
+        ],
+      },
+      group: {
+        ...baseGroup,
+        members: baseGroup.members.map((member) =>
+          admin ? { ...member, role: 'ADMIN' as const } : member,
+        ),
+      },
+    });
+    const row = screen.getByText('Member').closest('[role="listitem"]');
+    if (!(row instanceof HTMLElement)) throw new Error('Missing member row');
+    expect(Boolean(within(row).queryByRole('button', { name: '✕' }))).toBe(allowed);
+    fireEvent.contextMenu(row);
+    const removeAction = screen.getAllByRole('menuitem').at(-1);
+    if (allowed) expect(removeAction).toBeEnabled();
+    else expect(removeAction).toBeDisabled();
   });
 });

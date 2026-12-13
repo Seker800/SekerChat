@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import { createOrGetDM } from '../../lib/dm-api';
@@ -7,6 +7,7 @@ import type { GroupArtifactResponse } from '../../lib/messages-files-api';
 import { useWorkspaceStore } from '../../store/workspace-store';
 import { apiBaseUrl, downloadFile } from '../../lib/api-core';
 import { hasSystemPermission, getDefaultRolePermissions, type RolePermissions } from '@sekerchat/shared';
+import { ChannelMembers } from './ChannelMembers';
 import { Avatar } from '../shared/Avatar';
 import { userDisplayName } from '../../lib/users-api';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -64,11 +65,6 @@ interface RightSidebarProps {
   currentUserRole: string;
 }
 
-function memberLabel(member: GroupResponse['members'][number], currentUserId: string, selfLabel: string): string {
-  if (member.userId === currentUserId) return selfLabel;
-  return userDisplayName(member);
-}
-
 export function RightSidebar({
   group,
   currentUserId,
@@ -96,6 +92,7 @@ export function RightSidebar({
   currentUserRole,
 }: RightSidebarProps) {
   const { t } = useTranslation();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const resolvedAccessToken = useResolvedAccessToken(accessToken);
   const rp = rolePermissions ?? getDefaultRolePermissions();
   const canManageArtifacts = hasSystemPermission(rp, currentUserRole, 'manage_artifacts');
@@ -130,6 +127,12 @@ export function RightSidebar({
   const handleCloseMenu = useCallback(() => setMenuState(null), []);
   const activeMember = menuState ? group.members.find((m) => m.userId === menuState.memberUserId) ?? null : null;
 
+  const mayRemoveMembers = isMember && !group.isDM && hasSystemPermission(rp, currentUserRole, 'remove_members');
+  const mayManageRoles = hasSystemPermission(rp, currentUserRole, 'manage_user_roles');
+  function canRemove(member: GroupResponse['members'][number]) {
+    return mayRemoveMembers && member.userId !== currentUserId && (member.role !== 'ADMIN' || mayManageRoles);
+  }
+
   const memberMenuItems: ContextMenuItem[] = activeMember
     ? [
         { key: 'profile', label: t('rightSidebar.profile'), onSelect: () => onOpenMemberProfile(activeMember.userId) },
@@ -139,7 +142,7 @@ export function RightSidebar({
           : []),
         {
           key: 'remove', label: t('rightSidebar.remove'), danger: true,
-          disabled: !isMember || !hasSystemPermission(rp, currentUserRole, 'remove_members') || activeMember.userId === currentUserId,
+          disabled: !canRemove(activeMember),
           separatorBefore: true,
           onSelect: () => onRequestRemoveMember(activeMember.userId),
         },
@@ -204,7 +207,7 @@ export function RightSidebar({
         </div>
       ) : null}
 
-      <div className={styles.content}>
+      <div ref={scrollRef} className={styles.content}>
         {group.isDM ? (
           (() => {
             const partner = group.members.find((m) => m.userId !== currentUserId);
@@ -266,62 +269,19 @@ export function RightSidebar({
               </button>
             ) : null}
           </div>
-          <div className={styles.memberList}>
-            {group.members.map((member) => (
-              <div
-                key={member.userId}
-                className={styles.member}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setMenuState({ memberUserId: member.userId, x: event.clientX, y: event.clientY });
-                }}
-              >
-                <div className={styles.memberAvatar}>
-                  <Avatar
-                    avatarUrl={member.avatarUrl}
-                    name={memberLabel(member, currentUserId, t('rightSidebar.you'))}
-                    size={32}
-                    accessToken={resolvedAccessToken}
-                    isOnline={member.isOnline}
-                    isDnd={member.isDnd}
-                  />
-                </div>
-                <span className={styles.memberName}>{memberLabel(member, currentUserId, t('rightSidebar.you'))}</span>
-                {member.userId !== currentUserId ? (
-                  <button
-                    className={styles.dmBtn}
-                    type="button"
-                    disabled={pendingDmUserId === member.userId}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void startDM(member.userId);
-                    }}
-                  >
-                    {pendingDmUserId === member.userId ? '...' : t('rightSidebar.dm')}
-                  </button>
-                ) : null}
-                {member.userId === currentUserId ? (
-                  <button
-                    className={styles.removeBtn}
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); onLeaveGroup?.(); }}
-                    title={t('rightSidebar.leave')}
-                  >
-                    ✕
-                  </button>
-                ) : isMember && hasSystemPermission(rp, currentUserRole, 'manage_user_roles') ? (
-                  <button
-                    className={styles.removeBtn}
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); onRequestRemoveMember(member.userId); }}
-                    title={t('rightSidebar.remove')}
-                  >
-                    ✕
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </div>
+          <ChannelMembers
+            key={group.id}
+            scrollRef={scrollRef}
+            members={group.members}
+            currentUserId={currentUserId}
+            accessToken={resolvedAccessToken}
+            canRemove={canRemove}
+            pendingDmUserId={pendingDmUserId}
+            onMenu={setMenuState}
+            onStartDM={startDM}
+            onLeaveGroup={onLeaveGroup}
+            onRequestRemoveMember={onRequestRemoveMember}
+          />
         </div>
 
         {!group.isDM ? (
