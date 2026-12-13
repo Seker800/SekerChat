@@ -19,6 +19,10 @@ import javax.crypto.spec.GCMParameterSpec
  * failing forever.
  */
 class SecureTokenStore(context: Context) : SessionStore {
+    @Volatile
+    override var generation = 0L
+        private set
+
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -26,21 +30,26 @@ class SecureTokenStore(context: Context) : SessionStore {
     override fun refreshToken(): String? = read(KEY_REFRESH)
     override fun appDeviceToken(): String? = read(KEY_DEVICE)
 
+    @Synchronized
     override fun saveTokens(accessToken: String, refreshToken: String) {
-        // A silent failure here would leave the user "logged in" without credentials, so the
-        // caller must be able to surface it instead of retrying 401s forever.
-        check(write(KEY_ACCESS, accessToken)) { "无法安全保存登录凭据。" }
-        check(write(KEY_REFRESH, refreshToken)) { "无法安全保存登录凭据。" }
+        val editor = prefs.edit()
+            .putString(KEY_ACCESS, encrypt(accessToken))
+            .putString(KEY_REFRESH, encrypt(refreshToken))
+        check(editor.commit()) { "无法安全保存登录凭据。" }
     }
 
+    @Synchronized
     override fun saveAppDeviceToken(deviceToken: String) {
         write(KEY_DEVICE, deviceToken)
     }
 
+    @Synchronized
     override fun clear() {
+        generation++
         prefs.edit().clear().apply()
     }
 
+    @Synchronized
     private fun read(name: String): String? {
         val stored = prefs.getString(name, null) ?: return null
         return runCatching { decrypt(stored) }.getOrElse {

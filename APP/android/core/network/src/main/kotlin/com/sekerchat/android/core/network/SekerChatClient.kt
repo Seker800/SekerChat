@@ -3,6 +3,8 @@ package com.sekerchat.android.core.network
 import com.sekerchat.android.core.model.SekerChatJson
 import com.sekerchat.android.core.model.TokenSession
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -15,6 +17,14 @@ import java.util.concurrent.TimeUnit
 
 private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
 private const val BEARER_PREFIX = "Bearer "
+
+private data class SessionGeneration(val value: Long)
+
+fun ServerAddress.owns(url: HttpUrl): Boolean {
+    val base = origin.toHttpUrlOrNull() ?: return false
+    return url.username.isEmpty() && url.password.isEmpty() &&
+        url.scheme == base.scheme && url.host == base.host && url.port == base.port
+}
 
 /**
  * Owns the one OkHttp/Retrofit stack the app talks through.
@@ -37,18 +47,25 @@ class SekerChatClient(
     /** No auth interceptor: used for token refresh and for signed object-storage URLs. */
     val bareClient: OkHttpClient = timeouts.build()
 
+    private val refresh = RefreshAuthenticator(session, address, json, bareClient)
+
     /** Everything the app calls goes through here. */
     val rawClient: OkHttpClient = timeouts
         .addInterceptor { chain ->
-            val token = session.accessToken()
-            val request = if (token.isNullOrBlank()) {
-                chain.request()
-            } else {
-                chain.request().newBuilder().header("Authorization", BEARER_PREFIX + token).build()
+            val request = chain.request()
+            val builder = request.newBuilder().removeHeader("Authorization")
+            if (address.owns(request.url)) {
+                synchronized(session) {
+                    val token = session.accessToken()
+                    if (!token.isNullOrBlank()) {
+                        builder.tag(SessionGeneration::class.java, SessionGeneration(session.generation))
+                        builder.header("Authorization", BEARER_PREFIX + token)
+                    }
+                }
             }
-            chain.proceed(request)
+            chain.proceed(builder.build())
         }
-        .authenticator(RefreshAuthenticator(session, address, json, bareClient))
+        .authenticator(refresh)
         .build()
 
     @Volatile
@@ -95,31 +112,7 @@ class SekerChatClient(
         .build()
 
     /** Exchanges the stored refresh token for a new pair. Returns false when refresh is impossible. */
-    fun refreshBlocking(): Boolean {
-        val refreshToken = session.refreshToken() ?: return false
-        val origin = address.origin
-        if (origin.isEmpty()) return false
-
-        val body = json.encodeToString(
-            com.sekerchat.android.core.model.RefreshTokenRequest.serializer(),
-            com.sekerchat.android.core.model.RefreshTokenRequest(refreshToken),
-        ).toRequestBody(JSON_MEDIA_TYPE.toMediaType())
-
-        val request = Request.Builder()
-            .url("${origin}/api/auth/token/refresh")
-            .post(body)
-            .build()
-
-        return runCatching {
-            bareClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return false
-                val payload = response.body.string()
-                val refreshed = json.decodeFromString(TokenSession.serializer(), payload)
-                session.saveTokens(refreshed.accessToken, refreshed.refreshToken)
-                true
-            }
-        }.getOrDefault(false)
-    }
+    fun refreshBlocking(): Boolean = refresh.rotate(session.generation, address.origin, null) != null
 }
 
 /**
@@ -141,28 +134,31 @@ private class RefreshAuthenticator(
         val usedToken = response.request.header("Authorization")?.removePrefix(BEARER_PREFIX) ?: return null
         if (responseCount(response) >= 2) return null
 
-        val current = session.accessToken()
-        if (!current.isNullOrBlank() && current != usedToken) {
-            return response.request.newBuilder().header("Authorization", BEARER_PREFIX + current).build()
-        }
-
-        val refreshToken = session.refreshToken() ?: return null
-
-        val fresh = synchronized(lock) {
-            val latest = session.accessToken()
-            if (!latest.isNullOrBlank() && latest != usedToken) {
-                latest
-            } else {
-                exchange(refreshToken)
-            }
-        } ?: return null
-
+        val generation = response.request.tag(SessionGeneration::class.java) ?: return null
+        val origin = address.origin
+        if (!address.owns(response.request.url)) return null
+        val fresh = rotate(generation.value, origin, usedToken) ?: return null
         return response.request.newBuilder().header("Authorization", BEARER_PREFIX + fresh).build()
     }
 
-    private fun exchange(refreshToken: String): String? {
-        val origin = address.origin
-        if (origin.isEmpty()) return null
+    fun rotate(generation: Long, origin: String, usedToken: String?): String? = synchronized(lock) {
+        val refreshToken = synchronized(session) {
+            if (generation != session.generation || origin.isEmpty() || origin != address.origin) return null
+            if (usedToken != null) {
+                val current = session.accessToken() ?: return null
+                if (current != usedToken) return current
+            }
+            session.refreshToken() ?: return null
+        }
+        val refreshed = exchange(origin, refreshToken) ?: return null
+        synchronized(session) {
+            if (session.generation != generation || address.origin != origin) return null
+            session.saveTokens(refreshed.accessToken, refreshed.refreshToken)
+            refreshed.accessToken
+        }
+    }
+
+    private fun exchange(origin: String, refreshToken: String): TokenSession? {
         val body = json.encodeToString(
             com.sekerchat.android.core.model.RefreshTokenRequest.serializer(),
             com.sekerchat.android.core.model.RefreshTokenRequest(refreshToken),
@@ -174,9 +170,7 @@ private class RefreshAuthenticator(
         return runCatching {
             bareClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
-                val refreshed = json.decodeFromString(TokenSession.serializer(), response.body.string())
-                session.saveTokens(refreshed.accessToken, refreshed.refreshToken)
-                refreshed.accessToken
+                json.decodeFromString(TokenSession.serializer(), response.body.string())
             }
         }.getOrNull()
     }

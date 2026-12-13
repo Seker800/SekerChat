@@ -185,11 +185,15 @@ class SessionManager(
      * signed-in device gets its own revocable token.
      */
     suspend fun ensureAppDevice(): String? {
+        val generation = store.generation
         store.appDeviceToken()?.takeIf { it.isNotBlank() }?.let { return it }
         return runCatching {
             val session = apiCall { client.api().registerAppDevice(AppDeviceRequest(deviceName)) }
-            store.saveAppDeviceToken(session.deviceToken)
-            session.deviceToken
+            synchronized(store) {
+                if (generation != store.generation) return null
+                store.saveAppDeviceToken(session.deviceToken)
+                session.deviceToken
+            }
         }.getOrNull()
     }
 
