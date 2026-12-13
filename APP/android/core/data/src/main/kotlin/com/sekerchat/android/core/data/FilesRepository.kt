@@ -7,12 +7,10 @@ import com.sekerchat.android.core.model.Attachment
 import com.sekerchat.android.core.model.CompleteUploadPart
 import com.sekerchat.android.core.model.CompleteUploadRequest
 import com.sekerchat.android.core.model.InitiateUploadRequest
-import com.sekerchat.android.core.network.ApiException
 import com.sekerchat.android.core.network.SekerChatClient
 import com.sekerchat.android.core.network.apiCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okio.BufferedSink
@@ -26,6 +24,7 @@ import java.io.InputStream
 class FilesRepository(
     private val context: Context,
     private val client: SekerChatClient,
+    private val accountId: () -> String?,
 ) {
 
     data class PickedFile(val uri: Uri, val name: String, val mimeType: String, val size: Long)
@@ -105,52 +104,28 @@ class FilesRepository(
         }
     }
 
-    /**
-     * Downloads to app storage. Returns the local file ready for the system share sheet.
-     *
-     * When the expected size matches an existing copy the network call is skipped, so tapping the
-     * same attachment twice never downloads it twice.
-     */
+    private val downloads = AttachmentDownloads(File(context.filesDir, "downloads"), client.rawClient)
+
     suspend fun download(
         groupId: String,
         fileId: String,
         fileName: String,
         expectedBytes: Long? = null,
-    ): Result<File> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val existing = File(downloadDirectory(), safeName(fileName))
-                if (expectedBytes != null && expectedBytes > 0 &&
-                    existing.isFile && existing.length() == expectedBytes
-                ) {
-                    return@runCatching existing
-                }
+    ): Result<File> = downloadContent("/api/groups/$groupId/files/$fileId/content", fileName, expectedBytes)
 
-                // Stream through the authenticated content route instead of a presigned object URL:
-                // the presigned host (S3_PUBLIC_ENDPOINT) often points at localhost or an internal
-                // address a phone cannot reach, and rebasing it would break the signature.
-                val origin = client.address.origin
-                val url = "$origin/api/groups/$groupId/files/$fileId/content"
-                val request = Request.Builder().url(url).get().build()
-
-                client.rawClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw ApiException(response.code, "HTTP_${response.code}", "下载失败（${response.code}）")
-                    val target = File(downloadDirectory(), safeName(fileName))
-                    target.outputStream().use { output ->
-                        response.body.byteStream().use { input -> input.copyTo(output) }
-                    }
-                    target
-                }
-            }
+    suspend fun downloadContent(url: String, fileName: String, expectedBytes: Long?): Result<File> {
+        val account = accountId() ?: return Result.failure(IllegalStateException("请重新登录。"))
+        val resolved = resolveUrl(url) ?: return Result.failure(IllegalArgumentException("下载地址无效。"))
+        return try {
+            Result.success(downloads.fetch(account, resolved, fileName, expectedBytes))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
-
-    fun downloadDirectory(): File =
-        File(context.filesDir, "downloads").apply { mkdirs() }
-
-    /** Removes downloaded attachments; called on sign-out. */
-    fun clearDownloads() {
-        runCatching { downloadDirectory().listFiles()?.forEach { it.delete() } }
     }
+
+    fun clearDownloads() = downloads.clear()
 
     /** Stop at the first byte beyond the avatar/icon limit, including for unknown-size providers. */
     fun readBytes(uri: Uri, maxBytes: Long = 5L * 1024 * 1024): ByteArray? = runCatching {
@@ -180,9 +155,6 @@ class FilesRepository(
         val query = parsed.rawQuery?.let { "?$it" }.orEmpty()
         return "$origin$path$query"
     }
-
-    private fun safeName(name: String): String =
-        name.replace(Regex("[/\\\\:*?\"<>|]"), "_").take(120).ifBlank { "file" }
 
     private companion object {
         const val DEFAULT_PART_SIZE = 32L * 1024 * 1024

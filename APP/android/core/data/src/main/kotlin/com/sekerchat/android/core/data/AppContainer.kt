@@ -55,7 +55,9 @@ class AppContainer(context: Context) {
         readCursorDao = database.readCursorDao(),
     )
 
-    val files: FilesRepository = FilesRepository(appContext, client)
+    val files: FilesRepository = FilesRepository(appContext, client) {
+        (session.state.value as? SessionState.LoggedIn)?.user?.id
+    }
     val attendance: AttendanceRepository = AttendanceRepository(client, remoteCache)
     val activeGroup: ActiveGroupTracker = ActiveGroupTracker()
 
