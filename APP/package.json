@@ -15,6 +15,7 @@
     "verify:quick": "npm run ci:check && npm run architecture:check && npm run benchmark:workspace",
     "verify:android": "cd android && ./gradlew testDebugUnitTest :core:model:test :core:network:test :app:assembleDebug",
     "verify:changed": "node ./scripts/verify-changed.mjs",
+    "test:realtime-burst": "node ./scripts/test-realtime-burst.mjs",
     "benchmark:workspace": "node ./scripts/benchmark-workspace.mjs",
     "dev:backend": "bash ./scripts/run-backend-dev.sh",
     "dev:frontend": "npm run dev --workspace @sekerchat/frontend-react --",

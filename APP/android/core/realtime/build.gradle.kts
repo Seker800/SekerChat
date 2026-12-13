@@ -24,3 +24,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }
+
+tasks.register<JavaExec>("testRealtimeBurst") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.sekerchat.android.core.realtime.RealtimeBurstKt")
+}
