@@ -19,12 +19,19 @@ import { ReadCursorCoordinator } from './readCursorCoordinator';
 
 /** The selected channel's badge is cleared locally before the cursor commit lands. */
 function clearGroupUnread(queryClient: ReturnType<typeof useQueryClient>, groupId: string): void {
-  const clear = (groups: GroupResponse[] | undefined) =>
-    groups?.map((group) => (group.id === groupId ? { ...group, unreadCount: 0 } : group));
+  // Returning undefined skips the write, including the query's freshness timestamp.
+  const clear = (groups: GroupResponse[] | undefined) => {
+    if (!groups) return undefined;
+    const index = groups.findIndex((group) => group.id === groupId);
+    if (index < 0 || groups[index].unreadCount === 0) return undefined;
+    const updated = groups.slice();
+    updated[index] = { ...groups[index], unreadCount: 0 };
+    return updated;
+  };
   queryClient.setQueryData<GroupResponse[]>(['groups'], clear);
   queryClient.setQueryData<GroupResponse[]>(['dms'], clear);
   queryClient.setQueryData<GroupResponse>(['group', groupId], (current) =>
-    current ? { ...current, unreadCount: 0 } : current,
+    current && current.unreadCount !== 0 ? { ...current, unreadCount: 0 } : undefined,
   );
 }
 
@@ -42,7 +49,7 @@ interface UseMessageListOutput {
   messages: MessageResponse[];
   olderMessagesCursor: string | null;
   isLoadingOlderMessages: boolean;
-  loadOlderMessages: () => Promise<void>;
+  loadOlderMessages: () => Promise<boolean>;
   patchLoadedMessage: (updatedMessage: MessageResponse) => void;
   handleVisibleLatestMessage: () => void;
 }
@@ -134,7 +141,7 @@ export function useMessageList({
   );
 
   const loadOlderMessages = useCallback(async () => {
-    if (!selectedGroupId || !olderMessagesCursor || isLoadingOlderMessages) return;
+    if (!selectedGroupId || !olderMessagesCursor || isLoadingOlderMessages) return false;
 
     setIsLoadingOlderMessages(true);
     try {
@@ -143,12 +150,15 @@ export function useMessageList({
         limit: 50,
       });
 
-      queryClient.setQueryData<MessageTimeline>(['messages', selectedGroupId], (current) =>
-        mergeOlderMessagePage(current, olderPage),
-      );
+      const key = ['messages', selectedGroupId];
+      const previous = queryClient.getQueryData<MessageTimeline>(key);
+      const merged = mergeOlderMessagePage(previous, olderPage);
+      queryClient.setQueryData(key, merged);
+      return merged.items[0]?.id !== previous?.items[0]?.id;
     } catch (error) {
       console.error('loadOlderMessages failed:', error);
       onError(error instanceof Error ? error.message : '加载更早消息失败。');
+      return false;
     } finally {
       setIsLoadingOlderMessages(false);
     }

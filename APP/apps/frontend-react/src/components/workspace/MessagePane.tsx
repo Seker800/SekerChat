@@ -26,7 +26,7 @@ interface MessagePaneProps {
   isLoadingMessages?: boolean;
   messageLoadError?: string | null;
   onVisibleLatestMessage?: () => void;
-  onLoadOlderMessages?: () => void;
+  onLoadOlderMessages?: () => void | Promise<boolean>;
   hasMoreOlderMessages?: boolean;
   isLoadingOlderMessages?: boolean;
   onRetryLoad?: () => void;
@@ -90,7 +90,6 @@ export function MessagePane({
     activeGroupId,
     currentUserId,
     hasMoreOlderMessages,
-    isLoadingOlderMessages,
     messages,
     onLoadOlderMessages,
     onVisibleLatestMessage,

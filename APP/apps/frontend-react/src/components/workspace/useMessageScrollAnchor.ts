@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { MessageResponse } from '../../lib/messages-files-api';
 import {
   captureVisibleMessageAnchor,
@@ -18,9 +18,8 @@ interface UseMessageScrollAnchorOptions {
   activeGroupId: string;
   currentUserId: string;
   hasMoreOlderMessages?: boolean;
-  isLoadingOlderMessages?: boolean;
   messages: MessageResponse[];
-  onLoadOlderMessages?: () => void | Promise<void>;
+  onLoadOlderMessages?: () => void | Promise<boolean>;
   onVisibleLatestMessage?: () => void;
   restoreVirtualAnchor?: (anchor: VisibleMessageAnchor) => boolean;
   captureVirtualAnchor?: () => VisibleMessageAnchor | null;
@@ -36,7 +35,6 @@ export function useMessageScrollAnchor({
   activeGroupId,
   currentUserId,
   hasMoreOlderMessages,
-  isLoadingOlderMessages,
   messages,
   onLoadOlderMessages,
   onVisibleLatestMessage,
@@ -48,11 +46,11 @@ export function useMessageScrollAnchor({
   const lastGroupIdRef = useRef(activeGroupId);
   const lastVisibleMessageIdRef = useRef('');
   const olderLoadAnchorRef = useRef<VisibleMessageAnchor | null>(null);
-  const previousSignatureRef = useRef<MessageListSignature>(signatureFromMessages(messages));
+  const currentSignature = useMemo(() => signatureFromMessages(messages), [messages]);
+  const previousSignatureRef = useRef<MessageListSignature>(currentSignature);
   const hasScrolledInitialViewRef = useRef(false);
   const latestScrollWriteRef = useRef<{ reason: ScrollWriteReason } | null>(null);
   const loadRequestIdRef = useRef(0);
-  const loadRequestSettledRef = useRef(false);
   const lastMessage = messages.at(-1) ?? null;
   const lastMessageId = lastMessage?.id ?? '';
   const isLocalSendingMessage =
@@ -91,13 +89,12 @@ export function useMessageScrollAnchor({
 
   const settleOlderLoad = useCallback(() => {
     olderLoadAnchorRef.current = null;
-    loadRequestSettledRef.current = false;
     if (modeRef.current === 'LoadingOlder') {
       modeRef.current = 'TopEdgeCooldown';
     }
   }, []);
 
-  const restoreOlderAnchor = useCallback((allowScrollHeightFallback = true) => {
+  const restoreOlderAnchor = useCallback(() => {
     const element = streamRef.current;
     const anchor = olderLoadAnchorRef.current;
     if (!element || !anchor || modeRef.current !== 'LoadingOlder') {
@@ -106,13 +103,6 @@ export function useMessageScrollAnchor({
     if (restoreVirtualAnchor?.(anchor)) {
       markProgrammaticScroll('older-anchor');
       return true;
-    }
-
-    const anchorNode = anchor.messageId
-      ? element.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(anchor.messageId)}"]`)
-      : null;
-    if (!anchorNode && !allowScrollHeightFallback) {
-      return false;
     }
 
     markProgrammaticScroll('older-anchor');
@@ -129,24 +119,14 @@ export function useMessageScrollAnchor({
     modeRef.current = 'LoadingOlder';
     const anchor = captureVisibleMessageAnchor(element);
     olderLoadAnchorRef.current = anchor.messageId ? anchor : (captureVirtualAnchor?.() ?? anchor);
-    loadRequestSettledRef.current = false;
     const requestId = ++loadRequestIdRef.current;
 
-    Promise.resolve(onLoadOlderMessages?.()).finally(() => {
-      if (loadRequestIdRef.current !== requestId) {
-        return;
-      }
-
-      loadRequestSettledRef.current = true;
-      window.requestAnimationFrame(() => {
-        if (loadRequestIdRef.current !== requestId || modeRef.current !== 'LoadingOlder') {
-          return;
-        }
-        restoreOlderAnchor();
-        settleOlderLoad();
-      });
+    // Query cache writes can resolve before React commits the new rows. Only the layout
+    // effect may release a successful prepend. Empty pages and failures have no commit.
+    Promise.resolve(onLoadOlderMessages?.()).then((prepended) => {
+      if (!prepended && requestId === loadRequestIdRef.current) settleOlderLoad();
     });
-  }, [hasMoreOlderMessages, onLoadOlderMessages, restoreOlderAnchor, settleOlderLoad, captureVirtualAnchor]);
+  }, [hasMoreOlderMessages, onLoadOlderMessages, settleOlderLoad, captureVirtualAnchor]);
 
   const handleScroll = useCallback(() => {
     const element = streamRef.current;
@@ -190,7 +170,6 @@ export function useMessageScrollAnchor({
   useEffect(() => {
     modeRef.current = 'PinnedToBottom';
     olderLoadAnchorRef.current = null;
-    loadRequestSettledRef.current = false;
   }, [activeGroupId]);
 
   useLayoutEffect(() => {
@@ -200,7 +179,6 @@ export function useMessageScrollAnchor({
     }
 
     const previousSignature = previousSignatureRef.current;
-    const currentSignature = signatureFromMessages(messages);
     previousSignatureRef.current = currentSignature;
     const mutation = classifyMessageListMutation(previousSignature, currentSignature);
 
@@ -217,11 +195,9 @@ export function useMessageScrollAnchor({
     }
 
     if (modeRef.current === 'LoadingOlder') {
-      if (mutation.didPrepend || loadRequestSettledRef.current || !isLoadingOlderMessages) {
-        restoreOlderAnchor(mutation.didPrepend || loadRequestSettledRef.current || !isLoadingOlderMessages);
-        if (loadRequestSettledRef.current || !isLoadingOlderMessages) {
-          settleOlderLoad();
-        }
+      if (previousSignature.firstId !== currentSignature.firstId) {
+        restoreOlderAnchor();
+        settleOlderLoad();
       }
       return;
     }
@@ -241,10 +217,9 @@ export function useMessageScrollAnchor({
     scrollStreamToBottom();
   }, [
     activeGroupId,
-    isLoadingOlderMessages,
     isLocalSendingMessage,
     lastMessageId,
-    messages,
+    currentSignature,
     scrollStreamToBottom,
     restoreOlderAnchor,
     settleOlderLoad,

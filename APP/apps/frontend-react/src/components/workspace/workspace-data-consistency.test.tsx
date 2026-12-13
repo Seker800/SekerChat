@@ -338,15 +338,38 @@ it('shows older-page errors and allows retry without losing the current messages
     { wrapper },
   );
   await act(async () => {
-    await result.current.loadOlderMessages();
+    expect(await result.current.loadOlderMessages()).toBe(false);
   });
   expect(onError).toHaveBeenCalledWith('history unavailable');
   expect(result.current.messages[0]?.id).toBe('latest');
   expect(result.current.isLoadingOlderMessages).toBe(false);
   await act(async () => {
-    await result.current.loadOlderMessages();
+    expect(await result.current.loadOlderMessages()).toBe(true);
   });
   await waitFor(() => expect(result.current.messages).toHaveLength(2));
+});
+
+it('does not rewrite already read groups or unrelated DM caches on repeated visibility', () => {
+  const { client, wrapper } = setup();
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  client.setQueryData(['messages', 'a'], { groupId: 'a', items: [message('latest', '5')] });
+  mocks.advanceCursor.mockResolvedValue(undefined);
+  client.setQueryData(['groups'], [{ ...group('a'), unreadCount: 2 }]);
+  client.setQueryData(['dms'], [{ ...group('b'), unreadCount: 3 }]);
+  client.setQueryData(['group', 'a'], { ...group('a'), unreadCount: 0 });
+  const { result } = renderHook(
+    () => useMessageList({ accessToken: 'token', selectedGroupId: 'a', onError: vi.fn() }),
+    { wrapper },
+  );
+  const updates = (key: string[]) => client.getQueryState(key)?.dataUpdateCount;
+  const before = [updates(['groups']), updates(['dms']), updates(['group', 'a'])];
+  act(() => {
+    result.current.handleVisibleLatestMessage();
+    result.current.handleVisibleLatestMessage();
+  });
+  expect(updates(['groups'])).toBe(before[0]! + 1);
+  expect(updates(['dms'])).toBe(before[1]);
+  expect(updates(['group', 'a'])).toBe(before[2]);
 });
 
 it('advances only visible confirmed messages and refreshes unread state after cursor failure', async () => {
