@@ -272,10 +272,6 @@ export class RealtimeService implements OnModuleDestroy {
     this.audienceResolver.invalidate(groupId);
   }
 
-  private async getGroupMemberIds(groupId: string): Promise<Set<string>> {
-    return this.audienceResolver.resolve(groupId);
-  }
-
   private async emitToGroupMembers<TPayload>(
     groupId: string,
     event: RealtimeEvent<TPayload>,

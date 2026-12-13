@@ -331,52 +331,6 @@ test('getOnlineUserIds excludes user after all their sockets removed', () => {
   assert.equal(online.size, 0);
 });
 
-test('groupMemberCache caches member ids and respects TTL', async () => {
-  let findManyCalls = 0;
-  const service = makeBaseService({
-    prismaOverrides: {
-      groupMember: {
-        findMany: async () => {
-          findManyCalls++;
-          return [{ userId: 'user-1' }, { userId: 'user-2' }];
-        },
-      },
-    },
-  });
-
-  // First call populates cache
-  const result1 = await (service as any).getGroupMemberIds('group-1');
-  assert.equal(findManyCalls, 1);
-  assert.equal(result1.size, 2);
-
-  // Second call hits cache
-  const result2 = await (service as any).getGroupMemberIds('group-1');
-  assert.equal(findManyCalls, 1);
-  assert.equal(result2.size, 2);
-});
-
-test('groupMemberCache invalidated by invalidateGroupMemberCache', async () => {
-  let findManyCalls = 0;
-  const service = makeBaseService({
-    prismaOverrides: {
-      groupMember: {
-        findMany: async () => {
-          findManyCalls++;
-          return [{ userId: 'user-1' }];
-        },
-      },
-    },
-  });
-
-  await (service as any).getGroupMemberIds('group-1');
-  assert.equal(findManyCalls, 1);
-
-  service.invalidateGroupMemberCache('group-1');
-
-  await (service as any).getGroupMemberIds('group-1');
-  assert.equal(findManyCalls, 2);
-});
-
 test('broadcastDndChanged updates dndUntil for all sockets of target user via index', () => {
   const service = makeBaseService();
 
