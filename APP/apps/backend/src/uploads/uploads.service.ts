@@ -56,6 +56,13 @@ import { DriveStorageService } from '../drive/drive-storage.service';
 import { AlbumVideoService } from '../album/album-video.service';
 import { UploadSessionAlreadyFinalizedError } from './upload-session.types';
 import { presentUploadSession } from './upload-session.presenter';
+import {
+  presentAlbumPhoto,
+  presentArtifact,
+  presentChatAttachment,
+  presentSubscriptionAttachment,
+  type TransactionResult,
+} from './upload-result.presenter';
 
 const ALBUM_PHOTO_MAX_BYTES = 25n * 1024n * 1024n;
 const ALBUM_VIDEO_MAX_BYTES = BigInt(ALBUM_VIDEO_MAX_MB) * 1024n * 1024n;
@@ -74,67 +81,6 @@ const BUILT_IN_UPLOAD_KINDS = new Set<UploadKind>([
   UploadKind.ALBUM_PHOTO,
   UploadKind.DRIVE_FILE,
 ]);
-
-type TransactionResult =
-  | {
-      kind: typeof UploadKind.CHAT_ATTACHMENT;
-      createdFileObject: {
-        id: string;
-        groupId: string;
-        originalName: string;
-        mimeType: string;
-        size: bigint;
-        createdAt: Date;
-        uploaderId: string;
-        thumbnailStorageKey: string | null;
-        imageWidth: number | null;
-        imageHeight: number | null;
-      };
-    }
-  | {
-      kind: typeof UploadKind.ARTIFACT;
-      createdArtifact: {
-        id: string;
-        groupId: string;
-        uploaderId: string;
-        originalName: string;
-        storedName: string;
-        relativePath: string;
-        mimeType: string;
-        size: bigint;
-        createdAt: Date;
-      };
-    }
-  | {
-      kind: typeof UploadKind.SUBSCRIPTION_ATTACHMENT;
-      attachment: {
-        id: string;
-        postId: string;
-        uploaderId: string;
-        originalName: string;
-        mimeType: string;
-        size: bigint;
-        sha256: string | null;
-        downloadCount: bigint;
-        usage: SubscriptionAttachmentUsage;
-        createdAt: Date;
-      };
-    }
-  | {
-      kind: typeof UploadKind.DRIVE_FILE;
-      file: {
-        id: string;
-        name: string;
-        mimeType: string | null;
-        size: bigint;
-        createdAt: Date;
-      };
-    }
-  | {
-      kind: typeof UploadKind.ALBUM_PHOTO;
-      photo: { id: string; width: number; height: number; createdAt: Date; revision?: bigint };
-      duplicate: boolean;
-    };
 
 @Injectable()
 export class UploadsService {
@@ -734,57 +680,11 @@ export class UploadsService {
       }
     }
 
-    // ── thumbnail generation (fire-and-forget, best-effort) ──
     if (txResult.kind === UploadKind.CHAT_ATTACHMENT) {
-      const file = txResult.createdFileObject;
-      return {
-        kind: UploadKind.CHAT_ATTACHMENT,
-        file: {
-          id: file.id,
-          groupId: file.groupId,
-          originalName: file.originalName,
-          mimeType: file.mimeType,
-          size: Number(file.size),
-          width: file.imageWidth ?? null,
-          height: file.imageHeight ?? null,
-          createdAt: file.createdAt,
-          contentUrl: this.filesService.createDirectFileAccessUrl({
-            id: file.id,
-            groupId: file.groupId,
-          }),
-          metadataUrl: this.filesService.createDirectFileMetadataUrl({
-            id: file.id,
-            groupId: file.groupId,
-          }),
-          thumbnailUrl: this.filesService.shouldExposeInlineThumbnail(
-            file.mimeType,
-            file.thumbnailStorageKey,
-          )
-            ? this.filesService.createThumbnailAccessUrl({ id: file.id, groupId: file.groupId })
-            : null,
-          uploaderId: file.uploaderId,
-          kindLabel: file.mimeType.startsWith('image/') ? 'image' : 'file',
-        },
-      } satisfies FinalizedUploadResult;
+      return presentChatAttachment(txResult.createdFileObject, this.filesService);
     }
-
     if (txResult.kind === UploadKind.SUBSCRIPTION_ATTACHMENT) {
-      const attachment = txResult.attachment;
-      return {
-        kind: UploadKind.SUBSCRIPTION_ATTACHMENT,
-        attachment: {
-          id: attachment.id,
-          postId: attachment.postId,
-          uploaderId: attachment.uploaderId,
-          originalName: attachment.originalName,
-          mimeType: attachment.mimeType,
-          size: Number(attachment.size),
-          sha256: attachment.sha256!,
-          downloadCount: Number(attachment.downloadCount),
-          usage: attachment.usage,
-          createdAt: attachment.createdAt,
-        },
-      } satisfies FinalizedUploadResult;
+      return presentSubscriptionAttachment(txResult.attachment);
     }
 
     if (txResult.kind === UploadKind.ALBUM_PHOTO) {
@@ -806,17 +706,7 @@ export class UploadsService {
           );
         }
       }
-      return {
-        kind: UploadKind.ALBUM_PHOTO,
-        photo: {
-          ...this.albumPhotoResponse(photo),
-          thumbnailUrl:
-            session.mimeType === 'video/mp4'
-              ? null
-              : this.albumStorageService!.thumbnailUrl(photo.id),
-          duplicate: txResult.duplicate,
-        },
-      };
+      return presentAlbumPhoto(photo, session.mimeType, txResult.duplicate, this.albumStorageService!);
     }
 
     if (txResult.kind === UploadKind.DRIVE_FILE) {
@@ -826,30 +716,7 @@ export class UploadsService {
       } satisfies FinalizedUploadResult;
     }
 
-    // ARTIFACT result — already fully created in transaction, just serialize
-    const artifact = txResult.createdArtifact;
-    return {
-      kind: UploadKind.ARTIFACT,
-      artifact: {
-        id: artifact.id,
-        groupId: artifact.groupId,
-        uploaderId: artifact.uploaderId,
-        originalName: artifact.originalName,
-        storedName: artifact.storedName,
-        relativePath: artifact.relativePath,
-        mimeType: artifact.mimeType,
-        size: Number(artifact.size),
-        createdAt: artifact.createdAt,
-        contentUrl: this.artifactStorageService.createArtifactContentUrl({
-          id: artifact.id,
-          groupId: artifact.groupId,
-        }),
-        metadataUrl: this.artifactStorageService.createArtifactMetadataUrl({
-          id: artifact.id,
-          groupId: artifact.groupId,
-        }),
-      },
-    } satisfies FinalizedUploadResult;
+    return presentArtifact(txResult.createdArtifact, this.artifactStorageService);
   }
 
   private async finalizeUploadTransaction(
@@ -1432,29 +1299,7 @@ export class UploadsService {
       if (!file) {
         throw new ServiceUnavailableException('上传已完成，但文件记录暂时不可用。');
       }
-      return {
-        kind: UploadKind.CHAT_ATTACHMENT,
-        file: {
-          id: file.id,
-          groupId: file.groupId,
-          originalName: file.originalName,
-          mimeType: file.mimeType,
-          size: Number(file.size),
-          width: file.imageWidth,
-          height: file.imageHeight,
-          createdAt: file.createdAt,
-          contentUrl: this.filesService.createDirectFileAccessUrl(file),
-          metadataUrl: this.filesService.createDirectFileMetadataUrl(file),
-          thumbnailUrl: this.filesService.shouldExposeInlineThumbnail(
-            file.mimeType,
-            file.thumbnailStorageKey,
-          )
-            ? this.filesService.createThumbnailAccessUrl(file)
-            : null,
-          uploaderId: file.uploaderId,
-          kindLabel: file.mimeType.startsWith('image/') ? 'image' : 'file',
-        },
-      };
+      return presentChatAttachment(file, this.filesService);
     }
 
     if (session.kind === UploadKind.DRIVE_FILE) {
@@ -1493,15 +1338,7 @@ export class UploadsService {
       if (!attachment?.sha256) {
         throw new ServiceUnavailableException('上传已完成，但文章附件记录暂时不可用。');
       }
-      return {
-        kind: UploadKind.SUBSCRIPTION_ATTACHMENT,
-        attachment: {
-          ...attachment,
-          size: Number(attachment.size),
-          sha256: attachment.sha256,
-          downloadCount: Number(attachment.downloadCount),
-        },
-      };
+      return presentSubscriptionAttachment(attachment);
     }
 
     if (session.kind === UploadKind.ALBUM_PHOTO) {
@@ -1509,27 +1346,10 @@ export class UploadsService {
         where: session.albumPhotoId
           ? { id: session.albumPhotoId, deletedAt: null }
           : { storageKey: session.objectKey, deletedAt: null },
-        select: { id: true, width: true, height: true, createdAt: true },
+        select: { id: true, width: true, height: true, createdAt: true, storageKey: true },
       });
       if (!photo) throw new ServiceUnavailableException('上传已完成，但相册记录暂时不可用。');
-      return {
-        kind: UploadKind.ALBUM_PHOTO,
-        photo: {
-          ...this.albumPhotoResponse(photo),
-          thumbnailUrl:
-            session.mimeType === 'video/mp4'
-              ? null
-              : this.albumStorageService!.thumbnailUrl(photo.id),
-          duplicate:
-            session.objectKey !==
-            (
-              await this.prismaService.albumPhoto.findUnique({
-                where: { id: photo.id },
-                select: { storageKey: true },
-              })
-            )?.storageKey,
-        },
-      };
+      return presentAlbumPhoto(photo, session.mimeType, session.objectKey !== photo.storageKey, this.albumStorageService!);
     }
 
     const artifact = await this.prismaService.groupArtifact.findFirst({
@@ -1551,15 +1371,7 @@ export class UploadsService {
     if (!artifact) {
       throw new ServiceUnavailableException('上传已完成，但产出记录暂时不可用。');
     }
-    return {
-      kind: UploadKind.ARTIFACT,
-      artifact: {
-        ...artifact,
-        size: Number(artifact.size),
-        contentUrl: this.artifactStorageService.createArtifactContentUrl(artifact),
-        metadataUrl: this.artifactStorageService.createArtifactMetadataUrl(artifact),
-      },
-    };
+    return presentArtifact(artifact, this.artifactStorageService);
   }
 
   /**
@@ -1606,21 +1418,6 @@ export class UploadsService {
       );
       return null;
     }
-  }
-
-  private albumPhotoResponse(photo: {
-    id: string;
-    width: number;
-    height: number;
-    createdAt: Date;
-  }) {
-    return {
-      id: photo.id,
-      width: photo.width,
-      height: photo.height,
-      createdAt: photo.createdAt,
-      contentUrl: this.albumStorageService!.contentUrl(photo.id),
-    };
   }
 
   /** Static album images are inspected once for checksum and pixel size. */

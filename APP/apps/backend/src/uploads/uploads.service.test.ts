@@ -806,11 +806,11 @@ test('completeUpload reloads the winning album session after concurrent finaliza
         findMany: async () => [],
         findFirst: async () => ({
           id: 'existing-photo',
+          storageKey: 'album/originals/original',
           width: 1200,
           height: 800,
           createdAt: new Date('2026-08-13T00:00:00.000Z'),
         }),
-        findUnique: async () => ({ storageKey: 'album/originals/original' }),
       },
       $transaction: async (callback: (transaction: any) => Promise<unknown>) =>
         callback({ uploadSession: { updateMany: async () => ({ count: 0 }) } }),
@@ -845,6 +845,7 @@ test('completeUpload reloads the winning album session after concurrent finaliza
   assert.equal(result.kind, UploadKind.ALBUM_PHOTO);
   assert.equal(result.photo.id, 'existing-photo');
   assert.equal(result.photo.duplicate, true);
+  assert.equal('storageKey' in result.photo, false);
   assert.equal(sessionReads, 2);
 });
 
@@ -1188,4 +1189,37 @@ test('resume distinguishes completed uploads so clients can recover the original
       );
     },
   );
+});
+
+test('album resume reads the storage key once without exposing it or accepting other users', async () => {
+  const session = createUploadSession({
+    kind: UploadKind.ALBUM_PHOTO,
+    status: 'COMPLETED',
+    albumPhotoId: 'photo-1',
+    mimeType: 'video/mp4',
+  });
+  let reads = 0;
+  const service = new UploadsService(
+    {
+      uploadSession: { findUnique: async () => session },
+      albumPhoto: {
+        findFirst: async ({ select, where }: { select: Record<string, boolean>; where: unknown }) => {
+          reads++;
+          assert.equal(select.storageKey, true);
+          assert.deepEqual(where, { id: 'photo-1', deletedAt: null });
+          return { id: 'photo-1', storageKey: session.objectKey, width: 10, height: 20, createdAt: session.createdAt };
+        },
+      },
+    } as never,
+    {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
+    { contentUrl: () => '/photo' } as never,
+  );
+  await assert.rejects(service.completeUpload('other', session.id, []), { status: 403 });
+  assert.equal(reads, 0);
+  const result = await service.completeUpload(session.uploaderId, session.id, []);
+  assert.equal(reads, 1);
+  assert.equal(result.kind, UploadKind.ALBUM_PHOTO);
+  assert.equal(result.photo.duplicate, false);
+  assert.equal(result.photo.thumbnailUrl, null);
+  assert.equal('storageKey' in result.photo, false);
 });
