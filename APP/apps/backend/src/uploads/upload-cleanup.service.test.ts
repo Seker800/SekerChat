@@ -71,15 +71,8 @@ test('failed upload cleanup deletes only old objects without database references
         return { count: 1 };
       },
     },
-    fileObject: {
-      findFirst: async ({ where }: { where: { storageKey: string } }) =>
-        where.storageKey.includes('referenced') ? { id: 'file-1' } : null,
-    },
-    groupArtifact: {
-      findFirst: async () => null,
-    },
+    $queryRaw: async (_sql: unknown, key: string) => [{ referenced: key.includes('referenced') }],
     subscriptionAttachment: {
-      findFirst: async () => null,
       deleteMany: async () => ({ count: 0 }),
     },
   };
@@ -122,10 +115,7 @@ test('duplicate cleanup removes an orphan even after the referenced album photo 
         clearedSessions.push(where.id);
       },
     },
-    fileObject: { findFirst: async () => null },
-    groupArtifact: { findFirst: async () => null },
-    subscriptionAttachment: { findFirst: async () => null },
-    albumPhoto: { findFirst: async () => null },
+    $queryRaw: async () => [{ referenced: false }],
   };
   const service = new UploadCleanupService(
     prisma as never,
@@ -154,9 +144,7 @@ test('failed upload cleanup aborts incomplete multipart data before closing the 
       }] : []),
       updateMany: async () => { calls.push('close'); return { count: 1 }; },
     },
-    fileObject: { findFirst: async () => null },
-    groupArtifact: { findFirst: async () => null },
-    subscriptionAttachment: { findFirst: async () => null },
+    $queryRaw: async () => [{ referenced: false }],
   };
   const files = {
     hasS3Object: async () => false,
@@ -178,9 +166,7 @@ test('failed upload cleanup keeps the session open when object deletion fails', 
       }] : []),
       updateMany: async () => { closed = true; return { count: 1 }; },
     },
-    fileObject: { findFirst: async () => null },
-    groupArtifact: { findFirst: async () => null },
-    subscriptionAttachment: { findFirst: async () => null },
+    $queryRaw: async () => [{ referenced: false }],
   };
   const files = { hasS3Object: async () => true, deleteS3Object: async () => false };
   await new UploadCleanupService(prisma as never, files as never).cleanupExpiredUnreferencedObjects();
@@ -205,11 +191,7 @@ test('failed upload cleanup never deletes an object still referenced by a drive 
           : [],
       updateMany: async () => ({ count: 0 }),
     },
-    fileObject: { findFirst: async () => null },
-    groupArtifact: { findFirst: async () => null },
-    subscriptionAttachment: { findFirst: async () => null },
-    albumPhoto: { findFirst: async () => null },
-    driveEntry: { findFirst: async () => ({ id: 'drive-entry-1' }) },
+    $queryRaw: async () => [{ referenced: true }],
   };
   const service = new UploadCleanupService(
     prisma as never,

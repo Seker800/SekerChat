@@ -29,7 +29,7 @@ export class UploadCleanupService {
     // Process all stale sessions in batches to avoid unbounded memory,
     // but ensure we eventually cover everything.
     let batchCount = 0;
-    const maxBatches = 100; // safety valve: 100k sessions / hour
+    const maxBatches = 100; // safety valve: 10k sessions / hour
 
     do {
       const staleSessions = await this.prismaService.uploadSession.findMany({
@@ -78,7 +78,7 @@ export class UploadCleanupService {
           cleanedCount += 1;
         } catch (error) {
           this.logger.warn(
-            `Failed to cleanup stale upload session ${session.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            `Failed to cleanup stale upload session ${session.id}: ${error instanceof Error ? error.name : 'Unknown error'}`,
           );
         }
       }
@@ -159,8 +159,7 @@ export class UploadCleanupService {
           'failed_upload_object_cleanup_failed',
           JSON.stringify({
             sessionId: session.id,
-            objectKey: session.objectKey,
-            error: error instanceof Error ? error.message : 'Unknown',
+            errorType: error instanceof Error ? error.name : 'Unknown',
           }),
         );
       }
@@ -238,31 +237,22 @@ export class UploadCleanupService {
   }
 
   private async hasDatabaseReference(objectKey: string): Promise<boolean> {
-    const [file, artifact, subscriptionAttachment, albumPhoto, driveEntry] = await Promise.all([
-      this.prismaService.fileObject.findFirst({
-        where: { storageKey: objectKey },
-        select: { id: true },
-      }),
-      this.prismaService.groupArtifact.findFirst({
-        where: { relativePath: serializeArtifactStorageKey(objectKey) },
-        select: { id: true },
-      }),
-      this.prismaService.subscriptionAttachment.findFirst({
-        where: {
-          storageKey: objectKey,
-          status: SubscriptionAttachmentStatus.READY,
-        },
-        select: { id: true },
-      }),
-      this.prismaService.albumPhoto?.findFirst({
-        where: { OR: [{ storageKey: objectKey }, { thumbnailStorageKey: objectKey }] },
-        select: { id: true },
-      }) ?? Promise.resolve(null),
-      this.prismaService.driveEntry?.findFirst({
-        where: { storageKey: objectKey },
-        select: { id: true },
-      }) ?? Promise.resolve(null),
-    ]);
-    return Boolean(file || artifact || subscriptionAttachment || albumPhoto || driveEntry);
+    // Check immediately before deletion. A single statement observes one snapshot and
+    // avoids five independent network round trips per object.
+    const [row] = await this.prismaService.$queryRaw<Array<{ referenced: boolean }>>`
+      SELECT
+        EXISTS (SELECT 1 FROM "FileObject"
+                WHERE "storageKey" = ${objectKey} OR "thumbnailStorageKey" = ${objectKey})
+        OR EXISTS (SELECT 1 FROM "GroupArtifact"
+                   WHERE "relativePath" = ${serializeArtifactStorageKey(objectKey)})
+        OR EXISTS (SELECT 1 FROM "SubscriptionAttachment"
+                   WHERE "storageKey" = ${objectKey} AND status = 'READY')
+        OR EXISTS (SELECT 1 FROM "AlbumPhoto"
+                   WHERE "storageKey" = ${objectKey} OR "thumbnailStorageKey" = ${objectKey}
+                      OR "smallThumbnailStorageKey" = ${objectKey})
+        OR EXISTS (SELECT 1 FROM "DriveEntry" WHERE "storageKey" = ${objectKey})
+        AS referenced
+    `;
+    return row.referenced;
   }
 }

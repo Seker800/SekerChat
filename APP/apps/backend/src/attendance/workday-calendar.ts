@@ -103,3 +103,25 @@ export function isCalendarWorkday(
 
   return fallbackWorkDays.includes(weekday);
 }
+
+// Local date keys already encode the caller's timezone. Count whole weeks, then
+// correct only the exceptional dates within the interval (including makeup weekends).
+export function countCalendarWorkdays(start: string, end: string, weekdays: number[]): number {
+  if (start > end) return 0;
+  const first = new Date(start);
+  const days = (Date.parse(end) - first.getTime()) / 86_400_000 + 1;
+  const scheduled = new Set(weekdays.filter((day) => Number.isInteger(day) && day >= 0 && day < 7));
+  let count = Math.floor(days / 7) * scheduled.size;
+  for (let i = 0; i < days % 7; i++) {
+    if (scheduled.has((first.getUTCDay() + i) % 7)) count++;
+  }
+  for (const { offDays, makeupWorkDays } of Object.values(HOLIDAY_OVERRIDES)) {
+    for (const day of offDays) {
+      if (day >= start && day <= end && scheduled.has(new Date(day).getUTCDay())) count--;
+    }
+    for (const day of makeupWorkDays) {
+      if (day >= start && day <= end && !scheduled.has(new Date(day).getUTCDay())) count++;
+    }
+  }
+  return count;
+}

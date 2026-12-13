@@ -12,7 +12,7 @@ import { AttendanceConfigService } from '../system-config/attendance-config.serv
 import { PermissionConfigService } from '../system-config/permission-config.service';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import type { AttendanceConfig, AttendanceDailySummary } from './attendance.types';
-import { isCalendarWorkday } from './workday-calendar';
+import { countCalendarWorkdays, isCalendarWorkday } from './workday-calendar';
 import {
   clampDailyWorkedMinutes,
   MAX_DAILY_ACTIVE_WORKED_MINUTES,
@@ -944,20 +944,10 @@ export class AttendanceService {
   private countMatchingWorkDaysInclusive(
     startDate: string,
     endDate: string,
-    timeZone: string,
+    _timeZone: string,
     workDays: number[],
   ): number {
-    let count = 0;
-    let cursor = startDate;
-    while (cursor <= endDate) {
-      const parts = this.parseWorkDate(cursor, timeZone);
-      if (isCalendarWorkday(cursor, parts.weekday, workDays)) {
-        count += 1;
-      }
-      cursor = shiftDateKey(cursor, 1);
-    }
-
-    return Math.max(1, count);
+    return Math.max(1, countCalendarWorkdays(startDate, endDate, workDays));
   }
 
   private buildProjectedWorkdayAverages(

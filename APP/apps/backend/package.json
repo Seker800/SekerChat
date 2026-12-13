@@ -9,7 +9,7 @@
     "build": "nest build",
     "build:openapi": "nest build --path tsconfig.openapi.json",
     "test": "node --require ts-node/register --test 'src/**/*.test.ts'",
-    "test:integration": "node --require ts-node/register --test --test-concurrency=1 src/auth/reminder-device-auth.integration.test.ts src/file-shares/file-share-attempt-limiter.integration.test.ts src/drive/drive.integration.test.ts",
+    "test:integration": "node --require ts-node/register --test --test-concurrency=1 src/auth/reminder-device-auth.integration.test.ts src/file-shares/file-share-attempt-limiter.integration.test.ts src/drive/drive.integration.test.ts src/uploads/upload-cleanup.integration.test.ts",
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate --schema prisma/schema.prisma",
