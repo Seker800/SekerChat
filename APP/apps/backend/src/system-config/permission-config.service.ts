@@ -5,33 +5,34 @@ import { SystemConfigStoreService } from './system-config-store.service';
 
 @Injectable()
 export class PermissionConfigService {
-  private cachedRolePermissions: RolePermissions | null = null;
+  private cachedRolePermissions: Promise<RolePermissions> | null = null;
 
   constructor(private readonly store: SystemConfigStoreService) {}
 
   async getRolePermissions(): Promise<RolePermissions> {
-    if (this.cachedRolePermissions) {
-      return this.cachedRolePermissions;
+    // Concurrent guards share a single read. A completed update invalidates even pending reads.
+    const pending = (this.cachedRolePermissions ??= this.loadRolePermissions());
+    try {
+      const permissions = await pending;
+      return this.cachedRolePermissions === pending ? permissions : this.getRolePermissions();
+    } catch (error) {
+      if (this.cachedRolePermissions === pending) this.cachedRolePermissions = null;
+      throw error;
     }
+  }
 
+  private async loadRolePermissions(): Promise<RolePermissions> {
     const raw = await this.store.getValue('rolePermissions');
-    if (!raw) {
-      this.cachedRolePermissions = getDefaultRolePermissions();
-      return this.cachedRolePermissions;
-    }
-
+    if (!raw) return getDefaultRolePermissions();
     try {
       const parsed = JSON.parse(raw);
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-        throw new Error('Invalid role permissions config shape');
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        return this.mergeWithDefaults(parsed as RolePermissions);
       }
-
-      this.cachedRolePermissions = this.mergeWithDefaults(parsed as RolePermissions);
-      return this.cachedRolePermissions;
     } catch {
-      this.cachedRolePermissions = getDefaultRolePermissions();
-      return this.cachedRolePermissions;
+      // Legacy configurations may be malformed. Preserve the existing role defaults.
     }
+    return getDefaultRolePermissions();
   }
 
   async updateFromDto(dto: UpdateSystemConfigDto): Promise<void> {
