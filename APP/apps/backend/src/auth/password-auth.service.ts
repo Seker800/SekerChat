@@ -85,13 +85,6 @@ export class PasswordAuthService {
     return user;
   }
 
-  private parseEmailWhitelist(raw: string): string[] {
-    return raw
-      .split(/[\n,]+/)
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean);
-  }
-
   async login(email: string, password: string, ip: string) {
     const normalizedEmail = email.toLowerCase().trim();
 

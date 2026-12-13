@@ -1,12 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { UserRole } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthSession } from './auth-session.types';
-import { JwtPayload } from '../common/jwt-payload.interface';
 import { SessionTokenService } from './session-token.service';
 import { resolveBootstrapRole } from './user-role-policy';
 import { renderOidcRelayPage } from './oidc-relay';

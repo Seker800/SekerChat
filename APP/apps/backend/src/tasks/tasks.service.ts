@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { MessagesService } from '../messages/messages.service';
@@ -35,8 +34,6 @@ const taskSelect = {
 
 @Injectable()
 export class TasksService {
-  private readonly logger = new Logger(TasksService.name);
-
   constructor(
     private readonly prismaService: PrismaService,
     private readonly groupRealtimePublisher: GroupRealtimePublisher,

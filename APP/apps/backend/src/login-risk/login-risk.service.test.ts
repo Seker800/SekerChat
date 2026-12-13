@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import * as assert from 'node:assert/strict';
-import { test, beforeEach } from 'node:test';
+import { test } from 'node:test';
 import { LoginRiskService } from './login-risk.service';
 
 function buildMockPrisma() {

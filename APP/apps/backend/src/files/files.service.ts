@@ -1,7 +1,6 @@
 import { WorkQueueSignals } from '../work-queues/work-queue-signals.service';
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   Logger,
   Optional,
@@ -336,13 +335,6 @@ export class FilesService {
 
   private buildStorageKey(groupId: string, originalName: string) {
     return this.buildDirectUploadStorageKey(groupId, originalName);
-  }
-
-  private buildThumbnailStorageKey(originalStorageKey: string): string {
-    const idx = originalStorageKey.indexOf('/');
-    const groupId = originalStorageKey.slice(0, idx);
-    const objectKey = originalStorageKey.slice(idx + 1);
-    return `${groupId}/thumb/${objectKey}.jpg`;
   }
 
   normalizeDirectUploadOriginalName(originalName: string) {

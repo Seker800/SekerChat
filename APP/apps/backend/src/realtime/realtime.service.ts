@@ -19,8 +19,6 @@ const HEARTBEAT_TIMEOUT_MS = 10_000;
 export class RealtimeService implements OnModuleDestroy {
   private readonly logger = new Logger(RealtimeService.name);
   private readonly clients: ConnectionRegistry['clients'];
-  /** userId → set of WebSocket connections (one user may have multiple devices/tabs) */
-  private readonly userIdIndex: ConnectionRegistry['userIdIndex'];
   private readonly allowedOrigins: string[];
   constructor(
     private readonly registry: ConnectionRegistry,
@@ -31,20 +29,11 @@ export class RealtimeService implements OnModuleDestroy {
     private readonly presenceCoordinator: PresenceCoordinator,
   ) {
     this.clients = this.registry.clients;
-    this.userIdIndex = this.registry.userIdIndex;
     this.allowedOrigins = resolveCorsOrigins();
-  }
-
-  private addClient(socket: WebSocket, context: RealtimeClientContext): void {
-    this.registry.add(socket, context);
   }
 
   private clearHeartbeatTimeout(context: RealtimeClientContext): void {
     this.presenceCoordinator.clearHeartbeatTimeout(context);
-  }
-
-  private isUserConnected(userId: string, authKind?: RealtimeClientContext['authKind']): boolean {
-    return this.registry.isConnected(userId, authKind);
   }
 
   private connectClient(socket: WebSocket, context: RealtimeClientContext): void {
@@ -71,10 +60,6 @@ export class RealtimeService implements OnModuleDestroy {
       );
       this.disconnectClient(socket, { terminate: true });
     }, HEARTBEAT_TIMEOUT_MS);
-  }
-
-  private removeClient(socket: WebSocket): void {
-    this.registry.remove(socket);
   }
 
   broadcastDndChanged(userId: string, dndUntil: Date | null): void {
@@ -257,14 +242,6 @@ export class RealtimeService implements OnModuleDestroy {
       occurredAt: new Date().toISOString(),
       payload: { serverId, hidden },
     });
-  }
-
-  private broadcastPresence(userId: string, online: boolean): void {
-    this.presenceCoordinator.publishPresence(userId, online);
-  }
-
-  private getConnectionCount(userId: string, authKind?: RealtimeClientContext['authKind']): number {
-    return this.registry.connectionCount(userId, authKind);
   }
 
   /** Invalidate cached group member list — call after invite/remove/join/leave. */

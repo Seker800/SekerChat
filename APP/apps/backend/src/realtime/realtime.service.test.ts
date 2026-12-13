@@ -109,7 +109,7 @@ function makeBaseService(overrides?: {
     eventPublisher,
   );
 
-  return new RealtimeService(
+  const service = new RealtimeService(
     registry,
     authenticator,
     audienceResolver,
@@ -117,12 +117,13 @@ function makeBaseService(overrides?: {
     wsServerAdapter,
     presenceCoordinator,
   );
+  return { service, registry };
 }
 
 test('authenticateConnection accepts one-time reminder tickets and ignores legacy deviceToken queries', async () => {
   let consumedTicket = '';
   let longTokenCalls = 0;
-  const service = makeBaseService({
+  const { service } = makeBaseService({
     reminderDeviceAuthOverrides: {
       consumeRealtimeTicket: async (ticket: string) => {
         consumedTicket = ticket;
@@ -163,7 +164,7 @@ test('authenticateConnection accepts one-time reminder tickets and ignores legac
 });
 
 test('replayed or expired reminder tickets close the WebSocket with 4401', async () => {
-  const service = makeBaseService({
+  const { service } = makeBaseService({
     reminderDeviceAuthOverrides: {
       consumeRealtimeTicket: async () => {
         throw new Error('Invalid realtime ticket.');
@@ -190,7 +191,7 @@ test('replayed or expired reminder tickets close the WebSocket with 4401', async
 test('authenticateConnection revalidates browser users through AuthUserService', async () => {
   let resolveValidatedUserCalled = false;
 
-  const service = makeBaseService({
+  const { service } = makeBaseService({
     authUserOverrides: {
       resolveValidatedUser: async (payload: any) => {
         resolveValidatedUserCalled = true;
@@ -211,7 +212,7 @@ test('authenticateConnection revalidates browser users through AuthUserService',
 });
 
 test('authenticateConnection rejects users who must change a temporary password', async () => {
-  const service = makeBaseService({
+  const { service } = makeBaseService({
     authUserOverrides: {
       resolveValidatedUser: async (payload: any) => ({
         ...payload,
@@ -231,70 +232,70 @@ test('authenticateConnection rejects users who must change a temporary password'
   );
 });
 
-test('addClient maintains userIdIndex for single connection', () => {
-  const service = makeBaseService();
+test('registry.add maintains userIdIndex for single connection', () => {
+  const { registry } = makeBaseService();
 
   const socket = {} as WebSocket;
   const context = makeContext('user-1', { email: 'a@b.com' });
 
-  (service as any).addClient(socket, context);
+  registry.add(socket, context);
 
-  assert.equal((service as any).clients.size, 1);
-  assert.equal((service as any).userIdIndex.size, 1);
-  assert.ok((service as any).userIdIndex.get('user-1')?.has(socket));
+  assert.equal(registry.clients.size, 1);
+  assert.equal(registry.userIdIndex.size, 1);
+  assert.ok(registry.userIdIndex.get('user-1')?.has(socket));
 });
 
-test('addClient adds multiple connections under the same userId', () => {
-  const service = makeBaseService();
+test('registry.add adds multiple connections under the same userId', () => {
+  const { registry } = makeBaseService();
 
   const socket1 = {} as WebSocket;
   const socket2 = {} as WebSocket;
   const context = makeContext('user-1', { email: 'a@b.com' });
 
-  (service as any).addClient(socket1, context);
-  (service as any).addClient(socket2, { ...context });
+  registry.add(socket1, context);
+  registry.add(socket2, { ...context });
 
-  assert.equal((service as any).clients.size, 2);
-  assert.equal((service as any).userIdIndex.size, 1);
-  assert.equal((service as any).userIdIndex.get('user-1')?.size, 2);
+  assert.equal(registry.clients.size, 2);
+  assert.equal(registry.userIdIndex.size, 1);
+  assert.equal(registry.userIdIndex.get('user-1')?.size, 2);
 });
 
-test('removeClient cleans up userIdIndex when last socket is removed', () => {
-  const service = makeBaseService();
+test('registry.remove cleans up userIdIndex when last socket is removed', () => {
+  const { registry } = makeBaseService();
 
   const socket = {} as WebSocket;
   const context = makeContext('user-1', { email: 'a@b.com' });
 
-  (service as any).addClient(socket, context);
-  (service as any).removeClient(socket);
+  registry.add(socket, context);
+  registry.remove(socket);
 
-  assert.equal((service as any).clients.size, 0);
-  assert.equal((service as any).userIdIndex.size, 0);
+  assert.equal(registry.clients.size, 0);
+  assert.equal(registry.userIdIndex.size, 0);
 });
 
-test('removeClient keeps userIdIndex entry when other sockets remain', () => {
-  const service = makeBaseService();
+test('registry.remove keeps userIdIndex entry when other sockets remain', () => {
+  const { registry } = makeBaseService();
 
   const socket1 = {} as WebSocket;
   const socket2 = {} as WebSocket;
   const context = makeContext('user-1', { email: 'a@b.com' });
 
-  (service as any).addClient(socket1, context);
-  (service as any).addClient(socket2, { ...context });
-  (service as any).removeClient(socket1);
+  registry.add(socket1, context);
+  registry.add(socket2, { ...context });
+  registry.remove(socket1);
 
-  assert.equal((service as any).clients.size, 1);
-  assert.equal((service as any).userIdIndex.size, 1);
-  assert.equal((service as any).userIdIndex.get('user-1')?.size, 1);
+  assert.equal(registry.clients.size, 1);
+  assert.equal(registry.userIdIndex.size, 1);
+  assert.equal(registry.userIdIndex.get('user-1')?.size, 1);
 });
 
 test('getOnlineUserIds returns userIds with at least one connected socket', () => {
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
 
   const socket1 = {} as WebSocket;
   const socket2 = {} as WebSocket;
-  (service as any).addClient(socket1, makeContext('user-1', { email: 'a@b.com' }));
-  (service as any).addClient(socket2, makeContext('user-2', { email: 'c@d.com' }));
+  registry.add(socket1, makeContext('user-1', { email: 'a@b.com' }));
+  registry.add(socket2, makeContext('user-2', { email: 'c@d.com' }));
 
   const online = service.getOnlineUserIds();
 
@@ -304,12 +305,12 @@ test('getOnlineUserIds returns userIds with at least one connected socket', () =
 });
 
 test('getBrowserOnlineUserIds excludes reminder-only connections', () => {
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
 
   const browserSocket = {} as WebSocket;
   const reminderSocket = {} as WebSocket;
-  (service as any).addClient(browserSocket, makeContext('user-1', { authKind: 'browser' }));
-  (service as any).addClient(reminderSocket, makeContext('user-2', { authKind: 'reminder' }));
+  registry.add(browserSocket, makeContext('user-1', { authKind: 'browser' }));
+  registry.add(reminderSocket, makeContext('user-2', { authKind: 'reminder' }));
 
   const online = service.getBrowserOnlineUserIds();
 
@@ -319,12 +320,12 @@ test('getBrowserOnlineUserIds excludes reminder-only connections', () => {
 });
 
 test('getOnlineUserIds excludes user after all their sockets removed', () => {
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
 
   const socket = {} as WebSocket;
   const context = makeContext('user-1', { email: 'a@b.com' });
-  (service as any).addClient(socket, context);
-  (service as any).removeClient(socket);
+  registry.add(socket, context);
+  registry.remove(socket);
 
   const online = service.getOnlineUserIds();
 
@@ -332,24 +333,24 @@ test('getOnlineUserIds excludes user after all their sockets removed', () => {
 });
 
 test('broadcastDndChanged updates dndUntil for all sockets of target user via index', () => {
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
 
   const socket1 = {} as WebSocket;
   const socket2 = {} as WebSocket;
   const context = makeContext('user-1', { email: 'a@b.com' });
-  (service as any).addClient(socket1, context);
-  (service as any).addClient(socket2, { ...context });
+  registry.add(socket1, context);
+  registry.add(socket2, { ...context });
 
   const dndUntil = new Date('2026-06-01T00:00:00.000Z');
   service.broadcastDndChanged('user-1', dndUntil);
 
-  assert.equal((service as any).clients.get(socket1)?.dndUntil, dndUntil);
-  assert.equal((service as any).clients.get(socket2)?.dndUntil, dndUntil);
+  assert.equal(registry.clients.get(socket1)?.dndUntil, dndUntil);
+  assert.equal(registry.clients.get(socket2)?.dndUntil, dndUntil);
 });
 
 test('broadcastDndChanged writes a presence snapshot when browser user is online', async () => {
   const logs: Array<{ userId: string; event: string; isOnline?: boolean; isDnd?: boolean }> = [];
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
   (service as any).presenceCoordinator.presenceLogService = {
     log: async (
       userId: string,
@@ -362,7 +363,7 @@ test('broadcastDndChanged writes a presence snapshot when browser user is online
   };
 
   const socket = {} as WebSocket;
-  (service as any).addClient(
+  registry.add(
     socket,
     makeContext('user-1', { email: 'user-1@example.com', authKind: 'browser' }),
   );
@@ -379,7 +380,7 @@ test('emitToGroupMembers sends only to allowed group members via userIdIndex', a
     return { readyState: WebSocket.OPEN, send: (data: string) => null } as unknown as WebSocket;
   }
 
-  const service = makeBaseService({
+  const { service, registry } = makeBaseService({
     prismaOverrides: {
       groupMember: {
         findMany: async () => [{ userId: 'user-1' }, { userId: 'user-2' }],
@@ -402,12 +403,10 @@ test('emitToGroupMembers sends only to allowed group members via userIdIndex', a
     sentMessages.push({ userId: 'user-3', payload: data });
   };
 
-  (service as any).addClient(socket1, makeContext('user-1', { email: 'a@b.com' }));
-  (service as any).addClient(socket2, makeContext('user-2', { email: 'c@d.com' }));
-  (service as any).addClient(socket3, makeContext('user-3', { email: 'e@f.com' }));
+  registry.add(socket1, makeContext('user-1', { email: 'a@b.com' }));
+  registry.add(socket2, makeContext('user-2', { email: 'c@d.com' }));
+  registry.add(socket3, makeContext('user-3', { email: 'e@f.com' }));
 
-  // Attach a fake server so emitToGroupMembers doesn't short-circuit
-  (service as any).webSocketServer = {};
 
   await (service as any).emitToGroupMembers('group-1', {
     eventVersion: 1,
@@ -436,7 +435,7 @@ test('emitToGroupMembers respects includeUserIds and excludeUserIds', async () =
     return { readyState: WebSocket.OPEN, send: (_data: string) => null } as unknown as WebSocket;
   }
 
-  const service = makeBaseService({
+  const { service, registry } = makeBaseService({
     prismaOverrides: {
       groupMember: {
         findMany: async () => [{ userId: 'user-1' }],
@@ -453,9 +452,8 @@ test('emitToGroupMembers respects includeUserIds and excludeUserIds', async () =
     sentMessages.push({ userId: 'user-2' });
   };
 
-  (service as any).addClient(socket1, makeContext('user-1', { email: 'a@b.com' }));
-  (service as any).addClient(socket2, makeContext('user-2', { email: 'c@d.com' }));
-  (service as any).webSocketServer = {};
+  registry.add(socket1, makeContext('user-1', { email: 'a@b.com' }));
+  registry.add(socket2, makeContext('user-2', { email: 'c@d.com' }));
 
   // user-2 is included even though not a member; user-1 is excluded
   await (service as any).emitToGroupMembers(
@@ -492,7 +490,7 @@ test('emitToGroupMembers skips users not currently online', async () => {
     } as unknown as WebSocket;
   }
 
-  const service = makeBaseService({
+  const { service, registry } = makeBaseService({
     prismaOverrides: {
       groupMember: {
         findMany: async () => [{ userId: 'user-1' }, { userId: 'user-2' }],
@@ -501,9 +499,8 @@ test('emitToGroupMembers skips users not currently online', async () => {
   });
 
   // Only user-1 is online (in userIdIndex)
-  (service as any).addClient(makeSocket(), makeContext('user-1', { email: 'a@b.com' }));
+  registry.add(makeSocket(), makeContext('user-1', { email: 'a@b.com' }));
   // user-2 is a member but NOT online
-  (service as any).webSocketServer = {};
 
   await (service as any).emitToGroupMembers('group-1', {
     eventVersion: 1,
@@ -525,7 +522,7 @@ test('emitToGroupMembers skips users not currently online', async () => {
 
 test('connectClient logs and broadcasts online only for the first socket of a user', async () => {
   const logs: Array<{ userId: string; event: string; isOnline?: boolean; isDnd?: boolean }> = [];
-  const service = makeBaseService();
+  const { service } = makeBaseService();
   (service as any).presenceCoordinator.presenceLogService = {
     log: async (
       userId: string,
@@ -555,7 +552,7 @@ test('connectClient logs and broadcasts online only for the first socket of a us
 
 test('connectClient does not log browser presence for reminder-only sockets', async () => {
   const logs: Array<{ userId: string; event: string }> = [];
-  const service = makeBaseService();
+  const { service } = makeBaseService();
   (service as any).presenceCoordinator.presenceLogService = {
     log: async (userId: string, _email: string, event: string) => {
       logs.push({ userId, event });
@@ -578,7 +575,7 @@ test('connectClient does not log browser presence for reminder-only sockets', as
 
 test('disconnectUserSessions terminates every active connection for the user', () => {
   let terminated = 0;
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
   const makeSocket = () =>
     ({
       readyState: WebSocket.OPEN,
@@ -590,21 +587,21 @@ test('disconnectUserSessions terminates every active connection for the user', (
   const firstSocket = makeSocket();
   const secondSocket = makeSocket();
   const otherSocket = makeSocket();
-  (service as any).addClient(firstSocket, makeContext('user-1'));
-  (service as any).addClient(secondSocket, makeContext('user-1', { authKind: 'reminder' }));
-  (service as any).addClient(otherSocket, makeContext('user-2'));
+  registry.add(firstSocket, makeContext('user-1'));
+  registry.add(secondSocket, makeContext('user-1', { authKind: 'reminder' }));
+  registry.add(otherSocket, makeContext('user-2'));
 
   const disconnected = service.disconnectUserSessions('user-1');
 
   assert.equal(disconnected, 2);
   assert.equal(terminated, 2);
-  assert.equal((service as any).userIdIndex.has('user-1'), false);
-  assert.equal((service as any).userIdIndex.has('user-2'), true);
+  assert.equal(registry.userIdIndex.has('user-1'), false);
+  assert.equal(registry.userIdIndex.has('user-2'), true);
 });
 
 test('disconnectClient keeps user online while another socket remains', async () => {
   const logs: Array<{ userId: string; event: string }> = [];
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
   (service as any).presenceCoordinator.presenceLogService = {
     log: async (userId: string, _email: string, event: string) => {
       logs.push({ userId, event });
@@ -627,14 +624,14 @@ test('disconnectClient keeps user online while another socket remains', async ()
   (service as any).disconnectClient(socket1);
   await Promise.resolve();
 
-  assert.equal((service as any).userIdIndex.get('user-1')?.size, 1);
+  assert.equal(registry.userIdIndex.get('user-1')?.size, 1);
   assert.deepEqual(logs, []);
   assert.deepEqual(broadcasts, []);
 });
 
 test('disconnectClient logs and broadcasts offline when last socket disconnects', async () => {
   const logs: Array<{ userId: string; event: string; isOnline?: boolean; isDnd?: boolean }> = [];
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
   (service as any).presenceCoordinator.presenceLogService = {
     log: async (
       userId: string,
@@ -660,14 +657,14 @@ test('disconnectClient logs and broadcasts offline when last socket disconnects'
   (service as any).disconnectClient(socket);
   await Promise.resolve();
 
-  assert.equal((service as any).userIdIndex.size, 0);
+  assert.equal(registry.userIdIndex.size, 0);
   assert.deepEqual(logs, [{ userId: 'user-1', event: 'offline', isOnline: false, isDnd: false }]);
   assert.deepEqual(broadcasts, [{ userId: 'user-1', online: false }]);
 });
 
 test('disconnectClient ignores reminder socket when browser socket remains absent', async () => {
   const logs: Array<{ userId: string; event: string }> = [];
-  const service = makeBaseService();
+  const { service } = makeBaseService();
   (service as any).presenceCoordinator.presenceLogService = {
     log: async (userId: string, _email: string, event: string) => {
       logs.push({ userId, event });
@@ -694,7 +691,7 @@ test('disconnectClient ignores reminder socket when browser socket remains absen
 
 test('scheduleHeartbeatTimeout terminates stale socket and clears user presence', async () => {
   const logs: Array<{ userId: string; event: string; isOnline?: boolean; isDnd?: boolean }> = [];
-  const service = makeBaseService();
+  const { service, registry } = makeBaseService();
   (service as any).presenceCoordinator.presenceLogService = {
     log: async (
       userId: string,
@@ -728,7 +725,7 @@ test('scheduleHeartbeatTimeout terminates stale socket and clears user presence'
   await new Promise((resolve) => setTimeout(resolve, 11_000));
 
   assert.equal(terminated, 1);
-  assert.equal((service as any).clients.size, 0);
+  assert.equal(registry.clients.size, 0);
   assert.deepEqual(logs, [{ userId: 'user-1', event: 'offline', isOnline: false, isDnd: false }]);
   assert.deepEqual(broadcasts, [{ userId: 'user-1', online: false }]);
 });

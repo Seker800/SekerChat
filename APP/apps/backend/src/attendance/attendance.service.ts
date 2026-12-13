@@ -929,18 +929,6 @@ export class AttendanceService {
     return { weekday: weekdayForDateKey(workDate) };
   }
 
-  private countInclusiveDays(startDate: string, endDate: string): number {
-    const [startYear, startMonth, startDay] = startDate
-      .split('-')
-      .map((value) => Number.parseInt(value, 10));
-    const [endYear, endMonth, endDay] = endDate
-      .split('-')
-      .map((value) => Number.parseInt(value, 10));
-    const start = Date.UTC(startYear, startMonth - 1, startDay, 12, 0, 0, 0);
-    const end = Date.UTC(endYear, endMonth - 1, endDay, 12, 0, 0, 0);
-    return Math.max(1, Math.floor((end - start) / (24 * 60 * 60 * 1000)) + 1);
-  }
-
   private countMatchingWorkDaysInclusive(
     startDate: string,
     endDate: string,

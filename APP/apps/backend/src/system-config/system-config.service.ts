@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
-import { hasSystemPermission, getDefaultRolePermissions, type RolePermissions } from '@sekerchat/shared';
+import { hasSystemPermission, type RolePermissions } from '@sekerchat/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AttendanceConfigService } from './attendance-config.service';
 import { DndConfigService } from './dnd-config.service';
@@ -8,7 +8,7 @@ import { FileUploadConfigService } from './file-upload-config.service';
 import { PermissionConfigService } from './permission-config.service';
 import { RegistrationConfigService } from './registration-config.service';
 import { RetentionConfigService } from './retention-config.service';
-import { UpdateSystemConfigDto, WorkStatusDefDto } from './dto/update-system-config.dto';
+import { UpdateSystemConfigDto } from './dto/update-system-config.dto';
 import { SystemConfigStoreService } from './system-config-store.service';
 import { WorkStatusConfigService } from './work-status-config.service';
 

@@ -104,7 +104,7 @@ export class ArtifactsService {
   }
 
   async uploadArtifact(userId: string, groupId: string, file: UploadedArtifactFile) {
-    const group = await this.getWritableGroupOrThrow(groupId, userId);
+    await this.getWritableGroupOrThrow(groupId, userId);
 
     if (!file?.buffer?.length) {
       throw new BadRequestException('Upload file is required.');

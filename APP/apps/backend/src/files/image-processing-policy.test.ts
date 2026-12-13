@@ -8,7 +8,6 @@ import {
   IMAGE_MAX_DECODED_BYTES,
   IMAGE_MAX_INPUT_PIXELS,
   ImageDecodeBudgetExceededError,
-  readImageHeaderMetadata,
 } from './image-processing-policy';
 
 test('image processing policy accepts normal PNG, JPEG, WebP, and GIF inputs', async () => {

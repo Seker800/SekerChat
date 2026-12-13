@@ -1,4 +1,4 @@
-import { PrismaClient, UserRole } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { resolveSeedRole } from '../src/auth/user-role-policy';
 
 const prisma = new PrismaClient();

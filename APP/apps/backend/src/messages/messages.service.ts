@@ -17,7 +17,6 @@ import { RealtimePullResponse } from '../realtime/realtime.types';
 import { CreateMessageDto, CreateMessageType } from './dto/create-message.dto';
 import { assertReadableGroupMembership } from '../groups/group-access';
 import { MessageApplicationService } from './message-application.service';
-import { MessageGroup } from './message-group.type';
 import { MessageReadReceiptService } from './message-read-receipt.service';
 import { MessageSerializerService } from './message-serializer.service';
 import { SystemMessageService } from './system-message.service';
@@ -51,9 +50,6 @@ export class MessagesService {
     private readonly permissionService: PermissionService,
   ) {}
 
-  private async ensureBotAccessAllowed(botUserId: string, actorUserId: string): Promise<void> {
-    await this.botAccessService.ensureBotAccessAllowed(botUserId, actorUserId);
-  }
   async listMessages(
     userId: string,
     groupId: string,
