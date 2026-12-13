@@ -66,6 +66,20 @@ interface GroupDao {
 
 @Dao
 interface MessageDao {
+    @Query("SELECT eventSequence FROM messages WHERE groupId = :groupId ORDER BY createdAt DESC, id DESC LIMIT 1")
+    suspend fun latestSequence(groupId: String): String?
+
+    @Query("SELECT * FROM messages WHERE id IN (:ids)")
+    suspend fun existing(ids: List<String>): List<MessageEntity>
+
+    @Transaction
+    suspend fun merge(rows: List<MessageEntity>) {
+        if (rows.isEmpty()) return
+        val current = existing(rows.map { it.id }).associateBy { it.id }
+        val changes = changedMessages(current, rows)
+        if (changes.isNotEmpty()) upsertAll(changes)
+    }
+
     @Query("SELECT * FROM messages WHERE groupId = :groupId ORDER BY createdAt DESC, id DESC LIMIT :limit")
     fun observeLatest(groupId: String, limit: Int): Flow<List<MessageEntity>>
 

@@ -19,6 +19,9 @@ import com.sekerchat.android.core.network.SekerChatClient
 import com.sekerchat.android.core.network.apiCall
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.util.UUID
 
@@ -60,11 +63,13 @@ class MessagesRepository(
 ) {
     fun observeTimeline(groupId: String, limit: Int): Flow<List<TimelineItem>> =
         combine(
-            messageDao.observeLatest(groupId, limit),
-            pendingDao.observeForGroup(groupId),
+            messageDao.observeLatest(groupId, limit).distinctUntilChanged().map { rows ->
+                rows.map { TimelineItem.Confirmed(it.toMessage()) }
+            },
+            pendingDao.observeForGroup(groupId).distinctUntilChanged(),
         ) { confirmed, pending ->
             val pendingItems = pending.sortedByDescending { it.createdAt }.map { TimelineItem.Pending(it.toPending()) }
-            pendingItems + confirmed.map { TimelineItem.Confirmed(it.toMessage()) }
+            pendingItems + confirmed
         }
 
     /** Loads the newest page. Safe to call on reconnect: it is idempotent and never deletes rows. */
@@ -74,8 +79,18 @@ class MessagesRepository(
 
     private suspend fun fetchPage(groupId: String, cursor: String?): String? {
         val page = apiCall { client.api().listMessages(groupId, cursor = cursor, limit = PAGE_SIZE) }
-        messageDao.upsertAll(page.items.map(::toEntity))
+        check(page.groupId == groupId && page.items.all { it.groupId == groupId })
+        messageDao.merge(page.items.map(::toEntity))
         return page.nextCursor?.takeIf { page.items.isNotEmpty() && it != cursor }
+    }
+
+    suspend fun applyIncoming(items: List<Message>) {
+        messageDao.merge(items.map(::toEntity))
+    }
+
+    suspend fun catchUp(groupId: String) {
+        val previous = messageDao.latestSequence(groupId)?.toLongOrNull()
+        bridgeMessageGap(previous) { cursor -> fetchPage(groupId, cursor) }
     }
 
     suspend fun sendText(
@@ -173,6 +188,8 @@ class MessagesRepository(
         messageDao.upsert(toEntity(created))
         pendingDao.remove(pending.clientMessageId)
         Result.success(Unit)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (error: Exception) {
         pendingDao.markFailed(pending.clientMessageId, error.message ?: "发送失败")
         Result.failure(error)

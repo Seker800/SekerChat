@@ -1,5 +1,6 @@
 package com.sekerchat.android.core.model
 
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -25,6 +26,7 @@ data class MessageEvent(
     val senderId: String,
     val messageType: String,
     val mentionedUserIds: List<String>,
+    val message: Message? = null,
 ) : RealtimeEvent
 
 data class ReadCursorEvent(
@@ -125,7 +127,16 @@ object RealtimeParser {
                 val messageType = payload.string("type") ?: return null
                 if (messageType !in setOf("text", "image", "file", "system")) return null
                 val mentioned = payload.stringList("mentionedUserIds") ?: return null
-                MessageEvent(eventId, groupId, occurredAt, type, messageId, senderId, messageType, mentioned)
+                if (payload.string("groupId")?.let { it != groupId } == true) return null
+                // Older senders publish only an invalidation. Keep the HTTP fallback for them.
+                val message = runCatching { SekerChatJson.decodeFromJsonElement<Message>(payload) }
+                    .getOrNull()?.takeIf {
+                        it.groupId == groupId && it.createdAt.isNotBlank() &&
+                            it.eventSequence?.toLongOrNull()?.let { sequence -> sequence > 0 } == true &&
+                            it.sender?.id == senderId &&
+                            (it.type !in setOf("image", "file") || it.attachment != null || it.revokedAt != null)
+                    }
+                MessageEvent(eventId, groupId, occurredAt, type, messageId, senderId, messageType, mentioned, message)
             }
 
             "message.read-cursor.changed.v1" -> {

@@ -62,7 +62,6 @@ class RealtimeCoordinator(
     private var catchUpJob: Job? = null
 
     fun start() {
-        realtime.start()
         if (job?.isActive != true) {
             job = scope.launch {
                 realtime.events.consumeBatches(::handleMessages, ::handle)
@@ -71,6 +70,7 @@ class RealtimeCoordinator(
         if (catchUpJob?.isActive != true) {
             catchUpJob = scope.launch { catchUpAfterReconnect() }
         }
+        realtime.start()
     }
 
     /**
@@ -83,10 +83,10 @@ class RealtimeCoordinator(
         realtime.state.collect { state ->
             val connected = state == com.sekerchat.android.core.realtime.RealtimeState.Connected
             if (connected && !wasConnected) {
-                runCatching { groups.syncAll() }
                 activeGroup.groupId.value?.let { groupId ->
-                    runCatching { messages.refreshLatest(groupId) }
+                    bestEffort { messages.catchUp(groupId) }
                 }
+                bestEffort { groups.syncAll() }
             }
             wasConnected = connected
         }
@@ -102,10 +102,14 @@ class RealtimeCoordinator(
 
     private suspend fun handleMessages(events: List<MessageEvent>) {
         val groupId = events.first().groupId
-        bestEffort { messages.refreshLatest(groupId) }
+        // A transient failure loading the badge must not discard message contents.
+        bestEffort {
+            syncMessages(events, messages::applyIncoming) { messages.refreshLatest(groupId) }
+        }
         val group = bestEffort { groups.refreshGroup(groupId) } ?: return
         if (group.notificationsMuted) return
-        for (event in events) {
+        for (event in events.distinctBy { it.eventId }) {
+            if (event.type != "message.created.v1") continue
             if (activeGroup.groupId.value == groupId && isAppForeground()) continue
             notifyIncoming(event, group.name)
         }

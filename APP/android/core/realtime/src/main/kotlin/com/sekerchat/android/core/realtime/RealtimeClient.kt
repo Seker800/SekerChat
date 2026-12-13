@@ -5,6 +5,7 @@ import com.sekerchat.android.core.model.RealtimeParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -47,7 +48,6 @@ class RealtimeClient(
     private val _events = MutableSharedFlow<RealtimeEvent>(
         replay = 0,
         extraBufferCapacity = 256,
-        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
     )
     val events: SharedFlow<RealtimeEvent> = _events.asSharedFlow()
 
@@ -81,10 +81,10 @@ class RealtimeClient(
                 val ticket = ticketProvider.ticket()
                 val base = wsUrlProvider()
                 val url = "$base?ticket=${URLEncoder.encode(ticket, "UTF-8")}"
-                log("connecting to $base")
+                log("connecting")
                 open(url).collect { event ->
                     if (event != null) {
-                        _events.tryEmit(event)
+                        _events.emit(event)
                     } else {
                         openedAt = System.currentTimeMillis()
                         _state.value = RealtimeState.Connected
@@ -94,7 +94,7 @@ class RealtimeClient(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                log("socket failed: ${error.javaClass.simpleName}: ${error.message}")
+                log("socket failed: ${error.javaClass.simpleName}")
             }
 
             _state.value = RealtimeState.Disconnected
@@ -130,20 +130,20 @@ class RealtimeClient(
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val event = RealtimeParser.parse(text)
                     if (event == null) {
-                        log("dropped unparseable event: ${text.take(120)}")
+                        log("dropped unparseable event")
                         return
                     }
-                    log("event ${event.type}")
-                    trySend(event)
+                    // OkHttp invokes this callback on its socket reader, never the UI thread.
+                    trySendBlocking(event)
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    log("onClosed code=$code reason=$reason")
+                    log("onClosed code=$code")
                     if (closed.compareAndSet(false, true)) close()
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    log("onFailure code=${response?.code} ${t.javaClass.simpleName}: ${t.message}")
+                    log("onFailure code=${response?.code} ${t.javaClass.simpleName}")
                     if (closed.compareAndSet(false, true)) close()
                 }
             },
