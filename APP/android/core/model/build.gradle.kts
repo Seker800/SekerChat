@@ -16,6 +16,10 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+sourceSets.test {
+    resources.srcDir(rootProject.file("../packages/contracts/fixtures"))
+}
+
 dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)

@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonNull
 
 /** Realtime envelope version. Mirrors `packages/contracts/src/index.ts`. */
 const val REALTIME_EVENT_VERSION = 1
@@ -83,6 +83,15 @@ data class ServerVisibilityEvent(
     val hidden: Boolean,
 ) : RealtimeEvent
 
+data class AlbumChangedEvent(
+    override val eventId: String,
+    override val groupId: String,
+    override val occurredAt: String,
+    override val type: String,
+    val revision: String,
+    val reason: String,
+) : RealtimeEvent
+
 /** Unknown-but-well-formed events are surfaced so callers can refresh without parsing them. */
 data class UnknownRealtimeEvent(
     override val eventId: String,
@@ -92,18 +101,10 @@ data class UnknownRealtimeEvent(
 ) : RealtimeEvent
 
 object RealtimeParser {
-    private val knownTypes = setOf(
-        "message.created.v1",
-        "message.updated.v1",
-        "message.read-cursor.changed.v1",
-        "group.updated.v1",
-        "task.created.v1",
-        "task.updated.v1",
-        "task.deleted.v1",
-        "presence.changed.v1",
-        "subscription.changed.v1",
-        "server.visibility.changed.v1",
-    )
+    private val subscriptionReasons = setOf("published", "updated", "withdrawn", "pinned", "deleted", "confirmed", "viewed")
+    private val cursorPattern = Regex("[1-9][0-9]*")
+    private val revisionPattern = Regex("[0-9]+")
+    private val messageTypes = setOf("text", "image", "file", "system")
 
     /**
      * Returns null for anything that must not enter application state: wrong version,
@@ -118,16 +119,16 @@ object RealtimeParser {
         val occurredAt = root.string("occurredAt")?.takeIf { it.isNotBlank() } ?: return null
         val payload = root["payload"] as? JsonObject ?: return null
 
-        if (type !in knownTypes) return UnknownRealtimeEvent(eventId, groupId, occurredAt, type)
+        if (runCatching { java.time.Instant.parse(occurredAt) }.isFailure) return null
 
         return when (type) {
             "message.created.v1", "message.updated.v1" -> {
                 val messageId = payload.string("id")?.takeIf { it.isNotBlank() } ?: return null
                 val senderId = payload.string("senderId")?.takeIf { it.isNotBlank() } ?: return null
                 val messageType = payload.string("type") ?: return null
-                if (messageType !in setOf("text", "image", "file", "system")) return null
+                if (messageType !in messageTypes) return null
                 val mentioned = payload.stringList("mentionedUserIds") ?: return null
-                if (payload.string("groupId")?.let { it != groupId } == true) return null
+                if (groupId.isBlank() || payload.string("groupId") != groupId) return null
                 // Older senders publish only an invalidation. Keep the HTTP fallback for them.
                 val message = runCatching { SekerChatJson.decodeFromJsonElement<Message>(payload) }
                     .getOrNull()?.takeIf {
@@ -141,15 +142,17 @@ object RealtimeParser {
 
             "message.read-cursor.changed.v1" -> {
                 val userId = payload.string("userId")?.takeIf { it.isNotBlank() } ?: return null
-                val cursor = payload.string("lastReadEventSequence")?.takeIf { it.matches(Regex("^[1-9]\\d*$")) }
+                val cursor = payload.string("lastReadEventSequence")?.takeIf { cursorPattern.matches(it) }
                     ?: return null
                 ReadCursorEvent(eventId, groupId, occurredAt, type, userId, cursor)
             }
 
             "group.updated.v1" -> {
-                val id = payload.string("groupId")?.takeIf { it.isNotBlank() } ?: return null
+                if (groupId.isBlank() || payload.string("groupId") != groupId) return null
+                if ("reason" in payload && payload.string("reason") == null) return null
+                val actor = payload["actorUserId"]
+                if (actor != null && actor != JsonNull && payload.string("actorUserId") == null) return null
                 GroupUpdatedEvent(eventId, groupId, occurredAt, type, payload.string("actorUserId"), payload.string("reason"))
-                    .takeIf { id.isNotBlank() }
             }
 
             "task.created.v1", "task.updated.v1", "task.deleted.v1" -> {
@@ -167,6 +170,7 @@ object RealtimeParser {
             "subscription.changed.v1" -> {
                 val postId = payload.string("postId")?.takeIf { it.isNotBlank() } ?: return null
                 val reason = payload.string("reason") ?: return null
+                if (reason !in subscriptionReasons) return null
                 SubscriptionEvent(eventId, groupId, occurredAt, type, postId, reason)
             }
 
@@ -176,22 +180,30 @@ object RealtimeParser {
                 ServerVisibilityEvent(eventId, groupId, occurredAt, type, serverId, hidden)
             }
 
-            else -> null
+            "album.changed.v1" -> {
+                val revision = payload.string("revision")?.takeIf(revisionPattern::matches) ?: return null
+                val reason = payload.string("reason") ?: return null
+                if (reason != "content" && reason != "thumbnail") return null
+                AlbumChangedEvent(eventId, groupId, occurredAt, type, revision, reason)
+            }
+
+            else -> UnknownRealtimeEvent(eventId, groupId, occurredAt, type)
         }
     }
 }
 
 private fun JsonObject.string(key: String): String? =
-    runCatching { (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content }.getOrNull()
+    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun JsonObject.int(key: String): Int? =
-    runCatching { (this[key] as? JsonPrimitive)?.content?.toIntOrNull() }.getOrNull()
+    (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()
 
 private fun JsonObject.boolean(key: String): Boolean? =
-    runCatching { (this[key] as? JsonPrimitive)?.booleanOrNull }.getOrNull()
+    (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
 
-private fun JsonObject.stringList(key: String): List<String>? = runCatching {
-    val array = this[key] as? kotlinx.serialization.json.JsonArray ?: return@runCatching null
-    val values = array.map { it.jsonPrimitive.content }
-    if (values.any { it.isBlank() }) null else values
-}.getOrNull()
+private fun JsonObject.stringList(key: String): List<String>? {
+    val array = this[key] as? kotlinx.serialization.json.JsonArray ?: return null
+    return array.map { value ->
+        (value as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
+    }
+}

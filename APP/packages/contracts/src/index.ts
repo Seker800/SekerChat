@@ -126,6 +126,14 @@ export function parseRealtimeEvent(input: unknown): RealtimeEventParseResult {
   if (typeof input.groupId !== 'string') return invalid('groupId must be a string');
   if (!isIsoDate(input.occurredAt)) return invalid('occurredAt must be an ISO timestamp');
   if (!isObject(input.payload)) return invalid('payload must be an object');
+  if (
+    (input.type === 'message.created.v1' ||
+      input.type === 'message.updated.v1' ||
+      input.type === 'group.updated.v1') &&
+    input.payload.groupId !== input.groupId
+  ) {
+    return invalid('payload does not belong to the event group');
+  }
   if (!isPayloadValid(input.type as RealtimeEventType, input.payload)) {
     return invalid(`payload is invalid for ${input.type}`);
   }
@@ -171,8 +179,9 @@ function isPayloadValid(type: RealtimeEventType, payload: RealtimeJsonObject): b
     case 'subscription.changed.v1':
       return (
         isNonEmptyString(payload.postId) &&
+        typeof payload.reason === 'string' &&
         ['published', 'updated', 'withdrawn', 'pinned', 'deleted', 'confirmed', 'viewed'].includes(
-          String(payload.reason),
+          payload.reason,
         )
       );
     case 'server.visibility.changed.v1':
@@ -191,7 +200,8 @@ function isMessagePayload(payload: RealtimeJsonObject): boolean {
     isNonEmptyString(payload.id) &&
     isNonEmptyString(payload.groupId) &&
     isNonEmptyString(payload.senderId) &&
-    ['text', 'image', 'file', 'system'].includes(String(payload.type)) &&
+    typeof payload.type === 'string' &&
+    ['text', 'image', 'file', 'system'].includes(payload.type) &&
     Array.isArray(payload.mentionedUserIds) &&
     payload.mentionedUserIds.every(isNonEmptyString)
   );
