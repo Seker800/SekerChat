@@ -62,16 +62,31 @@ class MessagesRepository(
     private val pendingDao: PendingSendDao,
     private val readCursorDao: ReadCursorDao,
 ) {
-    fun observeTimeline(groupId: String, limit: Int): Flow<List<TimelineItem>> =
-        combine(
-            messageDao.observeLatest(groupId, limit).distinctUntilChanged().map { rows ->
-                rows.map { TimelineItem.Confirmed(it.toMessage()) }
-            },
-            pendingDao.observeForGroup(groupId).distinctUntilChanged(),
-        ) { confirmed, pending ->
-            val pendingItems = pending.sortedByDescending { it.createdAt }.map { TimelineItem.Pending(it.toPending()) }
-            pendingItems + confirmed
+    fun observeTimeline(groupId: String, anchor: TimelineAnchor?): Flow<TimelineWindow> {
+        val query = if (anchor == null) {
+            messageDao.observeLatest(groupId, WINDOW_SIZE + 1)
+        } else {
+            messageDao.observeAt(groupId, anchor.createdAt, anchor.id, WINDOW_SIZE + 1)
         }
+        val confirmed = query.distinctUntilChanged().map { rows ->
+            TimelineWindow(
+                items = rows.take(WINDOW_SIZE).map { TimelineItem.Confirmed(it.toMessage()) },
+                hasOlderCached = rows.size > WINDOW_SIZE,
+            )
+        }
+        if (anchor != null) return confirmed
+        return combine(confirmed, pendingDao.observeForGroup(groupId).distinctUntilChanged()) { window, pending ->
+            val unsent = pending.sortedByDescending { it.createdAt }.map { TimelineItem.Pending(it.toPending()) }
+            window.copy(items = unsent + window.items)
+        }
+    }
+
+    suspend fun newerAnchor(groupId: String, anchor: TimelineAnchor): TimelineAnchor? {
+        val keys = messageDao.newerKeys(groupId, anchor.createdAt, anchor.id, PAGE_SIZE + 1)
+        if (keys.size <= PAGE_SIZE) return null
+        val next = keys[PAGE_SIZE - 1]
+        return TimelineAnchor(next.createdAt, next.id)
+    }
 
     suspend fun refreshLatest(groupId: String): String? = syncMessagePages(
         previous = messageDao.coveredSequence(groupId),
@@ -270,5 +285,6 @@ class MessagesRepository(
 
     companion object {
         const val PAGE_SIZE = 50
+        const val WINDOW_SIZE = PAGE_SIZE * 4
     }
 }

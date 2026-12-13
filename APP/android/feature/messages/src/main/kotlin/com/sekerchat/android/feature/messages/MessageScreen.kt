@@ -67,7 +67,10 @@ import com.sekerchat.android.core.ui.SlideDropdownMenu
 import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.LoadingBox
 import com.sekerchat.android.core.ui.LocalChatColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,16 +113,24 @@ fun MessageScreen(
         val source = pendingSaveFile
         pendingSaveFile = null
         if (target != null && source != null) {
-            val saved = runCatching {
-                context.contentResolver.openOutputStream(target)?.use { output ->
-                    source.inputStream().use { it.copyTo(output) }
-                } != null
-            }.getOrDefault(false)
-            android.widget.Toast.makeText(
-                context,
-                if (saved) "已保存" else "保存失败",
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            scope.launch {
+                val saved = try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(target)?.use { output ->
+                            source.inputStream().use { it.copyTo(output) }
+                        } != null
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+                android.widget.Toast.makeText(
+                    context,
+                    if (saved) "已保存" else "保存失败",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
 
@@ -137,13 +148,24 @@ fun MessageScreen(
 
     val rows = remember(state.items) { buildRows(state.items) }
 
-    // Count rendered rows (including time labels), not just messages.
-    LaunchedEffect(listState, state.canLoadOlder, rows.size, state.historyFailed, state.loadingOlder) {
-        if (!state.canLoadOlder || state.historyFailed || state.loadingOlder || rows.isEmpty()) return@LaunchedEffect
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-            .collect { last ->
-                if (last >= 0 && last >= rows.size - 2) viewModel.loadOlder()
+    // Wait for the viewport to show the new keys before shifting the window again.
+    LaunchedEffect(listState, rows, state.canLoadOlder, state.canLoadNewer,
+        state.historyFailed, state.loadingOlder, state.movingWindow) {
+        if (state.loadingOlder || state.movingWindow || rows.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val first = visible.firstOrNull()
+            val last = visible.lastOrNull { it.index < rows.size }
+            when {
+                first == null || last == null || rows.getOrNull(first.index)?.key != first.key -> 0
+                state.canLoadNewer && first.index < 5 -> 1
+                state.canLoadOlder && !state.historyFailed && last.index >= rows.size - 5 -> -1
+                else -> 0
             }
+        }.collect { edge ->
+            if (edge == 1) viewModel.loadNewer()
+            if (edge == -1) viewModel.loadOlder()
+        }
     }
 
     fun saveAttachment(attachment: Attachment) {

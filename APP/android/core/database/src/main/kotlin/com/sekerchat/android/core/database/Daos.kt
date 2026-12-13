@@ -119,6 +119,20 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE groupId = :groupId ORDER BY createdAt DESC, id DESC LIMIT :limit")
     fun observeLatest(groupId: String, limit: Int): Flow<List<MessageEntity>>
 
+    @Query("""
+        SELECT * FROM messages WHERE groupId = :groupId
+        AND createdAt <= :time AND (createdAt < :time OR id <= :id)
+        ORDER BY createdAt DESC, id DESC LIMIT :limit
+    """)
+    fun observeAt(groupId: String, time: String, id: String, limit: Int): Flow<List<MessageEntity>>
+
+    @Query("""
+        SELECT createdAt, id FROM messages WHERE groupId = :groupId
+        AND createdAt >= :time AND (createdAt > :time OR id > :id)
+        ORDER BY createdAt ASC, id ASC LIMIT :limit
+    """)
+    suspend fun newerKeys(groupId: String, time: String, id: String, limit: Int): List<MessageKey>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<MessageEntity>)
 
@@ -170,3 +184,5 @@ interface CurrentUserDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CurrentUserEntity)
 }
+
+data class MessageKey(val createdAt: String, val id: String)

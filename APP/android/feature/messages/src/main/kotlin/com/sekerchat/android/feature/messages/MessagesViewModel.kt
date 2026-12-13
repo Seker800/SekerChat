@@ -31,6 +31,8 @@ data class MessagesUiState(
     /** True while a sync of the newest page is running (pull/manual/reconnect). */
     val syncing: Boolean = false,
     val canLoadOlder: Boolean = false,
+    val canLoadNewer: Boolean = false,
+    val movingWindow: Boolean = false,
     val error: String? = null,
     val sending: Boolean = false,
     val uploadLabel: String? = null,
@@ -81,9 +83,16 @@ class MessagesViewModel(
         }
 
         viewModelScope.launch {
-            history.limit.collectLatest { limit ->
-                messages.observeTimeline(groupId, limit).collect { items ->
-                    _state.value = _state.value.copy(items = items, loadingInitial = false)
+            history.anchor.collectLatest { anchor ->
+                messages.observeTimeline(groupId, anchor).collect { window ->
+                    history.onWindow(window)
+                    _state.value = _state.value.copy(
+                        items = window.items,
+                        loadingInitial = false,
+                        movingWindow = false,
+                        canLoadNewer = anchor != null,
+                        canLoadOlder = history.hasMore,
+                    )
                 }
             }
         }
@@ -121,7 +130,7 @@ class MessagesViewModel(
             val result = runCatching { messages.refreshLatest(groupId) }
             result.onSuccess { cursor ->
                 history.onRefresh(cursor)
-                _state.value = _state.value.copy(canLoadOlder = history.hasMore)
+                _state.value = _state.value.copy(canLoadOlder = history.hasMore, historyFailed = false)
                 runCatching { groups.markRead(groupId) }.onFailure { if (it is CancellationException) throw it }
             }
             _state.value = result.exceptionOrNull()?.let { error ->
@@ -136,10 +145,26 @@ class MessagesViewModel(
         }
     }
 
+    fun loadNewer() {
+        if (!_state.value.canLoadNewer || _state.value.movingWindow || _state.value.loadingOlder) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(movingWindow = true)
+            try {
+                history.loadNewer { messages.newerAnchor(groupId, it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                history.latest()
+                _state.value = _state.value.copy(error = error.message ?: "读取消息失败，请重试。")
+            }
+        }
+    }
+
     fun loadOlder() {
-        if (_state.value.loadingOlder || !history.hasMore) return
+        if (_state.value.loadingOlder || _state.value.movingWindow || !history.hasMore) return
         viewModelScope.launch {
             _state.value = _state.value.copy(loadingOlder = true, historyFailed = false)
+            val before = history.anchor.value
             try {
                 history.loadOlder { messages.loadOlder(groupId, it) }
             } catch (cancelled: CancellationException) {
@@ -148,7 +173,11 @@ class MessagesViewModel(
                 Log.w("MessagesViewModel", "History fetch failed: ${error.javaClass.simpleName}")
                 _state.value = _state.value.copy(historyFailed = true)
             } finally {
-                _state.value = _state.value.copy(loadingOlder = false, canLoadOlder = history.hasMore)
+                _state.value = _state.value.copy(
+                    loadingOlder = false,
+                    movingWindow = before != history.anchor.value,
+                    canLoadOlder = history.hasMore,
+                )
             }
         }
     }
@@ -161,6 +190,7 @@ class MessagesViewModel(
     fun sendText(text: String, replyToMessageId: String? = null) {
         val body = text.trim()
         if (body.isEmpty()) return
+        history.latest()
         drafts.clear(groupId)
         _state.value = _state.value.copy(draft = "")
         // No "one at a time" guard: each send gets its own pending row, so quick successive
@@ -204,6 +234,7 @@ class MessagesViewModel(
             return
         }
         viewModelScope.launch {
+            history.latest()
             _state.value = _state.value.copy(uploadLabel = "上传中 0%")
             val result = files.upload(groupId, file) { sent, total ->
                 val percent = if (total <= 0) 0 else ((sent * 100) / total).toInt()
