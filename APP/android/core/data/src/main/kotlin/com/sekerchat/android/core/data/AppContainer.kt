@@ -119,6 +119,7 @@ class AppContainer(context: Context) {
 
     private suspend fun clearAccountData() {
         stopRealtime()
+        groups.resetSync()
         drafts.clearAll()
         activeGroup.set(null)
         withContext(Dispatchers.IO) {

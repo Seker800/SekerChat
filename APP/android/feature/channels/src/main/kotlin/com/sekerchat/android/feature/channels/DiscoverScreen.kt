@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.data.GroupsRepository
 import com.sekerchat.android.core.model.DiscoverableGroup
 import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.InlineNotice
@@ -47,7 +48,7 @@ data class DiscoverUiState(
     val joining: String? = null,
 )
 
-class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
+class DiscoverViewModel(private val repository: GroupsRepository) : ViewModel() {
     private val _state = MutableStateFlow(DiscoverUiState())
     val state: StateFlow<DiscoverUiState> = _state.asStateFlow()
 
@@ -58,7 +59,7 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
     fun refresh() {
         viewModelScope.launch {
             _state.value = _state.value.copy(loading = true, error = null)
-            container.groups.discoverGroups()
+            repository.discoverGroups()
                 .onSuccess { groups ->
                     _state.value = _state.value.copy(loading = false, groups = groups)
                 }
@@ -75,7 +76,7 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
         if (_state.value.joining != null) return
         viewModelScope.launch {
             _state.value = _state.value.copy(joining = groupId)
-            container.groups.joinGroup(groupId)
+            repository.joinGroup(groupId)
                 .onSuccess { joinedId ->
                     _state.value = _state.value.copy(joining = null)
                     onJoined(joinedId)
@@ -94,7 +95,7 @@ fun discoverViewModelFactory(container: AppContainer): androidx.lifecycle.ViewMo
     object : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-            DiscoverViewModel(container) as T
+            DiscoverViewModel(container.groups) as T
     }
 
 @OptIn(ExperimentalMaterial3Api::class)

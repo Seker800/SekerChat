@@ -3,6 +3,8 @@ package com.sekerchat.android.feature.channels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.data.operationResult
+import com.sekerchat.android.core.data.GroupsRepository
 import com.sekerchat.android.core.model.Group
 import com.sekerchat.android.core.model.Server
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,8 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** One row of the conversation list. */
 data class ChannelRowModel(
@@ -40,20 +40,15 @@ data class ChannelsUiState(
  *
  * Server selection lives in its own tab, so this screen has one job only: show what is talking.
  */
-class ChannelsViewModel(private val container: AppContainer) : ViewModel() {
+class ChannelsViewModel(private val repository: GroupsRepository) : ViewModel() {
 
     private val _status = MutableStateFlow(ChannelsUiState())
     val status: StateFlow<ChannelsUiState> = _status.asStateFlow()
 
-    // Syncs run one at a time, but a sync the user asked for is never dropped: it waits for the
-    // one in flight and then fetches again. Dropping it is what made a pull look like it worked
-    // (the gesture animated) while nothing was actually requested.
-    private val syncMutex = Mutex()
-
     val state: StateFlow<ChannelsUiState> = combine(
         _status,
-        container.groups.observeServers(),
-        container.groups.observeGroups(),
+        repository.observeServers(),
+        repository.observeGroups(),
     ) { status, servers, groups ->
         val activeServers = servers.filterNot { it.isArchived }
         val serverNames = activeServers.associate { it.id to it.name }
@@ -91,7 +86,7 @@ class ChannelsViewModel(private val container: AppContainer) : ViewModel() {
             } else {
                 _status.value.copy(error = null)
             }
-            val result = runCatching { syncMutex.withLock { container.groups.syncAll() } }
+            val result = operationResult { repository.syncAll(force = fromPull) }
             _status.value = _status.value.copy(
                 loading = false,
                 refreshing = false,
@@ -101,15 +96,15 @@ class ChannelsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun toggleMute(groupId: String, muted: Boolean) {
-        viewModelScope.launch { runCatching { container.groups.setMuted(groupId, muted) } }
+        viewModelScope.launch { operationResult { repository.setMuted(groupId, muted) } }
     }
 
     fun toggleArchive(groupId: String, archived: Boolean) {
-        viewModelScope.launch { runCatching { container.groups.setArchived(groupId, archived) } }
+        viewModelScope.launch { operationResult { repository.setArchived(groupId, archived) } }
     }
 
     fun leave(groupId: String) {
-        viewModelScope.launch { runCatching { container.groups.leave(groupId) } }
+        viewModelScope.launch { operationResult { repository.leave(groupId) } }
     }
 }
 
@@ -117,5 +112,5 @@ fun channelsViewModelFactory(container: AppContainer): androidx.lifecycle.ViewMo
     object : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-            ChannelsViewModel(container) as T
+            ChannelsViewModel(container.groups) as T
     }

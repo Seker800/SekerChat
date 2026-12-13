@@ -233,11 +233,11 @@ class MessagesViewModel(
 
     /** Picks, uploads and sends one attachment, reporting progress in the composer area. */
     fun sendAttachment(uri: Uri) {
-        val file = files.describe(uri) ?: run {
-            _state.value = _state.value.copy(error = "读不到这个文件，请换一个。")
-            return
-        }
         viewModelScope.launch {
+            val file = files.describe(uri) ?: run {
+                _state.value = _state.value.copy(error = "读不到这个文件，请换一个。")
+                return@launch
+            }
             history.latest()
             _state.value = _state.value.copy(uploadLabel = "上传中 0%")
             val result = files.upload(groupId, file) { sent, total ->

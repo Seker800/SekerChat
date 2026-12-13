@@ -21,7 +21,7 @@ class ProfileRepository(
         user
     }
 
-    suspend fun uploadAvatar(uri: Uri): Result<String> = runCatching {
+    suspend fun uploadAvatar(uri: Uri): Result<String> = operationResult {
         val picked = files.describe(uri) ?: error("读不到这张图片，请换一张。")
         val bytes = files.readBytes(picked.uri) ?: error("读不到这张图片，请换一张。")
         val part = MultipartBody.Part.createFormData(

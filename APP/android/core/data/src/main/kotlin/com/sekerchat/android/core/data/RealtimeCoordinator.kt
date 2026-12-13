@@ -100,7 +100,7 @@ class RealtimeCoordinator(
                 activeGroup.groupId.value?.let { groupId ->
                     bestEffort { messages.refreshLatest(groupId) }
                 }
-                bestEffort { groups.syncAll() }
+                bestEffort { groups.syncAll(force = false) }
             }
             wasConnected = connected
         }

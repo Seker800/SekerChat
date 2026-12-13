@@ -29,9 +29,9 @@ class FilesRepository(
 
     data class PickedFile(val uri: Uri, val name: String, val mimeType: String, val size: Long)
 
-    fun describe(uri: Uri): PickedFile? {
+    suspend fun describe(uri: Uri): PickedFile? = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        val mime = runCatching { resolver.getType(uri) }.getOrNull() ?: "application/octet-stream"
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
         var size = -1L
         runCatching {
@@ -48,10 +48,10 @@ class FilesRepository(
         if (size < 0) {
             size = runCatching {
                 resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
-            }.getOrNull() ?: return null
+            }.getOrNull() ?: return@withContext null
         }
-        if (size <= 0) return null
-        return PickedFile(uri, name, mime, size)
+        if (size <= 0) return@withContext null
+        PickedFile(uri, name, mime, size)
     }
 
     /** Streams the picked file to the server and returns the attachment the message refers to. */
@@ -128,9 +128,12 @@ class FilesRepository(
     fun clearDownloads() = downloads.clear()
 
     /** Stop at the first byte beyond the avatar/icon limit, including for unknown-size providers. */
-    fun readBytes(uri: Uri, maxBytes: Long = 5L * 1024 * 1024): ByteArray? = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.readBounded(maxBytes) }
-    }.getOrNull()
+    suspend fun readBytes(uri: Uri, maxBytes: Long = 5L * 1024 * 1024): ByteArray? =
+        withContext(Dispatchers.IO) {
+            operationResult {
+                context.contentResolver.openInputStream(uri)?.use { it.readBounded(maxBytes) }
+            }.getOrNull()
+        }
 
     /**
      * Rebases API-owned URLs onto the configured origin.

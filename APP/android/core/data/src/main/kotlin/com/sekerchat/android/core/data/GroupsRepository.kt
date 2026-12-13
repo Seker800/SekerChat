@@ -18,6 +18,8 @@ import com.sekerchat.android.core.model.UserOption
 import com.sekerchat.android.core.network.ApiException
 import com.sekerchat.android.core.network.SekerChatClient
 import com.sekerchat.android.core.network.apiCall
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -38,20 +40,29 @@ class GroupsRepository(
     fun observeGroup(groupId: String): Flow<Group?> =
         groupDao.observeOne(groupId).map { it?.let(::toGroup) }
 
-    suspend fun syncAll() {
-        val servers = apiCall { client.api().listServers() }
-        serverDao.replaceAll(servers.map(::toServerEntity))
+    private val sync = GroupSync()
 
-        val channels = apiCall { client.api().listGroups() }
-        // `GET /groups` excludes DMs by design; a transient DM failure keeps the cached conversations
-        // instead of silently deleting them from the list.
-        val dms = runCatching { apiCall { client.api().listDms() } }
-            .map { list -> list.map(::toGroupEntity) }
-            .getOrElse { error ->
-                if (!error.permitsOfflineRead()) throw error
-                groupDao.cachedDms()
+    internal suspend fun resetSync() = sync.reset()
+
+    /** A user pull or completed mutation always requires a new snapshot. */
+    suspend fun syncAll(force: Boolean = true) = sync.run(force, load = {
+        coroutineScope {
+            val api = client.api()
+            val servers = async { apiCall { api.listServers() } }
+            val channels = async { apiCall { api.listGroups() } }
+            val dms = async {
+                // GET /groups excludes DMs. Preserve them only for transient failures.
+                operationResult { apiCall { api.listDms() }.map(::toGroupEntity) }
+                    .getOrElse { error ->
+                        if (!error.permitsOfflineRead()) throw error
+                        groupDao.cachedDms()
+                    }
             }
-        groupDao.replaceAll(channels.map(::toGroupEntity) + dms)
+            servers.await().map(::toServerEntity) to (channels.await().map(::toGroupEntity) + dms.await())
+        }
+    }) { (servers, groups) ->
+        serverDao.replaceAll(servers)
+        groupDao.replaceAll(groups)
     }
 
     suspend fun refreshGroup(groupId: String): Group {
@@ -116,7 +127,7 @@ class GroupsRepository(
     }
 
     /** Creates a channel and returns it; the caller navigates into it. */
-    suspend fun createGroup(name: String, serverId: String?): Result<String> = runCatching {
+    suspend fun createGroup(name: String, serverId: String?): Result<String> = operationResult {
         val group = apiCall {
             client.api().createGroup(
                 com.sekerchat.android.core.model.CreateGroupRequest(name = name, serverId = serverId),
@@ -127,7 +138,7 @@ class GroupsRepository(
     }
 
     /** Opens (or creates) the direct conversation with a member. */
-    suspend fun openDirectMessage(targetUserId: String): Result<String> = runCatching {
+    suspend fun openDirectMessage(targetUserId: String): Result<String> = operationResult {
         val group = apiCall {
             client.api().createDm(com.sekerchat.android.core.model.CreateDmRequest(targetUserId))
         }
@@ -136,12 +147,12 @@ class GroupsRepository(
     }
 
     suspend fun directMessageCandidates(): Result<List<com.sekerchat.android.core.model.UserOption>> =
-        runCatching { apiCall { client.api().dmCandidates() } }
+        operationResult { apiCall { client.api().dmCandidates() } }
 
     suspend fun discoverGroups(): Result<List<com.sekerchat.android.core.model.DiscoverableGroup>> =
-        runCatching { apiCall { client.api().discoverableGroups() } }
+        operationResult { apiCall { client.api().discoverableGroups() } }
 
-    suspend fun joinGroup(groupId: String): Result<String> = runCatching {
+    suspend fun joinGroup(groupId: String): Result<String> = operationResult {
         val group = apiCall { client.api().joinGroup(groupId) }
         syncAll()
         group.id

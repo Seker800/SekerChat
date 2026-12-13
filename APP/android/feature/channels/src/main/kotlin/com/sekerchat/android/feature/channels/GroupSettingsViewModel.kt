@@ -3,7 +3,10 @@ package com.sekerchat.android.feature.channels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.data.operationResult
+import com.sekerchat.android.core.data.GroupsRepository
 import com.sekerchat.android.core.data.SessionState
+import com.sekerchat.android.core.data.FilesRepository
 import com.sekerchat.android.core.model.Group
 import com.sekerchat.android.core.model.UserOption
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,19 +28,18 @@ data class GroupSettingsUiState(
 )
 
 class GroupSettingsViewModel(
-    private val container: AppContainer,
+    private val repository: GroupsRepository,
+    private val files: FilesRepository,
+    val currentUserId: String?,
     private val groupId: String,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GroupSettingsUiState())
     val state: StateFlow<GroupSettingsUiState> = _state.asStateFlow()
 
-    val currentUserId: String?
-        get() = (container.session.state.value as? SessionState.LoggedIn)?.user?.id
-
     init {
         viewModelScope.launch {
-            container.groups.observeGroup(groupId).collect { group ->
+            repository.observeGroup(groupId).collect { group ->
                 _state.value = _state.value.copy(group = group)
             }
         }
@@ -46,7 +48,7 @@ class GroupSettingsViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            runCatching { container.groups.refreshGroup(groupId) }
+            operationResult { repository.refreshGroup(groupId) }
                 .onFailure { _state.value = _state.value.copy(error = it.message) }
         }
     }
@@ -68,7 +70,7 @@ class GroupSettingsViewModel(
         if (_state.value.inviteCandidatesLoading) return
         viewModelScope.launch {
             _state.value = _state.value.copy(inviteCandidatesLoading = true, inviteCandidatesError = null)
-            val result = runCatching { container.groups.inviteCandidates(groupId) }
+            val result = operationResult { repository.inviteCandidates(groupId) }
             _state.value = _state.value.copy(
                 inviteCandidatesLoading = false,
                 // 读取失败时保留上一次的列表，用户还能看到上一次的结果而不是整屏空白。
@@ -87,7 +89,7 @@ class GroupSettingsViewModel(
             return
         }
         run("已邀请 " + inviteLabel(user)) {
-            container.groups.invite(groupId, email)
+            repository.invite(groupId, email)
             // 邀请成功就把这个人从候选里拿掉，避免同一个名字被重复点。
             _state.value = _state.value.copy(
                 inviteCandidates = _state.value.inviteCandidates.filterNot { it.id == user.id },
@@ -97,39 +99,35 @@ class GroupSettingsViewModel(
 
     fun rename(name: String) {
         if (name.isBlank()) return
-        run("改名成功") { container.groups.renameGroup(groupId, name.trim()) }
+        run("改名成功") { repository.renameGroup(groupId, name.trim()) }
     }
 
     fun setMuted(muted: Boolean) {
-        run(if (muted) "已静音" else "已取消静音") { container.groups.setMuted(groupId, muted) }
+        run(if (muted) "已静音" else "已取消静音") { repository.setMuted(groupId, muted) }
     }
 
     fun setArchived(archived: Boolean) {
-        run(if (archived) "已归档" else "已取消归档") { container.groups.setArchived(groupId, archived) }
+        run(if (archived) "已归档" else "已取消归档") { repository.setArchived(groupId, archived) }
     }
 
     fun setRole(userId: String, role: String) {
-        run("角色已更新") { container.groups.updateMemberRole(groupId, userId, role) }
+        run("角色已更新") { repository.updateMemberRole(groupId, userId, role) }
     }
 
     fun removeMember(userId: String) {
-        run("已移除成员") { container.groups.removeMember(groupId, userId) }
+        run("已移除成员") { repository.removeMember(groupId, userId) }
     }
 
-    fun uploadIcon(uri: android.net.Uri) {
-        val bytes = container.files.readBytes(uri)
-        if (bytes == null) {
-            _state.value = _state.value.copy(error = "图片太大或读取失败，请换一张小于 5MB 的图片。")
-            return
-        }
-        val mime = uri.let { runCatching { container.files.describe(it)?.mimeType }.getOrNull() } ?: "image/png"
-        run("图标已更新") { container.groups.uploadServerIcon(groupId, bytes, mime) }
+    fun uploadIcon(uri: android.net.Uri) = run("图标已更新") {
+        val bytes = files.readBytes(uri) ?: error("图片太大或读取失败，请换一张小于 5MB 的图片。")
+        val mime = files.describe(uri)?.mimeType ?: "image/png"
+        repository.uploadServerIcon(groupId, bytes, mime)
     }
 
     fun leave() {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, error = null)
-            runCatching { container.groups.leave(groupId) }
+            operationResult { repository.leave(groupId) }
                 .onSuccess { _state.value = _state.value.copy(busy = false, leftGroup = true) }
                 .onFailure { _state.value = _state.value.copy(busy = false, error = it.message) }
         }
@@ -138,7 +136,7 @@ class GroupSettingsViewModel(
     private fun run(notice: String, block: suspend () -> Unit) {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, error = null, notice = null)
-            runCatching { block() }
+            operationResult { block() }
                 .onSuccess { _state.value = _state.value.copy(busy = false, notice = notice) }
                 .onFailure { _state.value = _state.value.copy(busy = false, error = it.message) }
         }
@@ -179,5 +177,10 @@ fun groupSettingsViewModelFactory(
 ): androidx.lifecycle.ViewModelProvider.Factory = object : androidx.lifecycle.ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-        GroupSettingsViewModel(container, groupId) as T
+        GroupSettingsViewModel(
+            container.groups,
+            container.files,
+            (container.session.state.value as? SessionState.LoggedIn)?.user?.id,
+            groupId,
+        ) as T
 }
