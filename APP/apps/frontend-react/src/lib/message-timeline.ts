@@ -87,6 +87,18 @@ export function receiveCreatedMessage(
 ): MessageTimeline | undefined {
   // An event is not an initial page: it carries neither history nor a cursor.
   if (!current || current.groupId !== groupId || message.groupId !== groupId) return current;
+  // Timelines are ordered. Replays, local sends and legacy events need full reconciliation.
+  const tail = current.items.at(-1);
+  if (
+    tail?.eventSequence &&
+    message.eventSequence &&
+    !isLocal(tail) &&
+    !isLocal(message) &&
+    compareSequences(tail.eventSequence, message.eventSequence) < 0 &&
+    !current.items.some((item) => item.id === message.id)
+  ) {
+    return { ...current, items: current.items.concat(message) };
+  }
   return { ...current, items: mergeItems(current.items, [message], { preserveReceipt: true }) };
 }
 

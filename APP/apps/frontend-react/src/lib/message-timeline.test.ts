@@ -171,3 +171,19 @@ it('bridges from the last HTTP boundary even if a newer live event is already ca
   expect(calls).toEqual([undefined, 'gap']);
   expect(next.items.map((item) => item.id)).toEqual(['1', '5', '10']);
 });
+
+it('keeps history boundaries immutable and reconciles a replay with a changed sequence', () => {
+  const current = {
+    groupId: 'a',
+    items: [msg('1', '1')],
+    latestReadMessageId: '1',
+    nextCursor: 'old',
+  };
+  const next = receiveCreatedMessage(current, 'a', msg('2', '2'));
+  expect(current.items).toHaveLength(1);
+  expect(next).toEqual({ ...current, items: [msg('1', '1'), msg('2', '2')] });
+  expect(receiveCreatedMessage(next, 'a', msg('1', '3'))?.items).toEqual([
+    msg('2', '2'),
+    msg('1', '3'),
+  ]);
+});

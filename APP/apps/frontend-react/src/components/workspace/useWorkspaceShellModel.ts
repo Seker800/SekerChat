@@ -1,14 +1,9 @@
+import { formerChannels, useChannelDiscovery } from './useChannelDiscovery';
 import { useCallback, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { CurrentUserResponse } from '../../lib/auth-api';
-import {
-  adminJoinGroup,
-  leaveGroup,
-  listAdminDiscoverableGroups,
-  listServers,
-  type GroupResponse,
-} from '../../lib/groups-api';
+import { leaveGroup, listServers, type GroupResponse } from '../../lib/groups-api';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import {
   DM_ATTENDANCE_ROUTE,
@@ -137,7 +132,6 @@ export function useWorkspaceShellModel({
     void groupsQuery.refetch();
   }, [groupsQuery.refetch]);
 
-
   const loadError = serversQuery.isError
     ? {
         source: 'servers' as const,
@@ -179,28 +173,18 @@ export function useWorkspaceShellModel({
     serverOptions,
   } = serverTree;
 
-  const discoverableQuery = useQuery({
-    queryKey: ['admin-discovery', 'former', selectedServerId],
-    queryFn: () =>
-      listAdminDiscoverableGroups(accessToken, { scope: 'former', serverId: selectedServerId }),
-    enabled: hasFullAccess && mode === 'server' && Boolean(selectedServerId),
-    staleTime: 30_000,
-  });
-
-  const joinGroupMutation = useMutation({
-    mutationFn: (groupId: string) => adminJoinGroup(accessToken, groupId),
-    onSuccess: async () => {
-      dialogs.pushNotice('success', '已加入频道。');
-      await discoverableQuery.refetch();
-      await groupsQuery.refetch();
-      // The list is a summary; membership and the member list live on the detail
-      // query, so it must be refetched before the read-only bar can disappear.
-      await selectedGroupQuery.refetch();
-      await serverDirectoryQuery.refetch();
-    },
-    onError: (error) => {
-      dialogs.pushNotice('error', error instanceof Error ? error.message : '加入频道失败。');
-    },
+  const { discoverableQuery, joinGroupMutation } = useChannelDiscovery({
+    accessToken,
+    selectedServerId,
+    enabled: hasFullAccess && mode === 'server',
+    pushNotice: dialogs.pushNotice,
+    // Membership details are not included in group summaries.
+    refreshMembership: () =>
+      Promise.all([
+        groupsQuery.refetch(),
+        selectedGroupQuery.refetch(),
+        serverDirectoryQuery.refetch(),
+      ]),
   });
 
   const navigation = useWorkspaceNavigation({
@@ -215,8 +199,8 @@ export function useWorkspaceShellModel({
   });
   const dmSpecialPage = getDmSpecialPage(selectedGroupId);
   const isSelectedGroupMember = Boolean(
-    selectedGroup?.isMember
-    ?? selectedGroup?.members.some((member) => member.userId === currentUser.id),
+    selectedGroup?.isMember ??
+    selectedGroup?.members.some((member) => member.userId === currentUser.id),
   );
 
   const openServer = useCallback(
@@ -243,8 +227,7 @@ export function useWorkspaceShellModel({
 
       try {
         const discoverableGroups = await queryClient.fetchQuery({
-          queryKey: ['admin-discovery', 'former', serverId],
-          queryFn: () => listAdminDiscoverableGroups(accessToken, { scope: 'former', serverId }),
+          ...formerChannels(accessToken, serverId),
           staleTime: 0,
         });
         const landingGroup =
@@ -713,10 +696,10 @@ export function useWorkspaceShellModel({
     onArchiveServer: requestArchiveServer,
     requestHideServer,
     onJoinGroup: (groupId: string) => {
-      void joinGroupMutation.mutateAsync(groupId);
+      joinGroupMutation.mutate(groupId);
     },
     onJoinCurrentGroup: () => {
-      if (selectedGroupId) void joinGroupMutation.mutateAsync(selectedGroupId);
+      if (selectedGroupId) joinGroupMutation.mutate(selectedGroupId);
     },
     onMoveGroupToServer: mutations.onMoveGroupToServer,
     onSetWorkStatus: mutations.onSetWorkStatus,

@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { DialogFrame } from './DialogFrame';
+import { useRef, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import type { CurrentUserResponse } from '../../lib/auth-api';
 import type {
@@ -121,60 +122,13 @@ interface WorkspaceDialogsProps {
   onLogout?: () => void;
 }
 
-function DialogFrame({
-  children,
-  compact,
-  title,
-  description,
-  onClose,
-  footer,
-  testId,
-}: {
-  children: ReactNode;
-  compact?: boolean;
-  title: string;
-  description?: string;
-  onClose: () => void;
-  footer?: ReactNode;
-  testId?: string;
-}) {
-  return (
-    <div className={styles.backdrop} role="presentation" onClick={onClose}>
-      <div
-        className={`${styles.dialog} ${compact ? styles.compact : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        data-testid={testId}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className={styles.header}>
-          <div className={styles.headerCopy}>
-            <h3 className={styles.title}>{title}</h3>
-            {description ? <p className={styles.description}>{description}</p> : null}
-          </div>
-          <button
-            className={styles.closeButton}
-            type="button"
-            onClick={onClose}
-            aria-label="关闭"
-            title="关闭"
-          >
-            ×
-          </button>
-        </div>
-        <div className={styles.body}>{children}</div>
-        {footer ? <div className={styles.footer}>{footer}</div> : null}
-      </div>
-    </div>
-  );
-}
+const joinedDate = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
 
 function formatJoinedAt(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value));
+  return joinedDate.format(new Date(value));
 }
 
 function formatActiveMinutes(value: number | null, language: 'zh-CN' | 'en'): string {
@@ -819,7 +773,10 @@ export function WorkspaceDialogs({
                     <span className={styles.tooltipBubble}>{t('account.changeDisplayName')}</span>
                   </button>
                 )}
-                <span className={styles.accountId} data-tooltip={t('account.changeDisplayNameHint')}>
+                <span
+                  className={styles.accountId}
+                  data-tooltip={t('account.changeDisplayNameHint')}
+                >
                   <span className={styles.accountIdText}>{currentUser.email}</span>
                   <span className={styles.tooltipBubble}>{t('account.changeDisplayNameHint')}</span>
                 </span>
@@ -892,7 +849,9 @@ export function WorkspaceDialogs({
                 <div className={styles.passwordFooter}>
                   <span>{t('account.passwordHint')}</span>
                   <button className={styles.button} type="submit" disabled={isChangingPassword}>
-                    {isChangingPassword ? t('account.changingPassword') : t('account.changePassword')}
+                    {isChangingPassword
+                      ? t('account.changingPassword')
+                      : t('account.changePassword')}
                   </button>
                 </div>
                 {passwordNotice ? (
@@ -915,18 +874,26 @@ export function WorkspaceDialogs({
                 <dl className={styles.activityList}>
                   <div>
                     <dt>{t('account.todayActivity')}</dt>
-                    <dd>{formatActiveMinutes(ownActivityStats?.dayWorkedMinutes ?? null, language)}</dd>
+                    <dd>
+                      {formatActiveMinutes(ownActivityStats?.dayWorkedMinutes ?? null, language)}
+                    </dd>
                   </div>
                   <div>
                     <dt>{t('account.previousDayActivity')}</dt>
                     <dd>
-                      {formatActiveMinutes(ownActivityStats?.previousDayWorkedMinutes ?? null, language)}
+                      {formatActiveMinutes(
+                        ownActivityStats?.previousDayWorkedMinutes ?? null,
+                        language,
+                      )}
                     </dd>
                   </div>
                   <div>
                     <dt>{t('account.weekAverageActivity')}</dt>
                     <dd>
-                      {formatActiveMinutes(ownActivityStats?.weekAverageDailyWorkedMinutes ?? null, language)}
+                      {formatActiveMinutes(
+                        ownActivityStats?.weekAverageDailyWorkedMinutes ?? null,
+                        language,
+                      )}
                     </dd>
                   </div>
                   <div>

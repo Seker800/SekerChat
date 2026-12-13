@@ -1,3 +1,10 @@
+import {
+  fileKey,
+  type EditorState,
+  createEditorState,
+  uniqueAttachments,
+  isDownloadableAttachment,
+} from './article-editor/subscriptionEditorState';
 import { useUploadSignal } from '../../hooks/useUploadSignal';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { IconPaperclip, IconPinFilled } from '@tabler/icons-react';
@@ -38,7 +45,6 @@ import styles from './DmSubscriptionPage.module.css';
 const SubscriptionArticleEditor = lazy(() => import('./article-editor/SubscriptionArticleEditor'));
 
 const DEFAULT_ATTACHMENT_MAX_MB = 5 * 1024;
-let editorSessionSequence = 0;
 
 function formatBytes(value: number): string {
   if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(2)} GB`;
@@ -47,69 +53,23 @@ function formatBytes(value: number): string {
   return `${value} B`;
 }
 
+const publicationDate = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
 function formatDate(value: string | null): string {
   if (!value) return '尚未发布';
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
+  return publicationDate.format(new Date(value));
 }
 
 function formatStatus(status: SubscriptionPost['status']): string {
   if (status === 'PUBLISHED') return '已发布';
   if (status === 'WITHDRAWN') return '已撤回';
   return '草稿';
-}
-
-function attachmentKey(attachment: SubscriptionAttachment): string {
-  return attachment.id;
-}
-
-function fileKey(file: File): string {
-  return `${file.name}:${file.size}:${file.lastModified}`;
-}
-
-interface EditorState {
-  sessionKey: string;
-  post: SubscriptionPost | null;
-  input: SubscriptionPostInput;
-  draftId: string;
-  files: File[];
-  attachments: SubscriptionAttachment[];
-  uploadedFileKeys: Set<string>;
-  progress: Record<string, number>;
-  isBusy: boolean;
-  saveStatus: 'idle' | 'saving' | 'saved' | 'error';
-  error: string;
-}
-
-function createEditorState(post?: SubscriptionPost | null): EditorState {
-  return {
-    sessionKey: `${post?.id ?? 'new'}-${(editorSessionSequence += 1)}`,
-    post: post ?? null,
-    input: post
-      ? { title: post.title, body: post.body, tags: [...post.tags] }
-      : { title: '', body: '', tags: [] },
-    draftId: post?.id ?? '',
-    files: [],
-    attachments: [...(post?.attachments ?? [])],
-    uploadedFileKeys: new Set(),
-    progress: {},
-    isBusy: false,
-    saveStatus: 'idle',
-    error: '',
-  };
-}
-
-function uniqueAttachments(attachments: SubscriptionAttachment[]): SubscriptionAttachment[] {
-  return [...new Map(attachments.map((attachment) => [attachment.id, attachment])).values()];
-}
-
-function isDownloadableAttachment(attachment: SubscriptionAttachment): boolean {
-  return attachment.usage === 'DOWNLOADABLE_FILE';
 }
 
 interface DmSubscriptionPageProps {
@@ -733,7 +693,7 @@ export function DmSubscriptionPage({
               />
               <small>正文图片请粘贴或拖入左侧正文；这里选择的文件会作为下载附件。</small>
               {editor.attachments.filter(isDownloadableAttachment).map((attachment) => (
-                <div key={attachmentKey(attachment)} className={styles.uploadRow}>
+                <div key={attachment.id} className={styles.uploadRow}>
                   <span>{attachment.originalName}</span>
                   <span>已上传</span>
                 </div>
