@@ -47,7 +47,7 @@ const workStatusPriorityMap = new Map<WorkStatusValue, number>(
 
 export function normalizeGroupWorkStatus(
   value: string | null | undefined,
-  defs?: WorkStatusDef[],
+  _defs?: WorkStatusDef[],
 ): string {
   if (!value) {
     return '';
@@ -64,8 +64,7 @@ export function getWorkStatusPriority(
     const idx = defs.findIndex((d) => d.name === normalized);
     return idx >= 0 ? idx : defs.length;
   }
-  const idx = WORK_STATUS_PRIORITY_ORDER.indexOf(normalized as WorkStatusValue);
-  return idx >= 0 ? idx : WORK_STATUS_PRIORITY_ORDER.length;
+  return workStatusPriorityMap.get(normalized as WorkStatusValue) ?? WORK_STATUS_PRIORITY_ORDER.length;
 }
 
 export function compareWorkStatusPriority(

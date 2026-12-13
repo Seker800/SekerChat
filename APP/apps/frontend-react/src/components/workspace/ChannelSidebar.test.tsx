@@ -103,8 +103,6 @@ function renderSidebar(
           onSelectGroup={() => undefined}
           onCloseMobileSidebar={() => undefined}
           onOpenChannelSettings={() => undefined}
-          onOpenInviteMembers={() => undefined}
-          onOpenStatusEditor={() => undefined}
           onSetWorkStatus={() => undefined}
           onMoveGroupToServer={() => undefined}
           onRequestArchiveGroup={() => undefined}
@@ -174,8 +172,6 @@ function renderSidebarTree(
           onSelectGroup={() => undefined}
           onCloseMobileSidebar={() => undefined}
           onOpenChannelSettings={() => undefined}
-          onOpenInviteMembers={() => undefined}
-          onOpenStatusEditor={() => undefined}
           onSetWorkStatus={() => undefined}
           onMoveGroupToServer={() => undefined}
           onRequestArchiveGroup={() => undefined}

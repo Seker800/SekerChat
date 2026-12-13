@@ -56,7 +56,6 @@ interface ChannelSidebarProps {
   albumHasUpdates?: boolean;
   discoverableGroups?: { id: string; name: string; memberCount: number }[];
   canAccessAllChannels?: boolean;
-  isJoiningGroup?: boolean;
   selectedGroupId: string;
   isMobileSidebarOpen: boolean;
   currentUser: CurrentUserResponse;
@@ -65,12 +64,9 @@ interface ChannelSidebarProps {
   onSelectSpecialPage?: (pageId: string) => void;
   onCloseMobileSidebar: () => void;
   onOpenChannelSettings: (groupId: string) => void;
-  onOpenInviteMembers: (groupId: string) => void;
-  onOpenStatusEditor: (groupId: string) => void;
   onSetWorkStatus: (groupId: string, status: string) => void;
   onMoveGroupToServer: (groupId: string, serverId: string) => void;
   onRequestArchiveGroup: (groupId: string) => void;
-  onJoinGroup?: (groupId: string) => void;
   onOpenUserSettings: (initialMode?: 'summary' | 'editDisplayName') => void;
   onChangeUserAvatar?: () => void;
   onStartNewDM?: () => void;
@@ -93,7 +89,6 @@ export function ChannelSidebar({
   albumHasUpdates = false,
   discoverableGroups,
   canAccessAllChannels = false,
-  isJoiningGroup = false,
   selectedGroupId,
   isMobileSidebarOpen,
   currentUser,
@@ -102,12 +97,9 @@ export function ChannelSidebar({
   onSelectSpecialPage,
   onCloseMobileSidebar,
   onOpenChannelSettings,
-  onOpenInviteMembers,
-  onOpenStatusEditor,
   onSetWorkStatus,
   onMoveGroupToServer,
   onRequestArchiveGroup,
-  onJoinGroup,
   onOpenUserSettings,
   onChangeUserAvatar,
   onStartNewDM,

@@ -125,7 +125,6 @@ export function useAttendanceDock({ accessToken, reminderRequest }: UseAttendanc
   const [dismissedAttendancePromptKey, setDismissedAttendancePromptKey] = useState<string | null>(
     null,
   );
-  const [pendingAttendancePromptKey, setPendingAttendancePromptKey] = useState<string | null>(null);
   const lastAttendanceReminderNonceRef = useRef(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -242,18 +241,14 @@ export function useAttendanceDock({ accessToken, reminderRequest }: UseAttendanc
 
   useEffect(() => {
     if (!attendancePanelState.promptKey) {
-      setPendingAttendancePromptKey(null);
       return;
     }
     if (dismissedAttendancePromptKey === attendancePanelState.promptKey) {
-      setPendingAttendancePromptKey(null);
       return;
     }
     setAttendancePanelKindOverride(null);
-    setPendingAttendancePromptKey(attendancePanelState.promptKey);
     const timer = window.setTimeout(() => {
       setIsAttendancePanelOpen(true);
-      setPendingAttendancePromptKey(null);
     }, ATTENDANCE_PANEL_AUTO_OPEN_DELAY_MS);
 
     return () => {
@@ -273,10 +268,8 @@ export function useAttendanceDock({ accessToken, reminderRequest }: UseAttendanc
     lastAttendanceReminderNonceRef.current = reminderRequest.nonce;
     setDismissedAttendancePromptKey(null);
     setAttendancePanelKindOverride(reminderRequest.kind);
-    setPendingAttendancePromptKey(`manual:${reminderRequest.kind}:${reminderRequest.nonce}`);
     const timer = window.setTimeout(() => {
       setIsAttendancePanelOpen(true);
-      setPendingAttendancePromptKey(null);
     }, 0);
 
     return () => {
@@ -320,13 +313,11 @@ export function useAttendanceDock({ accessToken, reminderRequest }: UseAttendanc
     if (attendancePanelState.promptKey === null) {
       setIsAttendancePanelOpen(false);
       setDismissedAttendancePromptKey(null);
-      setPendingAttendancePromptKey(null);
     }
   }, [attendanceActionPhase, attendanceController.isMutating, attendancePanelState.promptKey]);
 
   const onCloseAttendancePanel = useCallback(() => {
     setIsAttendancePanelOpen(false);
-    setPendingAttendancePromptKey(null);
     setAttendancePanelKindOverride(null);
     if (attendancePanelState.promptKey) {
       setDismissedAttendancePromptKey(attendancePanelState.promptKey);
@@ -336,7 +327,6 @@ export function useAttendanceDock({ accessToken, reminderRequest }: UseAttendanc
   const onPerformAttendanceAction = useCallback(() => {
     if (attendanceActionPhase !== 'idle') return;
     setAttendanceActionPhase('running');
-    setPendingAttendancePromptKey(null);
     attendanceController.performPrimaryAction();
   }, [attendanceActionPhase, attendanceController]);
 

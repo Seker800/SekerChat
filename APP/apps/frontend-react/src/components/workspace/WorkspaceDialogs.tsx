@@ -80,7 +80,6 @@ interface CreateChannelDialogState {
 
 interface WorkspaceDialogsProps {
   group?: GroupResponse | null;
-  currentUserId: string;
   accessToken?: string;
   currentUser: CurrentUserResponse;
   manage: ManagePanelModel;
@@ -118,7 +117,6 @@ function formatActiveMinutes(value: number | null, language: 'zh-CN' | 'en'): st
 
 export function WorkspaceDialogs({
   group,
-  currentUserId,
   accessToken,
   currentUser,
   manage,

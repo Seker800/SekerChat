@@ -9,7 +9,6 @@ import {
   WORK_STATUS_VALUES,
   type WorkStatusDef,
 } from '@sekerchat/shared';
-import type { WorkStatusValue } from '@sekerchat/shared';
 
 export {
   compareWorkStatusPriority,

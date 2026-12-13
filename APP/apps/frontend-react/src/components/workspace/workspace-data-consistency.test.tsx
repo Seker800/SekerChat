@@ -96,7 +96,7 @@ afterEach(() => {
 });
 
 it('loads a complete page after a realtime event for an unopened conversation', async () => {
-  const { client, wrapper } = setup();
+  const { wrapper } = setup();
   vi.stubGlobal('WebSocket', Socket);
   renderHook(() => useRealtime('token', 'b', 'me'), { wrapper });
   act(() => emit('message.created.v1', message('new', '2')));

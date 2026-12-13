@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
@@ -324,15 +324,11 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
         }}
         onCloseMobileSidebar={model.closeMobileSidebar}
         onOpenChannelSettings={model.openChannelSettings}
-        onOpenInviteMembers={model.openInviteMembers}
-        onOpenStatusEditor={model.openStatusEditor}
         onSetWorkStatus={model.onSetWorkStatus}
         onMoveGroupToServer={model.onMoveGroupToServer}
         discoverableGroups={model.discoverableGroups}
         canAccessAllChannels={model.hasFullAccess}
-        isJoiningGroup={model.isJoiningGroup}
         onRequestArchiveGroup={model.requestArchiveGroup}
-        onJoinGroup={model.onJoinGroup}
         onOpenUserSettings={model.openUserSettings}
         onChangeUserAvatar={() => userAvatarInputRef.current?.click()}
         onStartNewDM={model.onStartNewDM}
@@ -647,7 +643,6 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
       ) : null}
       <WorkspaceDialogs
         group={model.selectedGroup}
-        currentUserId={currentUser.id}
         currentUser={currentUser}
         manage={model.manage}
         channelDialog={model.channelDialog}

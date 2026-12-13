@@ -2701,7 +2701,7 @@ describe('MessagePane message grouping', () => {
     });
 
     try {
-      const { getByTestId, rerender } = render(
+      const { rerender } = render(
         <MessagePane
           activeGroupId="group-1"
           messages={[textMessageAfterSystem]}

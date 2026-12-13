@@ -221,7 +221,7 @@ export function useServerTree({
     archivedServerGroups,
     archivedServerRailItems,
     serverGroups,
-    serverNames: serverRailItems.map((item) => item.name),
+    serverNames,
     serverOptions: serverRailItems.map((item) => ({ id: item.id, name: item.name })),
     serverRailItems,
     unjoinedServerRailItems,

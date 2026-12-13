@@ -133,7 +133,6 @@ function ComposerView({
   channelName,
   text,
   isSending,
-  isUploading,
   replyTarget,
   onChange,
   onClearReply,

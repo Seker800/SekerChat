@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { CurrentUserResponse } from '../../lib/auth-api';
-import { leaveGroup, listServers, type GroupResponse } from '../../lib/groups-api';
+import { leaveGroup, listServers } from '../../lib/groups-api';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import {
   DM_ATTENDANCE_ROUTE,
@@ -691,7 +691,6 @@ export function useWorkspaceShellModel({
     onRevokeMessage: mutations.onRevokeMessage,
     openChannelSettings: openChannelSettingsForGroup,
     openInfoSidebar: navigation.openAuxSidebar,
-    openInviteMembers: openChannelSettingsForGroup,
     mentionMember,
     openMemberProfile: dialogs.openMemberDialog,
     openMobileSidebar: navigation.openMobileSidebar,
@@ -699,15 +698,11 @@ export function useWorkspaceShellModel({
     openServerSettingsDialog: dialogs.openServerSettingsDialog,
     onArchiveServer: requestArchiveServer,
     requestHideServer,
-    onJoinGroup: (groupId: string) => {
-      joinGroupMutation.mutate(groupId);
-    },
     onJoinCurrentGroup: () => {
       if (selectedGroupId) joinGroupMutation.mutate(selectedGroupId);
     },
     onMoveGroupToServer: mutations.onMoveGroupToServer,
     onSetWorkStatus: mutations.onSetWorkStatus,
-    openStatusEditor: openChannelSettingsForGroup,
     replyToMessageId,
     loadOlderMessages,
     requestArchiveGroup,

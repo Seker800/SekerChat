@@ -6,7 +6,6 @@ import {
   MAX_CHAT_ATTACHMENT_MAX_MB,
   MIN_CHAT_ATTACHMENT_MAX_MB,
   type RolePermissions,
-  getDefaultRolePermissions,
   normalizeWorkStatusDef,
   type WorkStatusDef,
 } from '@sekerchat/shared';
