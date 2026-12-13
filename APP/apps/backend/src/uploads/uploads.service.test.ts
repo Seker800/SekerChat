@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { UploadKind } from '@prisma/client';
 import { ObjectSizeMismatchError } from '../files/object-size-mismatch.error';
-import { UploadsService } from './uploads.service';
+import { makeUploadsService } from './testing/uploads.fixture';
 
 function createUploadSession(overrides: Record<string, unknown> = {}) {
   return {
@@ -56,16 +56,14 @@ test('initiateUpload creates multipart session for chat attachment', async () =>
     getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024,
   };
 
-  const service = new UploadsService(
-    prisma as never,
-    filesService as never,
-    artifactRepository as never,
-    artifactStorageService as never,
-    artifactWorkflowService as never,
-    fileUploadConfigService as never,
-    {} as never,
-    {} as never,
-  );
+  const service = makeUploadsService({
+    prisma,
+    files: filesService,
+    artifacts: artifactRepository,
+    artifactStorage: artifactStorageService,
+    workflow: artifactWorkflowService,
+    config: fileUploadConfigService,
+  });
 
   const result = await service.initiateUpload('user-1', {
     kind: UploadKind.CHAT_ATTACHMENT,
@@ -83,8 +81,8 @@ test('initiateUpload creates multipart session for chat attachment', async () =>
 
 test('initiateUpload aborts the multipart upload when session persistence fails', async () => {
   const abortedUploads: Array<{ objectKey: string; uploadId: string }> = [];
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       group: {
         findFirst: async () => ({
           id: 'group-1',
@@ -97,24 +95,19 @@ test('initiateUpload aborts the multipart upload when session persistence fails'
           throw new Error('database unavailable');
         },
       },
-    } as never,
-    {
+    },
+    files: {
       initiateMultipartUpload: async () => ({ uploadId: 'multipart-1' }),
       abortMultipartUpload: async (objectKey: string, uploadId: string) => {
         abortedUploads.push({ objectKey, uploadId });
       },
       buildDirectUploadStorageKey: () => 'group-1/direct/demo.bin',
       normalizeDirectUploadOriginalName: (name: string) => name,
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {
+    },
+    config: {
       getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024,
-    } as never,
-    {} as never,
-    {} as never,
-  );
+    },
+  });
 
   await assert.rejects(
     () =>
@@ -172,25 +165,22 @@ test('initiateUpload creates a group-free multipart session for a published subs
         },
       }),
   };
-  const service = new UploadsService(
-    prisma as never,
-    {
+  const service = makeUploadsService({
+    prisma,
+    files: {
       initiateMultipartUpload: async () => ({ uploadId: 'multipart-subscription-1' }),
       normalizeDirectUploadOriginalName: (name: string) => name,
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {
+    },
+    config: {
       getSubscriptionAttachmentMaxBytes: async () => 5 * 1024 * 1024 * 1024,
-    } as never,
-    {
+    },
+    permissions: {
       assertPermission: async () => undefined,
-    } as never,
-    {
+    },
+    subscriptionStorage: {
       buildStorageKey: () => 'subscriptions/post-1/attachment.zip',
-    } as never,
-  );
+    },
+  });
 
   const result = await service.initiateUpload('user-1', {
     kind: UploadKind.SUBSCRIPTION_ATTACHMENT,
@@ -224,8 +214,8 @@ test('initiateUpload creates a group-free multipart session for a published subs
 
 test('initiateUpload infers a safe album MIME from a supported extension when the client omits it', async () => {
   const createdSessions: Array<Record<string, unknown>> = [];
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       user: { findUnique: async () => ({ role: 'ADMIN' }) },
       uploadSession: {
         create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -237,21 +227,16 @@ test('initiateUpload infers a safe album MIME from a supported extension when th
           });
         },
       },
-    } as never,
-    {
+    },
+    files: {
       initiateMultipartUpload: async () => ({ uploadId: 'album-multipart-1' }),
       normalizeDirectUploadOriginalName: (name: string) => name,
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    { assertPermission: async () => undefined } as never,
-    {} as never,
-    {
+    },
+    permissions: { assertPermission: async () => undefined },
+    albumStorage: {
       buildStorageKey: () => 'album/originals/photo-1',
-    } as never,
-  );
+    },
+  });
 
   const result = await service.initiateUpload('user-1', {
     kind: UploadKind.ALBUM_PHOTO,
@@ -266,8 +251,8 @@ test('initiateUpload infers a safe album MIME from a supported extension when th
 
 test('initiateUpload accepts an MP4 album video with a dedicated video size limit', async () => {
   const createdSessions: Array<Record<string, unknown>> = [];
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       user: { findUnique: async () => ({ role: 'ADMIN' }) },
       uploadSession: {
         create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -279,19 +264,14 @@ test('initiateUpload accepts an MP4 album video with a dedicated video size limi
           });
         },
       },
-    } as never,
-    {
+    },
+    files: {
       initiateMultipartUpload: async () => ({ uploadId: 'album-video-multipart-1' }),
       normalizeDirectUploadOriginalName: (name: string) => name,
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    { assertPermission: async () => undefined } as never,
-    {} as never,
-    { buildStorageKey: () => 'album/originals/video-1' } as never,
-  );
+    },
+    permissions: { assertPermission: async () => undefined },
+    albumStorage: { buildStorageKey: () => 'album/originals/video-1' },
+  });
 
   const result = await service.initiateUpload('user-1', {
     kind: UploadKind.ALBUM_PHOTO,
@@ -317,6 +297,7 @@ test('initiateUpload accepts an MP4 album video with a dedicated video size limi
 
 test('uploadPart streams a multipart part through object storage', async () => {
   const prisma = createPrismaDouble();
+  prisma.uploadSession.findUnique = async () => createUploadSession({ size: 5n });
   const uploadedParts: string[] = [];
   const uploadedLengths: number[] = [];
   const filesService = {
@@ -344,17 +325,24 @@ test('uploadPart streams a multipart part through object storage', async () => {
     getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024,
   };
 
-  const service = new UploadsService(
-    prisma as never,
-    filesService as never,
-    artifactRepository as never,
-    artifactStorageService as never,
-    artifactWorkflowService as never,
-    fileUploadConfigService as never,
-    {} as never,
-    {} as never,
-  );
+  const service = makeUploadsService({
+    prisma,
+    files: filesService,
+    artifacts: artifactRepository,
+    artifactStorage: artifactStorageService,
+    workflow: artifactWorkflowService,
+    config: fileUploadConfigService,
+  });
 
+  await assert.rejects(
+    service.uploadPart('user-1', 'upload-1', 1, Readable.from([]), 6),
+    /分片大小/,
+  );
+  await assert.rejects(
+    service.uploadPart('user-1', 'upload-1', 2, Readable.from([]), 5),
+    /分片大小/,
+  );
+  assert.deepEqual(uploadedLengths, []);
   const result = await service.uploadPart(
     'user-1',
     'upload-1',
@@ -430,16 +418,14 @@ test('completeUpload preserves an assembled S3 object for recovery when DB final
     getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024,
   };
 
-  const service = new UploadsService(
-    prisma as never,
-    filesService as never,
-    artifactRepository as never,
-    artifactStorageService as never,
-    artifactWorkflowService as never,
-    fileUploadConfigService as never,
-    {} as never,
-    {} as never,
-  );
+  const service = makeUploadsService({
+    prisma,
+    files: filesService,
+    artifacts: artifactRepository,
+    artifactStorage: artifactStorageService,
+    workflow: artifactWorkflowService,
+    config: fileUploadConfigService,
+  });
 
   await assert.rejects(
     () => service.completeUpload('user-1', 'upload-1', [{ partNumber: 1, etag: 'etag-part-1' }]),
@@ -451,8 +437,8 @@ test('completeUpload preserves an assembled S3 object for recovery when DB final
 
 test('completeUpload keeps an assembled object recoverable when storage validation is transient', async () => {
   const statusUpdates: Array<Record<string, unknown>> = [];
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       group: {
         findFirst: async () => ({
           id: 'group-1',
@@ -467,20 +453,14 @@ test('completeUpload keeps an assembled object recoverable when storage validati
           return { count: 1 };
         },
       },
-    } as never,
-    {
+    },
+    files: {
       completeMultipartUpload: async () => undefined,
       assertObjectSize: async () => {
         throw new Error('MinIO temporarily unavailable');
       },
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-  );
+    },
+  });
 
   await assert.rejects(
     () => service.completeUpload('user-1', 'upload-1', [{ partNumber: 1, etag: 'etag-part-1' }]),
@@ -499,8 +479,8 @@ test('completeUpload keeps an assembled object recoverable when storage validati
 
 test('completeUpload marks a proven object-size mismatch as a terminal upload failure', async () => {
   const statusUpdates: Array<Record<string, unknown>> = [];
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       group: {
         findFirst: async () => ({
           id: 'group-1',
@@ -515,20 +495,14 @@ test('completeUpload marks a proven object-size mismatch as a terminal upload fa
           return { count: 1 };
         },
       },
-    } as never,
-    {
+    },
+    files: {
       completeMultipartUpload: async () => undefined,
       assertObjectSize: async () => {
         throw new ObjectSizeMismatchError(32 * 1024 * 1024, 1024);
       },
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-  );
+    },
+  });
 
   await assert.rejects(
     () => service.completeUpload('user-1', 'upload-1', [{ partNumber: 1, etag: 'etag-part-1' }]),
@@ -544,8 +518,8 @@ test('completeUpload marks a proven object-size mismatch as a terminal upload fa
 test('recoverUploadSession retries multipart completion instead of requiring an assembled object', async () => {
   let completedParts: Array<{ partNumber: number; etag: string }> | undefined;
   let existenceChecks = 0;
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       uploadSession: {
         findUnique: async () =>
           createUploadSession({
@@ -553,20 +527,14 @@ test('recoverUploadSession retries multipart completion instead of requiring an 
           }),
         updateMany: async () => ({ count: 0 }),
       },
-    } as never,
-    {
+    },
+    files: {
       hasS3Object: async () => {
         existenceChecks += 1;
         return false;
       },
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-  );
+    },
+  });
   service.completeUpload = async (_userId, _sessionId, parts) => {
     completedParts = parts;
     return { kind: UploadKind.CHAT_ATTACHMENT, file: { id: 'file-1' } } as never;
@@ -580,24 +548,18 @@ test('recoverUploadSession retries multipart completion instead of requiring an 
 
 test('abortUpload is idempotent after the session was already aborted', async () => {
   let abortCalls = 0;
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       uploadSession: {
         findUnique: async () => createUploadSession({ status: 'ABORTED' }),
       },
-    } as never,
-    {
+    },
+    files: {
       abortMultipartUpload: async () => {
         abortCalls += 1;
       },
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-  );
+    },
+  });
 
   assert.deepEqual(await service.abortUpload('user-1', 'upload-1'), {
     uploadSessionId: 'upload-1',
@@ -667,16 +629,14 @@ test('completeUpload returns the existing file when a concurrent completion wins
     getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024,
   };
 
-  const service = new UploadsService(
-    prisma as never,
-    filesService as never,
-    artifactRepository as never,
-    artifactStorageService as never,
-    artifactWorkflowService as never,
-    fileUploadConfigService as never,
-    {} as never,
-    {} as never,
-  );
+  const service = makeUploadsService({
+    prisma,
+    files: filesService,
+    artifacts: artifactRepository,
+    artifactStorage: artifactStorageService,
+    workflow: artifactWorkflowService,
+    config: fileUploadConfigService,
+  });
 
   const result = await service.completeUpload('user-1', 'upload-1', [
     { partNumber: 1, etag: 'etag-part-1' },
@@ -734,9 +694,9 @@ test('completeUpload ignores an album photo with an existing SHA-256 hash', asyn
       }),
   };
   const deletedKeys: string[] = [];
-  const service = new UploadsService(
-    prisma as never,
-    {
+  const service = makeUploadsService({
+    prisma,
+    files: {
       completeMultipartUpload: async () => undefined,
       assertObjectSize: async () => undefined,
       getStreamFromS3: async () => ({ stream: Readable.from([Buffer.from('png')]) }),
@@ -745,14 +705,8 @@ test('completeUpload ignores an album photo with an existing SHA-256 hash', asyn
         deletedKeys.push(key);
         return true;
       },
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {
+    },
+    albumStorage: {
       computeSha256: async () => 'same-sha256',
       inspectImage: async () => ({
         sha256: 'same-sha256',
@@ -760,8 +714,8 @@ test('completeUpload ignores an album photo with an existing SHA-256 hash', asyn
       }),
       contentUrl: (id: string) => `/content/${id}`,
       thumbnailUrl: (id: string) => `/thumbnail/${id}`,
-    } as never,
-  );
+    },
+  });
 
   const result = await service.completeUpload('user-1', 'upload-1', [
     { partNumber: 1, etag: 'etag-part-1' },
@@ -793,8 +747,8 @@ test('completeUpload reloads the winning album session after concurrent finaliza
     albumPhotoId: 'existing-photo',
   };
   let sessionReads = 0;
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       uploadSession: {
         findUnique: async () => {
           sessionReads += 1;
@@ -814,20 +768,14 @@ test('completeUpload reloads the winning album session after concurrent finaliza
       },
       $transaction: async (callback: (transaction: any) => Promise<unknown>) =>
         callback({ uploadSession: { updateMany: async () => ({ count: 0 }) } }),
-    } as never,
-    {
+    },
+    files: {
       completeMultipartUpload: async () => undefined,
       assertObjectSize: async () => undefined,
       getStreamFromS3: async () => ({ stream: Readable.from([Buffer.from('png')]) }),
       getImageDimensionsFromS3Object: async () => ({ width: 1200, height: 800 }),
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {
+    },
+    albumStorage: {
       computeSha256: async () => 'same-sha256',
       inspectImage: async () => ({
         sha256: 'same-sha256',
@@ -835,8 +783,8 @@ test('completeUpload reloads the winning album session after concurrent finaliza
       }),
       contentUrl: (id: string) => `/content/${id}`,
       thumbnailUrl: (id: string) => `/thumbnail/${id}`,
-    } as never,
-  );
+    },
+  });
 
   const result = await service.completeUpload('user-1', 'upload-1', [
     { partNumber: 1, etag: 'etag-part-1' },
@@ -851,8 +799,8 @@ test('completeUpload reloads the winning album session after concurrent finaliza
 
 test('completeUpload marks an unsupported MP4 codec as a terminal upload failure', async () => {
   const statusUpdates: Array<Record<string, unknown>> = [];
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       uploadSession: {
         findUnique: async () =>
           createUploadSession({
@@ -869,27 +817,21 @@ test('completeUpload marks an unsupported MP4 codec as a terminal upload failure
         },
       },
       albumPhoto: { findMany: async () => [] },
-    } as never,
-    {
+    },
+    files: {
       completeMultipartUpload: async () => undefined,
       assertObjectSize: async () => undefined,
       getStreamFromS3: async () => ({
         stream: Readable.from([Buffer.from([0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70])]),
       }),
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {
+    },
+    albumStorage: {
       computeSha256: async () => Promise.reject(new Error('video hash must share inspection IO')),
-    } as never,
-    {
+    },
+    albumVideo: {
       inspectAndHash: async () => Promise.reject(new BadRequestException('unsupported codec')),
-    } as never,
-  );
+    },
+  });
 
   await assert.rejects(
     () => service.completeUpload('user-1', 'upload-1', [{ partNumber: 1, etag: 'etag-part-1' }]),
@@ -904,8 +846,8 @@ test('completeUpload marks an unsupported MP4 codec as a terminal upload failure
 
 test('completeUpload counts transient MP4 preprocessing failures toward the retry limit', async () => {
   const statusUpdates: Array<Record<string, any>> = [];
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       uploadSession: {
         findUnique: async () =>
           createUploadSession({
@@ -921,25 +863,21 @@ test('completeUpload counts transient MP4 preprocessing failures toward the retr
           return { count: 1 };
         },
       },
-    } as never,
-    {
+    },
+    files: {
       completeMultipartUpload: async () => undefined,
       assertObjectSize: async () => undefined,
       getStreamFromS3: async () => ({
         stream: Readable.from([Buffer.from([0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70])]),
       }),
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    { computeSha256: async () => Promise.reject(new Error('must not hash separately')) } as never,
-    {
+    },
+    albumStorage: {
+      computeSha256: async () => Promise.reject(new Error('must not hash separately')),
+    },
+    albumVideo: {
       inspectAndHash: async () => Promise.reject(new ServiceUnavailableException('ffprobe busy')),
-    } as never,
-  );
+    },
+  });
 
   await assert.rejects(
     () => service.completeUpload('user-1', 'upload-1', [{ partNumber: 1, etag: 'etag-part-1' }]),
@@ -1023,16 +961,14 @@ test('completeUpload commits durable preview work without reading image metadata
     getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024,
   };
 
-  const service = new UploadsService(
-    prisma as never,
-    filesService as never,
-    artifactRepository as never,
-    artifactStorageService as never,
-    artifactWorkflowService as never,
-    fileUploadConfigService as never,
-    {} as never,
-    {} as never,
-  );
+  const service = makeUploadsService({
+    prisma,
+    files: filesService,
+    artifacts: artifactRepository,
+    artifactStorage: artifactStorageService,
+    workflow: artifactWorkflowService,
+    config: fileUploadConfigService,
+  });
 
   const result = await service.completeUpload('user-1', 'upload-1', [
     { partNumber: 1, etag: 'etag-part-1' },
@@ -1122,16 +1058,14 @@ test('completeUpload skips thumbnail generation for gif attachments', async () =
     getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024,
   };
 
-  const service = new UploadsService(
-    prisma as never,
-    filesService as never,
-    artifactRepository as never,
-    artifactStorageService as never,
-    artifactWorkflowService as never,
-    fileUploadConfigService as never,
-    {} as never,
-    {} as never,
-  );
+  const service = makeUploadsService({
+    prisma,
+    files: filesService,
+    artifacts: artifactRepository,
+    artifactStorage: artifactStorageService,
+    workflow: artifactWorkflowService,
+    config: fileUploadConfigService,
+  });
 
   const result = await service.completeUpload('user-1', 'upload-1', [
     { partNumber: 1, etag: 'etag-part-1' },
@@ -1143,20 +1077,15 @@ test('completeUpload skips thumbnail generation for gif attachments', async () =
 });
 
 test('large images use the configured attachment limit instead of a hidden image-only limit', async () => {
-  const service = new UploadsService(
-    createPrismaDouble() as never,
-    {
+  const service = makeUploadsService({
+    prisma: createPrismaDouble(),
+    files: {
       initiateMultipartUpload: async () => ({ uploadId: 'multipart-large' }),
       buildDirectUploadStorageKey: () => 'group/large.png',
       normalizeDirectUploadOriginalName: (name: string) => name,
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    { getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024 } as never,
-    {} as never,
-    {} as never,
-  );
+    },
+    config: { getChatAttachmentMaxBytes: async () => 10 * 1024 * 1024 * 1024 },
+  });
   const result = await service.initiateUpload('user', {
     kind: UploadKind.CHAT_ATTACHMENT,
     groupId: 'group',
@@ -1168,18 +1097,11 @@ test('large images use the configured attachment limit instead of a hidden image
 });
 
 test('resume distinguishes completed uploads so clients can recover the original result', async () => {
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       uploadSession: { findUnique: async () => createUploadSession({ status: 'COMPLETED' }) },
-    } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-  );
+    },
+  });
   await assert.rejects(
     () => service.getUploadedParts('user-1', 'upload-1'),
     (error: unknown) => {
@@ -1199,21 +1121,32 @@ test('album resume reads the storage key once without exposing it or accepting o
     mimeType: 'video/mp4',
   });
   let reads = 0;
-  const service = new UploadsService(
-    {
+  const service = makeUploadsService({
+    prisma: {
       uploadSession: { findUnique: async () => session },
       albumPhoto: {
-        findFirst: async ({ select, where }: { select: Record<string, boolean>; where: unknown }) => {
+        findFirst: async ({
+          select,
+          where,
+        }: {
+          select: Record<string, boolean>;
+          where: unknown;
+        }) => {
           reads++;
           assert.equal(select.storageKey, true);
           assert.deepEqual(where, { id: 'photo-1', deletedAt: null });
-          return { id: 'photo-1', storageKey: session.objectKey, width: 10, height: 20, createdAt: session.createdAt };
+          return {
+            id: 'photo-1',
+            storageKey: session.objectKey,
+            width: 10,
+            height: 20,
+            createdAt: session.createdAt,
+          };
         },
       },
-    } as never,
-    {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
-    { contentUrl: () => '/photo' } as never,
-  );
+    },
+    albumStorage: { contentUrl: () => '/photo' },
+  });
   await assert.rejects(service.completeUpload('other', session.id, []), { status: 403 });
   assert.equal(reads, 0);
   const result = await service.completeUpload(session.uploaderId, session.id, []);

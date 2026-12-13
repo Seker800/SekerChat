@@ -1,5 +1,6 @@
 package com.sekerchat.android.core.data
 
+import com.sekerchat.android.core.model.MessageList
 import com.sekerchat.android.core.model.MessageEvent
 import com.sekerchat.android.core.model.RealtimeParser
 import kotlinx.coroutines.flow.asFlow
@@ -28,16 +29,33 @@ class MessageSyncTest {
         assertEquals(1, requests)
     }
 
-    @Test fun reconnectFollowsDecreasingGlobalSequencesUntilOverlap() = runBlocking {
+    @Test fun reconnectRetriesTheWholeGapAndOnlyThenCommitsCoverage() = runBlocking {
         val calls = mutableListOf<String?>()
-        val next = listOf("280", "160", "40")
-        bridgeMessageGap(100) { calls.add(it); next[calls.lastIndex] }
+        var covered: Long? = 100
+        var offline = true
+        suspend fun sync() = syncMessagePages(covered, { cursor ->
+            calls.add(cursor)
+            if (offline && cursor == "160") error("offline")
+            val next = when (cursor) {
+                null -> "280"
+                "280" -> "160"
+                else -> "40"
+            }
+            MessageList("a", listOf(event(300)!!.message!!), next)
+        }, { covered = it })
+        assertTrue(runCatching { sync() }.isFailure)
+        assertEquals(100L, covered)
+        calls.clear()
+        offline = false
+        assertEquals("280", sync())
         assertEquals(listOf(null, "280", "160"), calls)
+        assertEquals(300L, covered)
         calls.clear()
-        bridgeMessageGap(null) { calls.add(it); "200" }
+        covered = null
+        sync()
         assertEquals(1, calls.size)
-        calls.clear()
-        bridgeMessageGap(1) { calls.add(it); "200" }
-        assertEquals(2, calls.size)
+        assertTrue(runCatching {
+            syncMessagePages(1, { MessageList("a", nextCursor = "200") }, { fail() })
+        }.isFailure)
     }
 }

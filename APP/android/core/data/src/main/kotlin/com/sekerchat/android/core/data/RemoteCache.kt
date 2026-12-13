@@ -52,7 +52,7 @@ class RemoteCache(
                 if (error is ApiException && error.status in setOf(401, 403, 404, 410)) {
                     dao.remove(key)
                 }
-                if (error !is NetworkException && !(error is ApiException && error.status in 500..599)) {
+                if (!error.permitsOfflineRead()) {
                     throw error
                 }
                 val body = dao.body(key) ?: throw error
@@ -73,3 +73,6 @@ class RemoteCache(
         dao.clear()
     }
 }
+
+internal fun Throwable.permitsOfflineRead(): Boolean =
+    this is NetworkException || (this is ApiException && status in 500..599)

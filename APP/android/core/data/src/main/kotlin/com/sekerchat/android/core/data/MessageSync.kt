@@ -2,17 +2,27 @@ package com.sekerchat.android.core.data
 
 import com.sekerchat.android.core.model.Message
 import com.sekerchat.android.core.model.MessageEvent
+import com.sekerchat.android.core.model.MessageList
 
-/** Read backwards to the last cached sequence. Sequences are global, never assume +1. */
-internal suspend fun bridgeMessageGap(previous: Long?, fetch: suspend (String?) -> String?) {
-    var cursor = fetch(null)
-    if (previous == null) return
-    while (cursor != null) {
-        val oldest = cursor.toLongOrNull() ?: return
-        if (oldest <= previous) return
-        cursor = fetch(cursor)
-        if ((cursor?.toLongOrNull() ?: return) >= oldest) return
+/** Commit only after all intermediate pages succeeded. An interrupted sync remains retryable. */
+internal suspend fun syncMessagePages(
+    previous: Long?,
+    fetch: suspend (String?) -> MessageList,
+    advance: suspend (Long) -> Unit,
+): String? {
+    val latest = fetch(null)
+    var cursor = latest.nextCursor
+    if (previous != null) {
+        while (cursor != null) {
+            val oldest = cursor.toLong()
+            if (oldest <= previous) break
+            cursor = fetch(cursor).nextCursor
+            check(cursor == null || cursor.toLong() < oldest) { "Non-decreasing message cursor" }
+        }
     }
+    val newest = latest.items.lastOrNull()?.eventSequence?.toLongOrNull()
+    if (newest != null && newest > (previous ?: 0L)) advance(newest)
+    return latest.nextCursor
 }
 
 internal suspend fun syncMessages(

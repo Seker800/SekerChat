@@ -38,3 +38,17 @@ measure('append to 10000 messages', () => {
   assert.equal(updated.items.length, 10001);
   assert.equal(updated.items.at(-1).id, '10001');
 });
+
+// Check algorithmic work independently of host speed or concurrent builds.
+let sequenceReads = 0;
+const instrumented = page.items.map(({ id, groupId, eventSequence }) => ({
+  id,
+  groupId,
+  get eventSequence() {
+    sequenceReads++;
+    return eventSequence;
+  },
+}));
+const appended = receiveCreatedMessage({ ...page, items: instrumented }, page.groupId, message(10001));
+assert.equal(appended.items.length, 10001);
+assert.ok(sequenceReads < 10, 'ordered append must not compare the entire history');

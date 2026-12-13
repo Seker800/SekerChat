@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import type { WebSocket } from 'ws';
 import type { RealtimeAuthKind, RealtimeClientContext } from './realtime-client.types';
 
+const noSockets: ReadonlySet<WebSocket> = new Set();
+
 @Injectable()
 export class ConnectionRegistry {
   readonly clients = new Map<WebSocket, RealtimeClientContext>();
@@ -37,7 +39,7 @@ export class ConnectionRegistry {
   }
 
   socketsFor(userId: string): ReadonlySet<WebSocket> {
-    return this.userIdIndex.get(userId) ?? new Set<WebSocket>();
+    return this.userIdIndex.get(userId) ?? noSockets;
   }
 
   isConnected(userId: string, authKind?: RealtimeAuthKind): boolean {

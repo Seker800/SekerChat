@@ -1,5 +1,17 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { MAX_UPLOAD_PARTS, UPLOAD_PART_SIZE_BYTES } from './upload-limits';
+
+export function assertPartSize(size: bigint, partNumber: number, contentLength: number) {
+  if (!Number.isSafeInteger(partNumber) || partNumber < 1 || partNumber > MAX_UPLOAD_PARTS) {
+    throw new BadRequestException('分片序号无效。');
+  }
+  const remaining = Number(size) - (partNumber - 1) * UPLOAD_PART_SIZE_BYTES;
+  if (remaining <= 0 || contentLength !== Math.min(remaining, UPLOAD_PART_SIZE_BYTES)) {
+    throw new BadRequestException('分片大小与上传会话不符。');
+  }
+}
+
 export function validatePartsCompleteness(
   parts: Array<{ partNumber: number; etag: string }>,
   expectedPartCount: number,

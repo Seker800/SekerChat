@@ -11,12 +11,13 @@ import androidx.room.migration.Migration
         ServerEntity::class,
         GroupEntity::class,
         MessageEntity::class,
+        MessageCoverage::class,
         ReadCursorEntity::class,
         PendingSendEntity::class,
         CurrentUserEntity::class,
         RemoteSnapshotEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class SekerChatDatabase : RoomDatabase() {
@@ -48,7 +49,18 @@ abstract class SekerChatDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5)
+        // Only an uninterrupted HTTP sync can advance this boundary after migration.
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE message_coverage (groupId TEXT NOT NULL PRIMARY KEY, sequence INTEGER NOT NULL)")
+                db.execSQL(
+                    "INSERT INTO message_coverage SELECT groupId, MAX(CAST(eventSequence AS INTEGER)) " +
+                        "FROM messages WHERE CAST(eventSequence AS INTEGER) > 0 GROUP BY groupId",
+                )
+            }
+        }
+
+        private val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6)
 
         fun build(context: Context): SekerChatDatabase =
             Room.databaseBuilder(context, SekerChatDatabase::class.java, "sekerchat.db")

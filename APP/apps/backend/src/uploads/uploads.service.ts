@@ -1,5 +1,5 @@
 import { UploadSessions } from './upload-sessions';
-import { parseCompletionParts, validatePartsCompleteness } from './multipart-parts';
+import { assertPartSize, parseCompletionParts, validatePartsCompleteness } from './multipart-parts';
 import { validateObjectMime } from './upload-mime';
 import { createChatAttachment } from '../files/chat-attachment-upload';
 import { completeSubscriptionAttachment } from '../subscriptions/subscription-upload';
@@ -93,11 +93,11 @@ export class UploadsService {
     private readonly fileUploadConfigService: FileUploadConfigService,
     private readonly permissionService: PermissionService,
     private readonly subscriptionStorageService: SubscriptionStorageService,
-    private readonly albumStorageService?: AlbumStorageService,
-    private readonly albumVideoService?: AlbumVideoService,
-    private readonly driveService?: DriveService,
-    private readonly driveStorageService?: DriveStorageService,
-    private readonly driveQuotaService?: DriveQuotaService,
+    private readonly albumStorageService: AlbumStorageService,
+    private readonly albumVideoService: AlbumVideoService,
+    private readonly driveService: DriveService,
+    private readonly driveStorageService: DriveStorageService,
+    private readonly driveQuotaService: DriveQuotaService,
     @Optional() private readonly workSignals?: WorkQueueSignals,
     @Optional() private readonly realtime?: AlbumRealtimePublisher,
   ) {
@@ -145,7 +145,7 @@ export class UploadsService {
     if (dto.groupId || dto.postId) throw new BadRequestException('相册照片不能绑定群组或文章。');
     const mimeType = validateAlbumUpload(dto);
     const originalName = this.normalizeOriginalName(dto.fileName);
-    const objectKey = this.albumStorageService!.buildStorageKey();
+    const objectKey = this.albumStorageService.buildStorageKey();
     return this.startSession({
       kind: UploadKind.ALBUM_PHOTO,
       originalName,
@@ -165,12 +165,12 @@ export class UploadsService {
     const originalName = this.normalizeOriginalName(dto.fileName);
     validateDriveUpload(originalName, sizeBigInt);
     const parentId = dto.driveParentId?.trim() || null;
-    await this.driveService!.assertUploadTarget(userId, parentId);
+    await this.driveService.assertUploadTarget(userId, parentId);
     // Fail before any byte moves; finalization repeats this under a lock.
-    await this.driveQuotaService!.assertCanAdd(userId, sizeBigInt);
+    await this.driveQuotaService.assertCanAdd(userId, sizeBigInt);
 
     const mimeType = dto.mimeType || 'application/octet-stream';
-    const objectKey = this.driveStorageService!.buildStorageKey(userId, originalName);
+    const objectKey = this.driveStorageService.buildStorageKey(userId, originalName);
     return this.startSession({
       kind: UploadKind.DRIVE_FILE,
       originalName,
@@ -331,6 +331,7 @@ export class UploadsService {
     }
 
     const session = await this.sessions.getActiveSessionOrThrow(sessionId, userId);
+    assertPartSize(session.size, partNumber, contentLength);
     const completed = await this.filesService.uploadMultipartPart(
       session.objectKey,
       session.multipartUploadId,
@@ -407,10 +408,7 @@ export class UploadsService {
       if (!alreadyExists) {
         throw error;
       }
-      this.logger.warn(
-        'complete_multipart_recovered',
-        `Object ${session.objectKey} already assembled — proceeding with DB finalization`,
-      );
+      this.logger.warn('complete_multipart_recovered', JSON.stringify({ sessionId: session.id }));
     }
 
     // From this point onward the multipart object exists. Persist that boundary before
@@ -438,9 +436,9 @@ export class UploadsService {
       this.logger.error(
         'assembled_object_validation_failed',
         JSON.stringify({
-          objectKey: session.objectKey,
+          sessionId: session.id,
           expectedSize: Number(session.size),
-          error: error instanceof Error ? error.message : 'Unknown',
+          error: error instanceof Error ? error.name : 'Unknown',
         }),
       );
       const isPermanentValidationFailure =
@@ -478,7 +476,7 @@ export class UploadsService {
     if (session.kind === UploadKind.ALBUM_PHOTO) {
       try {
         if (session.mimeType === 'video/mp4') {
-          const video = await this.albumVideoService!.inspectAndHash(session.objectKey);
+          const video = await this.albumVideoService.inspectAndHash(session.objectKey);
           albumSha256 = video.sha256;
           videoMetadata = video;
           if (video.poster) {
@@ -486,18 +484,18 @@ export class UploadsService {
           }
         } else if (this.isAlbumImageMimeType(session.mimeType)) {
           // Checksum, pixel size, and both thumbnails come from one download.
-          const inspection = await this.albumStorageService!.inspectImage(session.objectKey).catch(
-            (error) => {
+          const inspection = await this.albumStorageService
+            .inspectImage(session.objectKey)
+            .catch((error) => {
               this.logger.warn(
                 'image_metadata_extraction_failed_in_complete_upload',
                 JSON.stringify({
-                  objectKey: session.objectKey,
-                  error: error instanceof Error ? error.message : 'Unknown',
+                  sessionId: session.id,
+                  error: error instanceof Error ? error.name : 'Unknown',
                 }),
               );
               return null;
-            },
-          );
+            });
           if (inspection?.value) {
             albumSha256 = inspection.sha256;
             imageDimensions = {
@@ -510,10 +508,10 @@ export class UploadsService {
           } else if (inspection) {
             albumSha256 = inspection.sha256;
           } else {
-            albumSha256 = await this.albumStorageService!.computeSha256(session.objectKey);
+            albumSha256 = await this.albumStorageService.computeSha256(session.objectKey);
           }
         } else {
-          albumSha256 = await this.albumStorageService!.computeSha256(session.objectKey);
+          albumSha256 = await this.albumStorageService.computeSha256(session.objectKey);
         }
       } catch (error) {
         const isPermanentFailure = error instanceof BadRequestException;
@@ -557,13 +555,11 @@ export class UploadsService {
         albumThumbnail,
       });
     } catch (error) {
-      await Promise.resolve(this.albumStorageService?.deleteThumbnails?.(albumThumbnail)).catch(
-        () => undefined,
-      );
+      await this.discardAlbumThumbnails(session.id, albumThumbnail);
       if (error instanceof UploadSessionAlreadyFinalizedError) {
         this.logger.log(
           'complete_duplicate_returned_existing_result',
-          JSON.stringify({ sessionId: session.id, objectKey: session.objectKey }),
+          JSON.stringify({ sessionId: session.id }),
         );
         const finalizedSession = await this.sessions.getSessionOrThrow(
           session.id,
@@ -598,8 +594,7 @@ export class UploadsService {
           'upload_finalization_status_update_failed',
           JSON.stringify({
             sessionId: session.id,
-            objectKey: session.objectKey,
-            error: statusError instanceof Error ? statusError.message : 'Unknown',
+            error: statusError instanceof Error ? statusError.name : 'Unknown',
           }),
         );
       }
@@ -636,9 +631,7 @@ export class UploadsService {
     if (txResult.kind === UploadKind.ALBUM_PHOTO) {
       const photo = txResult.photo;
       if (txResult.duplicate) {
-        await Promise.resolve(this.albumStorageService?.deleteThumbnails?.(albumThumbnail)).catch(
-          () => undefined,
-        );
+        await this.discardAlbumThumbnails(session.id, albumThumbnail);
         const removed = await this.filesService.deleteS3Object(session.objectKey);
         if (removed) {
           await this.prismaService.uploadSession.update({
@@ -648,7 +641,7 @@ export class UploadsService {
         } else {
           this.logger.warn(
             'album_duplicate_object_cleanup_deferred',
-            JSON.stringify({ sessionId: session.id, objectKey: session.objectKey }),
+            JSON.stringify({ sessionId: session.id }),
           );
         }
       }
@@ -656,14 +649,14 @@ export class UploadsService {
         photo,
         session.mimeType,
         txResult.duplicate,
-        this.albumStorageService!,
+        this.albumStorageService,
       );
     }
 
     if (txResult.kind === UploadKind.DRIVE_FILE) {
       return {
         kind: UploadKind.DRIVE_FILE,
-        file: this.driveService!.toUploadFileView(txResult.file),
+        file: this.driveService.toUploadFileView(txResult.file),
       } satisfies FinalizedUploadResult;
     }
 
@@ -743,7 +736,7 @@ export class UploadsService {
       case UploadKind.ALBUM_PHOTO:
         return { kind, ...(await createAlbumMedia(transaction, session, context)) };
       case UploadKind.DRIVE_FILE: {
-        const file = await this.driveService!.createEntryFromUpload(transaction, {
+        const file = await this.driveService.createEntryFromUpload(transaction, {
           ownerId: session.uploaderId,
           parentId: session.driveParentId ?? null,
           name: session.originalName,
@@ -979,7 +972,7 @@ export class UploadsService {
     }
 
     if (session.kind === UploadKind.DRIVE_FILE) {
-      const entry = await this.driveService!.findEntryByStorageKey(session.objectKey);
+      const entry = await this.driveService.findEntryByStorageKey(session.objectKey);
       if (!entry) {
         throw new NotFoundException({
           code: 'UPLOAD_SESSION_ENDED',
@@ -988,7 +981,7 @@ export class UploadsService {
       }
       return {
         kind: UploadKind.DRIVE_FILE,
-        file: this.driveService!.toUploadFileView(entry),
+        file: this.driveService.toUploadFileView(entry),
       };
     }
 
@@ -1029,7 +1022,7 @@ export class UploadsService {
         photo,
         session.mimeType,
         session.objectKey !== photo.storageKey,
-        this.albumStorageService!,
+        this.albumStorageService,
       );
     }
 
@@ -1062,7 +1055,7 @@ export class UploadsService {
    */
   private async assertDriveUploadResultAvailable(session: UploadSessionRecord): Promise<void> {
     if (session.kind !== UploadKind.DRIVE_FILE) return;
-    const entry = await this.driveService!.findEntryByStorageKey(session.objectKey);
+    const entry = await this.driveService.findEntryByStorageKey(session.objectKey);
     if (!entry) {
       throw new NotFoundException({
         code: 'UPLOAD_SESSION_ENDED',
@@ -1071,16 +1064,25 @@ export class UploadsService {
     }
   }
 
+  private async discardAlbumThumbnails(sessionId: string, thumbnail: StoredThumbnails | null) {
+    if (!thumbnail) return;
+    try {
+      await this.albumStorageService.deleteThumbnails(thumbnail);
+    } catch {
+      this.logger.warn('album_thumbnail_cleanup_failed', JSON.stringify({ sessionId }));
+    }
+  }
+
   private async storeAlbumThumbnails(thumbnail: {
     large: Buffer;
     small?: Buffer;
   }): Promise<StoredThumbnails | null> {
     try {
-      return await this.albumStorageService!.storeGeneratedThumbnails(thumbnail);
+      return await this.albumStorageService.storeGeneratedThumbnails(thumbnail);
     } catch (error) {
       this.logger.warn(
         'album_thumbnail_store_failed',
-        JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown' }),
+        JSON.stringify({ error: error instanceof Error ? error.name : 'Unknown' }),
       );
       return null;
     }

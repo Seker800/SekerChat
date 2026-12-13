@@ -15,6 +15,7 @@ import com.sekerchat.android.core.model.UpdateGroupRequest
 import com.sekerchat.android.core.model.UpdateMemberRoleRequest
 import com.sekerchat.android.core.model.UpdateNotificationsRequest
 import com.sekerchat.android.core.model.UserOption
+import com.sekerchat.android.core.network.ApiException
 import com.sekerchat.android.core.network.SekerChatClient
 import com.sekerchat.android.core.network.apiCall
 import kotlinx.coroutines.flow.Flow
@@ -42,16 +43,24 @@ class GroupsRepository(
         serverDao.replaceAll(servers.map(::toServerEntity))
 
         val channels = apiCall { client.api().listGroups() }
-        // `GET /groups` excludes DMs by design; a failed DM read keeps the cached conversations
+        // `GET /groups` excludes DMs by design; a transient DM failure keeps the cached conversations
         // instead of silently deleting them from the list.
         val dms = runCatching { apiCall { client.api().listDms() } }
             .map { list -> list.map(::toGroupEntity) }
-            .getOrElse { groupDao.cachedDms() }
+            .getOrElse { error ->
+                if (!error.permitsOfflineRead()) throw error
+                groupDao.cachedDms()
+            }
         groupDao.replaceAll(channels.map(::toGroupEntity) + dms)
     }
 
     suspend fun refreshGroup(groupId: String): Group {
-        val group = apiCall { client.api().getGroup(groupId) }
+        val group = try {
+            apiCall { client.api().getGroup(groupId) }
+        } catch (error: ApiException) {
+            if (error.status in setOf(403, 404, 410)) groupDao.forgetGroup(groupId)
+            throw error
+        }
         groupDao.upsert(toGroupEntity(group))
         return group
     }
@@ -140,6 +149,7 @@ class GroupsRepository(
 
     suspend fun leave(groupId: String) {
         apiCall { client.api().leaveGroup(groupId) }
+        groupDao.forgetGroup(groupId)
         syncAll()
     }
 

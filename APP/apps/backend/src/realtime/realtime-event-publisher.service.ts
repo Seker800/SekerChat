@@ -11,6 +11,20 @@ export class RealtimeEventPublisher {
     private readonly audienceResolver: GroupAudienceResolver,
   ) {}
 
+  private hasReminderRecipient(audience: ReadonlySet<string>): boolean {
+    // Iterate the smaller side without copying every connected socket on each broadcast.
+    if (audience.size <= this.registry.clients.size) {
+      for (const userId of audience) {
+        if (this.registry.isConnected(userId, 'reminder')) return true;
+      }
+    } else {
+      for (const client of this.registry.clients.values()) {
+        if (client.authKind === 'reminder' && audience.has(client.userId)) return true;
+      }
+    }
+    return false;
+  }
+
   async publishToGroup<TPayload>(
     groupId: string,
     event: RealtimeEvent<TPayload>,
@@ -23,8 +37,7 @@ export class RealtimeEventPublisher {
 
     const serializedEvent = serializeRealtimeEvent(event);
     const reminderAudience =
-      event.type === 'message.created.v1' &&
-      [...this.registry.clients.values()].some((context) => context.authKind === 'reminder')
+      event.type === 'message.created.v1' && this.hasReminderRecipient(audience)
         ? await this.audienceResolver.resolveReminderAudience(groupId, BigInt(event.eventId))
         : null;
     for (const userId of audience) {

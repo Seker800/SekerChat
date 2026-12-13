@@ -33,7 +33,7 @@
 | 健康检查               | `/api/health` 200、`/api/health/ready` 200、未认证 `/api/network/status` 401                                                                                     |
 | 生产 CSP               | 响应头已为 `connect-src 'self' https: ws: wss: `；`script-src 'self'` 未放宽                                                                                     |
 | 前端产物               | 首页 `assets/main-DfcgJUsv.js`；懒加载 `WorkspaceShell-DZ-QXhaC.js` 含新增粘贴逻辑（`暂不支持 SVG 图片`、`来源平台禁止跨站读取图片`）                            |
-| 跨站图片验证           | 在 `https://yuntai.design:5173` 文档内直接 `fetch` POPO 图片返回 200、575,675 字节、`image/png`，CSP 不再拦截                                                    |
+| 跨站图片验证           | 在 `https://im.example.com:5173` 文档内直接 `fetch` POPO 图片返回 200、575,675 字节、`image/png`，CSP 不再拦截                                                    |
 | PostgreSQL / MinIO     | 容器与启动时间未变（持续运行 6 天），未重建或重启                                                                                                                |
 | 持久配置               | 私有 `.env` 的 `APP_IMAGE_TAG` 已更新为 `v0.9.36`，权限仍为 `600`                                                                                                |
 | 发布前快照             | `releases/v0.9.36/docker-compose.pre-release.yml` 与 `.env.pre-release`（`APP_IMAGE_TAG=v0.9.35`）                                                               |

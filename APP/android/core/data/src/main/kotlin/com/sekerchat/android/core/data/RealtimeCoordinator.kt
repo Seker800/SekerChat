@@ -1,6 +1,7 @@
 package com.sekerchat.android.core.data
 
 import com.sekerchat.android.core.model.GroupUpdatedEvent
+import com.sekerchat.android.core.model.Message
 import com.sekerchat.android.core.model.MessageEvent
 import com.sekerchat.android.core.model.PresenceEvent
 import com.sekerchat.android.core.model.ReadCursorEvent
@@ -84,7 +85,7 @@ class RealtimeCoordinator(
             val connected = state == com.sekerchat.android.core.realtime.RealtimeState.Connected
             if (connected && !wasConnected) {
                 activeGroup.groupId.value?.let { groupId ->
-                    bestEffort { messages.catchUp(groupId) }
+                    bestEffort { messages.refreshLatest(groupId) }
                 }
                 bestEffort { groups.syncAll() }
             }
@@ -107,18 +108,20 @@ class RealtimeCoordinator(
             syncMessages(events, messages::applyIncoming) { messages.refreshLatest(groupId) }
         }
         val group = bestEffort { groups.refreshGroup(groupId) } ?: return
-        if (group.notificationsMuted) return
-        for (event in events.distinctBy { it.eventId }) {
-            if (event.type != "message.created.v1") continue
-            if (activeGroup.groupId.value == groupId && isAppForeground()) continue
-            notifyIncoming(event, group.name)
+        if (group.notificationsMuted || (activeGroup.groupId.value == groupId && isAppForeground())) return
+        val incoming = events.distinctBy { it.eventId }
+            .filter { it.type == "message.created.v1" && it.senderId != currentUserId() }
+        if (incoming.isEmpty()) return
+        // Read after merging, so a later revocation wins over the original payload.
+        val previews = bestEffort { messages.cachedMessages(groupId, incoming.map { it.messageId }) }
+        for (event in incoming) {
+            if (activeGroup.groupId.value == groupId && isAppForeground()) break
+            notifyIncoming(event, group.name, previews?.get(event.messageId))
         }
     }
 
-    private suspend fun notifyIncoming(event: MessageEvent, groupName: String) {
-        if (event.senderId == currentUserId()) return
-
-        val cached = bestEffort { messages.cachedMessage(event.messageId) }
+    private suspend fun notifyIncoming(event: MessageEvent, groupName: String, cached: Message?) {
+        if (cached?.revokedAt != null) return
         val preview = cached?.text?.takeIf { it.isNotBlank() }
             ?: previewFor(event.messageType)
         val mentioned = currentUserId()?.let { it in event.mentionedUserIds } == true

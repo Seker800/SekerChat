@@ -5,7 +5,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const git = (...args) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 const files = [
-  ...git('diff', '--name-only', '--no-renames', '-z', process.argv[2] ?? 'HEAD', '--'),
+  ...git('diff', '--name-only', '--no-renames', '-z', process.argv[2] ?? 'HEAD', '--', '..'),
   ...git('ls-files', '-z', '--others', '--exclude-standard', '--full-name', '--', '..'),
 ];
 const onlyAndroid = files.length && files.every((name) => name.startsWith('APP/android/'));

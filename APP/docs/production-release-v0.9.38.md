@@ -39,7 +39,7 @@
 | 数据库备份             | `sekerchat-auto-2026-12-04_200224.sql.gz`，压缩 2,145,208 字节，未压缩 8,533,761 字节 |
 | 迁移                   | 121 个迁移全部应用，无失败                                                 |
 | 前后端                 | 均为 `v0.9.38`、healthy                                                    |
-| 健康检查               | 内网 `ready`/`health` 200；公网 `https://yuntai.design:5173` `ready`/`health` 200、首页 200 |
+| 健康检查               | 内网 `ready`/`health` 200；公网 `https://im.example.com:5173` `ready`/`health` 200、首页 200 |
 | 部署代码核对           | 容器内 `initiateAlbumUpload` 已无权限断言；`DEFAULT_DRIVE_QUOTA_MB = 30 * 1024` |
 | 数据面                 | `sekerchat-postgres`、`sekerchat-minio` 启动时间未变（持续运行 6 天），未重启或重建 |
 | 日志                   | 后端启动后无非预期 ERROR/FATAL                                             |

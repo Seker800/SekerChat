@@ -475,6 +475,7 @@ model FileObject {
 
   @@index([groupId, createdAt])
   @@index([uploaderId, createdAt])
+  @@index([thumbnailStorageKey])
 }
 
 model FileShare {
@@ -669,6 +670,8 @@ model AlbumPhoto {
   @@index([sha256, deletedAt])
   @@index([uploaderId, createdAt])
   @@index([deletedById])
+  @@index([thumbnailStorageKey])
+  @@index([smallThumbnailStorageKey])
 }
 
 model AlbumState {

@@ -87,3 +87,15 @@ test('frontend components may consume data modules and data modules may share co
   ]);
   assert.deepEqual(findModuleBoundaryViolations(graph, moduleBoundaryRules), []);
 });
+
+test('upload destinations stay independent of the orchestration service', () => {
+  const graph = new Map(
+    ['album/album', 'drive/drive', 'subscriptions/subscription', 'files/chat-attachment'].map(
+      (target) => [
+        `apps/backend/src/${target}-upload.ts`,
+        new Set(['apps/backend/src/uploads/uploads.service.ts', 'apps/backend/src/files/files.service.ts']),
+      ],
+    ),
+  );
+  assert.equal(findModuleBoundaryViolations(graph, moduleBoundaryRules).length, 4);
+});

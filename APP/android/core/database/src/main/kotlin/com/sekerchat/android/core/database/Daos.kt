@@ -52,10 +52,38 @@ interface GroupDao {
         deleteMissing(ids)
         // Messages of groups the user left would otherwise linger forever.
         deleteMessagesNotIn(ids)
+        deleteCoverageNotIn(ids)
+        deleteCursorsNotIn(ids)
     }
+
+    @Query("DELETE FROM read_cursors WHERE groupId NOT IN (:groupIds)")
+    suspend fun deleteCursorsNotIn(groupIds: List<String>)
+
+    @Query("DELETE FROM message_coverage WHERE groupId NOT IN (:groupIds)")
+    suspend fun deleteCoverageNotIn(groupIds: List<String>)
 
     @Query("DELETE FROM messages WHERE groupId NOT IN (:groupIds)")
     suspend fun deleteMessagesNotIn(groupIds: List<String>)
+
+    @Query("DELETE FROM groups WHERE id = :groupId")
+    suspend fun removeGroup(groupId: String)
+
+    @Query("DELETE FROM messages WHERE groupId = :groupId")
+    suspend fun removeMessages(groupId: String)
+
+    @Query("DELETE FROM message_coverage WHERE groupId = :groupId")
+    suspend fun removeCoverage(groupId: String)
+
+    @Query("DELETE FROM read_cursors WHERE groupId = :groupId")
+    suspend fun removeCursor(groupId: String)
+
+    @Transaction
+    suspend fun forgetGroup(groupId: String) {
+        removeGroup(groupId)
+        removeMessages(groupId)
+        removeCoverage(groupId)
+        removeCursor(groupId)
+    }
 
     @Query("UPDATE groups SET unreadCount = :count WHERE id = :groupId")
     suspend fun setUnread(groupId: String, count: Int)
@@ -66,8 +94,16 @@ interface GroupDao {
 
 @Dao
 interface MessageDao {
-    @Query("SELECT eventSequence FROM messages WHERE groupId = :groupId ORDER BY createdAt DESC, id DESC LIMIT 1")
-    suspend fun latestSequence(groupId: String): String?
+    @Query("SELECT sequence FROM message_coverage WHERE groupId = :groupId")
+    suspend fun coveredSequence(groupId: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveCoverage(coverage: MessageCoverage)
+
+    @Transaction
+    suspend fun advanceCoverage(groupId: String, sequence: Long) {
+        if (sequence > (coveredSequence(groupId) ?: 0L)) saveCoverage(MessageCoverage(groupId, sequence))
+    }
 
     @Query("SELECT * FROM messages WHERE id IN (:ids)")
     suspend fun existing(ids: List<String>): List<MessageEntity>
@@ -88,9 +124,6 @@ interface MessageDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: MessageEntity)
-
-    @Query("SELECT * FROM messages WHERE id = :messageId")
-    suspend fun find(messageId: String): MessageEntity?
 
     @Query("DELETE FROM messages WHERE id = :messageId")
     suspend fun delete(messageId: String)

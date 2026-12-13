@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { UploadsService } from './uploads.service';
+import { makeUploadsService } from './testing/uploads.fixture';
 
 const completedDriveSession = {
   id: 'session-1',
@@ -41,19 +41,7 @@ function createService(
   const files = {
     normalizeDirectUploadOriginalName: (name: string) => name,
   };
-  return new UploadsService(
-    prisma as never,
-    files as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    undefined,
-    undefined,
-    driveService as never,
-  );
+  return makeUploadsService({ prisma, files, drive: driveService });
 }
 
 function responseCode(error: unknown): unknown {

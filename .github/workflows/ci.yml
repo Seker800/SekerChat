@@ -47,6 +47,7 @@ jobs:
       - run: npm run prisma:generate --workspace @sekerchat/backend
       - run: npm run prisma:validate --workspace @sekerchat/backend
       - run: npm run architecture:check
+      - run: npm run benchmark:workspace
       - run: npm run open-source:check
       - run: npm run deployment:check
       - run: npm run ci:check

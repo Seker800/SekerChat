@@ -10,6 +10,7 @@ import com.sekerchat.android.core.model.Attachment
 import com.sekerchat.android.core.model.CreateMessageRequest
 import com.sekerchat.android.core.model.EditMessageRequest
 import com.sekerchat.android.core.model.Message
+import com.sekerchat.android.core.model.MessageList
 import com.sekerchat.android.core.model.MessageAttachmentRef
 import com.sekerchat.android.core.model.MessageReply
 import com.sekerchat.android.core.model.MessageSender
@@ -72,25 +73,26 @@ class MessagesRepository(
             pendingItems + confirmed
         }
 
-    /** Loads the newest page. Safe to call on reconnect: it is idempotent and never deletes rows. */
-    suspend fun refreshLatest(groupId: String): String? = fetchPage(groupId, null)
+    suspend fun refreshLatest(groupId: String): String? = syncMessagePages(
+        previous = messageDao.coveredSequence(groupId),
+        fetch = { cursor -> fetchPage(groupId, cursor) },
+        advance = { sequence -> messageDao.advanceCoverage(groupId, sequence) },
+    )
 
-    suspend fun loadOlder(groupId: String, cursor: String): String? = fetchPage(groupId, cursor)
+    suspend fun loadOlder(groupId: String, cursor: String): String? = fetchPage(groupId, cursor).nextCursor
 
-    private suspend fun fetchPage(groupId: String, cursor: String?): String? {
+    private suspend fun fetchPage(groupId: String, cursor: String?): MessageList {
         val page = apiCall { client.api().listMessages(groupId, cursor = cursor, limit = PAGE_SIZE) }
         check(page.groupId == groupId && page.items.all { it.groupId == groupId })
+        if (page.nextCursor != null) {
+            check(page.items.isNotEmpty() && page.nextCursor != cursor) { "Invalid message cursor" }
+        }
         messageDao.merge(page.items.map(::toEntity))
-        return page.nextCursor?.takeIf { page.items.isNotEmpty() && it != cursor }
+        return page
     }
 
     suspend fun applyIncoming(items: List<Message>) {
         messageDao.merge(items.map(::toEntity))
-    }
-
-    suspend fun catchUp(groupId: String) {
-        val previous = messageDao.latestSequence(groupId)?.toLongOrNull()
-        bridgeMessageGap(previous) { cursor -> fetchPage(groupId, cursor) }
     }
 
     suspend fun sendText(
@@ -145,7 +147,8 @@ class MessagesRepository(
     }
 
     /** Reads one cached message; used to build a notification preview without an extra request. */
-    suspend fun cachedMessage(messageId: String) = messageDao.find(messageId)?.toMessage()
+    suspend fun cachedMessages(groupId: String, ids: List<String>): Map<String, Message> =
+        messageDao.existing(ids).filter { it.groupId == groupId }.associate { it.id to it.toMessage() }
 
     private suspend fun enqueue(
         groupId: String,
