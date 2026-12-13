@@ -7,6 +7,7 @@ import com.sekerchat.android.core.model.ReadCursorEvent
 import com.sekerchat.android.core.model.RealtimeEvent
 import com.sekerchat.android.core.model.UnknownRealtimeEvent
 import com.sekerchat.android.core.realtime.RealtimeClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -64,7 +65,7 @@ class RealtimeCoordinator(
         realtime.start()
         if (job?.isActive != true) {
             job = scope.launch {
-                realtime.events.collect { event -> handle(event) }
+                realtime.events.consumeBatches(::handleMessages, ::handle)
             }
         }
         if (catchUpJob?.isActive != true) {
@@ -99,37 +100,51 @@ class RealtimeCoordinator(
         realtime.stop()
     }
 
+    private suspend fun handleMessages(events: List<MessageEvent>) {
+        val groupId = events.first().groupId
+        bestEffort { messages.refreshLatest(groupId) }
+        val group = bestEffort { groups.refreshGroup(groupId) } ?: return
+        if (group.notificationsMuted) return
+        for (event in events) {
+            if (activeGroup.groupId.value == groupId && isAppForeground()) continue
+            notifyIncoming(event, group.name)
+        }
+    }
+
+    private suspend fun notifyIncoming(event: MessageEvent, groupName: String) {
+        if (event.senderId == currentUserId()) return
+
+        val cached = bestEffort { messages.cachedMessage(event.messageId) }
+        val preview = cached?.text?.takeIf { it.isNotBlank() }
+            ?: previewFor(event.messageType)
+        val mentioned = currentUserId()?.let { it in event.mentionedUserIds } == true
+
+        _notices.emit(
+            IncomingNotice(
+                groupId = event.groupId,
+                groupName = groupName,
+                messageId = event.messageId,
+                senderId = event.senderId,
+                senderName = cached?.sender?.displayName ?: cached?.sender?.email,
+                type = event.messageType,
+                mentioned = mentioned,
+                preview = preview,
+            ),
+        )
+    }
+
+    private suspend fun <T> bestEffort(action: suspend () -> T): T? = try {
+        action()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
     private suspend fun handle(event: RealtimeEvent) {
         when (event) {
-            is MessageEvent -> {
-                runCatching { messages.refreshLatest(event.groupId) }
-                val group = runCatching { groups.refreshGroup(event.groupId) }.getOrNull()
-                if (event.senderId == currentUserId()) return
-
-                val cached = runCatching { messages.cachedMessage(event.messageId) }.getOrNull()
-                val preview = cached?.text?.takeIf { it.isNotBlank() }
-                    ?: previewFor(event.messageType)
-                val mentioned = currentUserId()?.let { it in event.mentionedUserIds } == true
-
-                val watchingThisGroup = activeGroup.groupId.value == event.groupId
-                if (group != null && !group.notificationsMuted && !(watchingThisGroup && isAppForeground())) {
-                    _notices.tryEmit(
-                        IncomingNotice(
-                            groupId = event.groupId,
-                            groupName = group.name,
-                            messageId = event.messageId,
-                            senderId = event.senderId,
-                            senderName = cached?.sender?.displayName ?: cached?.sender?.email,
-                            type = event.messageType,
-                            mentioned = mentioned,
-                            preview = preview,
-                        ),
-                    )
-                }
-            }
-
             is GroupUpdatedEvent -> {
-                runCatching { groups.refreshGroup(event.groupId) }
+                bestEffort { groups.refreshGroup(event.groupId) }
             }
 
             is ReadCursorEvent -> Unit
@@ -138,7 +153,7 @@ class RealtimeCoordinator(
 
             is UnknownRealtimeEvent -> {
                 // A newer server event this client does not understand: refresh the safe surface.
-                runCatching { groups.syncAll() }
+                bestEffort { groups.syncAll() }
             }
 
             else -> Unit

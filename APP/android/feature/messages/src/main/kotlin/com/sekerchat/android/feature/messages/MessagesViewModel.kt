@@ -8,6 +8,8 @@ import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.data.TimelineItem
 import com.sekerchat.android.core.model.GroupMember
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +21,7 @@ data class MessagesUiState(
     val groupName: String = "",
     val items: List<TimelineItem> = emptyList(),
     val loadingInitial: Boolean = true,
+    val historyFailed: Boolean = false,
     val loadingOlder: Boolean = false,
     /** True while a sync of the newest page is running (pull/manual/reconnect). */
     val syncing: Boolean = false,
@@ -46,6 +49,7 @@ class MessagesViewModel(
     private val _state = MutableStateFlow(MessagesUiState())
     val state: StateFlow<MessagesUiState> = _state.asStateFlow()
 
+    private val history = MessageHistory()
     private var lastRefreshAtMs = 0L
 
     init {
@@ -67,21 +71,20 @@ class MessagesViewModel(
         }
 
         viewModelScope.launch {
-            container.messages.observeTimeline(groupId).collect { items ->
-                _state.value = _state.value.copy(
-                    items = items,
-                    loadingInitial = false,
-                    canLoadOlder = items.isNotEmpty(),
-                )
+            history.limit.collectLatest { limit ->
+                container.messages.observeTimeline(groupId, limit).collect { items ->
+                    _state.value = _state.value.copy(items = items, loadingInitial = false)
+                }
             }
         }
 
         viewModelScope.launch {
-            container.messages.observeTimeline(groupId)
+            state.map { it.items }
+                .distinctUntilChanged()
                 .map { items ->
-                    items.filterIsInstance<TimelineItem.Confirmed>()
+                    items.asSequence().filterIsInstance<TimelineItem.Confirmed>()
                         .mapNotNull { it.message.eventSequence }
-                        .maxOrNull()
+                        .maxWithOrNull(compareBy<String> { it.length }.thenBy { it })
                 }
                 .distinctUntilChanged()
                 .collect { sequence ->
@@ -106,8 +109,13 @@ class MessagesViewModel(
         viewModelScope.launch {
             _state.value = _state.value.copy(syncing = true, error = null)
             val result = runCatching { container.messages.refreshLatest(groupId) }
-            if (result.isSuccess) runCatching { container.groups.markRead(groupId) }
+            result.onSuccess { cursor ->
+                history.onRefresh(cursor)
+                _state.value = _state.value.copy(canLoadOlder = history.hasMore)
+                runCatching { container.groups.markRead(groupId) }
+            }
             _state.value = result.exceptionOrNull()?.let { error ->
+                if (error is CancellationException) throw error
                 Log.w("MessagesViewModel", "refreshLatest failed for $groupId", error)
                 _state.value.copy(
                     syncing = false,
@@ -119,14 +127,19 @@ class MessagesViewModel(
     }
 
     fun loadOlder() {
-        if (_state.value.loadingOlder) return
+        if (_state.value.loadingOlder || !history.hasMore) return
         viewModelScope.launch {
-            _state.value = _state.value.copy(loadingOlder = true)
-            val appended = runCatching { container.messages.loadOlder(groupId) }.getOrDefault(false)
-            _state.value = _state.value.copy(
-                loadingOlder = false,
-                canLoadOlder = appended,
-            )
+            _state.value = _state.value.copy(loadingOlder = true, historyFailed = false)
+            try {
+                history.loadOlder { container.messages.loadOlder(groupId, it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("MessagesViewModel", "History fetch failed", error)
+                _state.value = _state.value.copy(historyFailed = true)
+            } finally {
+                _state.value = _state.value.copy(loadingOlder = false, canLoadOlder = history.hasMore)
+            }
         }
     }
 

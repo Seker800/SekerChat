@@ -101,6 +101,18 @@ jobs:
       - run: npm run prisma:status --workspace @sekerchat/backend
       - run: npm run test:integration --workspace @sekerchat/backend
 
+  android:
+    name: Android debug build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Android SDK components
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"'
+      - name: Verify Android
+        working-directory: APP/android
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon testDebugUnitTest :core:model:test :core:network:test :app:assembleDebug
+
   workspace-smoke:
     name: Mocked workspace smoke
     runs-on: ubuntu-latest

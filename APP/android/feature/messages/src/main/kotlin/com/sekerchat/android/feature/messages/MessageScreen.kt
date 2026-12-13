@@ -187,15 +187,16 @@ fun MessageScreen(
         if (uri != null) viewModel.sendAttachment(uri)
     }
 
-    // Older pages load when the user reaches the top of the (reversed) list.
-    LaunchedEffect(listState, state.canLoadOlder) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+    val rows = remember(state.items) { buildRows(state.items) }
+
+    // Count rendered rows (including time labels), not just messages.
+    LaunchedEffect(listState, state.canLoadOlder, rows.size, state.historyFailed, state.loadingOlder) {
+        if (!state.canLoadOlder || state.historyFailed || state.loadingOlder || rows.isEmpty()) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (state.canLoadOlder && last >= state.items.size - 2) viewModel.loadOlder()
+                if (last >= 0 && last >= rows.size - 2) viewModel.loadOlder()
             }
     }
-
-    val rows = remember(state.items) { buildRows(state.items) }
 
     fun saveAttachment(attachment: Attachment) {
         scope.launch {
@@ -451,6 +452,13 @@ fun MessageScreen(
                                         pending = entry.pending,
                                         onRetry = { viewModel.retry(entry.pending.clientMessageId) },
                                     )
+                                }
+                            }
+                        }
+                        if (state.historyFailed) {
+                            item {
+                                TextButton(onClick = viewModel::loadOlder, modifier = Modifier.fillMaxWidth()) {
+                                    Text("历史消息加载失败，点击重试")
                                 }
                             }
                         }

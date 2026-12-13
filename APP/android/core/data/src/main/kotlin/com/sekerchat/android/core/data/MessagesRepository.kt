@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 data class PendingMessage(
     val clientMessageId: String,
@@ -59,15 +58,9 @@ class MessagesRepository(
     private val pendingDao: PendingSendDao,
     private val readCursorDao: ReadCursorDao,
 ) {
-    // Null is a legitimate cursor value (no more pages), so a plain synchronized map is used:
-    // ConcurrentHashMap rejects null values.
-    private val nextCursors: MutableMap<String, String?> =
-        java.util.Collections.synchronizedMap(HashMap())
-    private val historyExhausted = ConcurrentHashMap<String, Boolean>()
-
-    fun observeTimeline(groupId: String): Flow<List<TimelineItem>> =
+    fun observeTimeline(groupId: String, limit: Int): Flow<List<TimelineItem>> =
         combine(
-            messageDao.observeLatest(groupId, PAGE_SIZE * 4),
+            messageDao.observeLatest(groupId, limit),
             pendingDao.observeForGroup(groupId),
         ) { confirmed, pending ->
             val pendingItems = pending.sortedByDescending { it.createdAt }.map { TimelineItem.Pending(it.toPending()) }
@@ -75,26 +68,14 @@ class MessagesRepository(
         }
 
     /** Loads the newest page. Safe to call on reconnect: it is idempotent and never deletes rows. */
-    suspend fun refreshLatest(groupId: String) {
-        val page = apiCall { client.api().listMessages(groupId, cursor = null, limit = PAGE_SIZE) }
-        messageDao.upsertAll(page.items.map(::toEntity))
-        nextCursors[groupId] = page.nextCursor
-        historyExhausted[groupId] = page.nextCursor == null
-    }
+    suspend fun refreshLatest(groupId: String): String? = fetchPage(groupId, null)
 
-    /** Returns true when older messages were appended. */
-    suspend fun loadOlder(groupId: String): Boolean {
-        if (historyExhausted[groupId] == true) return false
-        val cursor = nextCursors[groupId] ?: return false
+    suspend fun loadOlder(groupId: String, cursor: String): String? = fetchPage(groupId, cursor)
+
+    private suspend fun fetchPage(groupId: String, cursor: String?): String? {
         val page = apiCall { client.api().listMessages(groupId, cursor = cursor, limit = PAGE_SIZE) }
-        if (page.items.isEmpty()) {
-            historyExhausted[groupId] = true
-            return false
-        }
         messageDao.upsertAll(page.items.map(::toEntity))
-        nextCursors[groupId] = page.nextCursor
-        historyExhausted[groupId] = page.nextCursor == null
-        return true
+        return page.nextCursor?.takeIf { page.items.isNotEmpty() && it != cursor }
     }
 
     suspend fun sendText(
@@ -267,7 +248,7 @@ class MessagesRepository(
         return a.compareTo(b)
     }
 
-    private companion object {
+    companion object {
         const val PAGE_SIZE = 50
     }
 }
