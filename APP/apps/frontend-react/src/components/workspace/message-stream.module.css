@@ -336,36 +336,53 @@
   font-weight: 700;
 }
 
-/* Only a decoded preview expands the card. Keep fallback icons compact. */
+/* Let the embedded image set the row height. File icons keep the compact layout. */
 .attachmentCard:has(.attachmentGlyph > img) {
   container-type: inline-size;
-  --preview-size: 144px;
+  max-width: 350px;
+  gap: 10px;
+  padding: 8px 8px 10px;
+  background: rgb(255 255 255 / 5%);
+  border: 1px solid rgb(255 255 255 / 6%);
+  --preview-max-height: 280px;
 }
 
 .attachmentCompact:has(.attachmentGlyph > img) {
-  --preview-size: 96px;
+  max-width: 260px;
+  --preview-max-height: 144px;
+}
+
+.attachmentCard .attachmentSummary:has(.attachmentGlyph > img) {
+  display: contents;
 }
 
 .attachmentGlyph:has(> img) {
-  flex: none;
+  grid-column: 1 / -1;
+  min-width: 0;
   height: auto;
-  background: transparent;
+  background: rgb(0 0 0 / 18%);
+  border-radius: 6px;
 }
 
 .attachmentGlyph > img {
-  width: min(var(--preview-size), 100cqi);
+  width: 100%;
   height: auto;
-  max-height: var(--preview-size);
+  max-height: var(--preview-max-height);
+  aspect-ratio: auto;
 }
 
-@container (max-width: 390px) {
-  .attachmentCard .attachmentSummary:has(.attachmentGlyph > img) {
-    display: contents;
+.attachmentSummary:has(.attachmentGlyph > img) .attachmentMeta {
+  padding-inline-start: 4px;
+}
+
+@container (max-width: 260px) {
+  .attachmentSummary:has(.attachmentGlyph > img) .attachmentMeta {
+    grid-column: 1 / -1;
   }
 
-  .attachmentGlyph:has(> img) {
+  .attachmentSummary:has(.attachmentGlyph > img) + .attachmentActionCluster {
     grid-column: 1 / -1;
-    justify-self: start;
+    flex-wrap: wrap;
   }
 }
 
