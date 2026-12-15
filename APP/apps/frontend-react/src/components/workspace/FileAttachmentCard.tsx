@@ -18,6 +18,7 @@ type FileAttachmentCardProps = {
   onShare: () => void;
   onDownload: () => void;
   accessory?: ReactNode;
+  icon?: ReactNode;
 };
 
 export function FileAttachmentCard({
@@ -29,6 +30,7 @@ export function FileAttachmentCard({
   onShare,
   onDownload,
   accessory,
+  icon,
 }: FileAttachmentCardProps) {
   return (
     <div
@@ -36,9 +38,7 @@ export function FileAttachmentCard({
       data-testid="file-attachment-card"
     >
       <div className={styles.attachmentSummary}>
-        <div className={styles.attachmentGlyph}>
-          <FileIcon filename={filename} />
-        </div>
+        <div className={styles.attachmentGlyph}>{icon ?? <FileIcon filename={filename} />}</div>
         <div className={styles.attachmentMeta}>
           <strong>{filename}</strong>
           <span>{formatFileSize(size)}</span>

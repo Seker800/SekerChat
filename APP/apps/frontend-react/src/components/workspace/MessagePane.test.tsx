@@ -937,6 +937,49 @@ describe('MessagePane image preview', () => {
     );
   });
 
+  it('keeps historical PSD messages and replies downloadable when previews fail', async () => {
+    const attachment = {
+      ...imageMessage.attachment!,
+      originalName: '齐夏.PSD',
+      mimeType: 'image/vnd.adobe.photoshop',
+      thumbnailStatus: 'UNAVAILABLE' as const,
+      contentUrl: '/api/groups/group-1/files/file-1/content',
+    };
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/download-url')
+        ? mockJsonResponse({ url: 'https://media.example.test/design.psd' })
+        : new Response(null, { status: 503 }),
+    );
+    render(
+      <MessagePane
+        activeGroupId="group-1"
+        messages={[
+          {
+            ...imageMessage,
+            attachment,
+            replyTo: {
+              ...replyMessage.replyTo!,
+              attachment: { ...attachment, originalName: '旧稿.psd', mimeType: 'image/unknown' },
+            },
+          },
+        ]}
+        currentUserId="user-1"
+        onReply={() => undefined}
+      />,
+    );
+    expect(screen.queryByText('重试生成缩略图')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/content'),
+      expect.objectContaining({ headers: expect.objectContaining({ Range: 'bytes=0-524287' }) }),
+    );
+    for (const name of ['齐夏.PSD', '旧稿.psd']) {
+      fireEvent.click(screen.getByRole('button', { name: '下载 ' + name }));
+    }
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/download-url'))).toHaveLength(2),
+    );
+  });
+
   it('downloads file attachments via presigned URL', async () => {
     fetchMock.mockResolvedValueOnce(
       mockJsonResponse({ url: 'https://media.example.test/bucket/release.zip?sign=abc123' }),

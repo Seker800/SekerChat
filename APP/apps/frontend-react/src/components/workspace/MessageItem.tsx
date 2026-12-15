@@ -16,6 +16,7 @@ import {
   rotateFileShare,
   saveFileShare,
 } from '../../lib/file-shares-api';
+import { isPhotoshopDocument, PsdThumbnail } from './PsdThumbnail';
 import { ProtectedImageAttachment } from './ProtectedImageAttachment';
 import {
   isReadReceiptComplete,
@@ -58,6 +59,12 @@ interface MessageItemProps {
   onSetActiveReceiptMessageId: React.Dispatch<React.SetStateAction<string | null>>;
   onSetEditingMessageId: React.Dispatch<React.SetStateAction<string | null>>;
   onSetEditText: React.Dispatch<React.SetStateAction<string>>;
+}
+
+type Attachment = NonNullable<MessageResponse['attachment']>;
+
+function showAsFile(attachment: Attachment) {
+  return attachment.kind === 'file' || isPhotoshopDocument(attachment);
 }
 
 function imageSources(attachment: NonNullable<MessageResponse['attachment']>) {
@@ -103,6 +110,7 @@ export const MessageItem = memo(function MessageItem({
   const [shareError, setShareError] = useState('');
   const { attachment, replyTo } = item;
   const replyAttachment = replyTo?.attachment;
+  const layoutType = attachment && showAsFile(attachment) ? 'file' : item.type;
   const isCurrentUserMessage = item.senderId === currentUserId;
   const isMentioningCurrentUser = item.mentionedUserIds.includes(currentUserId);
   const renderedText = useMemo(() => {
@@ -121,19 +129,15 @@ export const MessageItem = memo(function MessageItem({
         item.type === 'system' ? styles.systemMessage : styles.message,
         item.type === 'system' ? '' : isCompact ? styles.messageCompact : styles.messageRegular,
         item.type === 'system' ? '' : isCurrentUserMessage ? styles.messageMine : '',
-        item.type === 'image' ? styles.messageImageAttachment : '',
-        item.type === 'file' ? styles.messageFileAttachment : '',
+        layoutType === 'image' ? styles.messageImageAttachment : '',
+        layoutType === 'file' ? styles.messageFileAttachment : '',
       ]
         .filter(Boolean)
         .join(' '),
-    [isCompact, isCurrentUserMessage, item.type],
+    [isCompact, isCurrentUserMessage, item.type, layoutType],
   );
 
   async function handleOpenAttachment(attachment: NonNullable<MessageResponse['attachment']>) {
-    if (attachment.kind !== 'file') {
-      return;
-    }
-
     const contentUrl = resolveApiResourceUrl(attachment.contentUrl);
 
     if (!accessToken) {
@@ -158,6 +162,26 @@ export const MessageItem = memo(function MessageItem({
     } catch (reason) {
       setShareError(reason instanceof Error ? reason.message : t('messages.shareOpenFailed'));
     }
+  }
+
+  function fileCard(file: Attachment, compact = false) {
+    return (
+      <FileAttachmentCard
+        compact={compact}
+        icon={
+          isPhotoshopDocument(file) ? (
+            <PsdThumbnail file={file} accessToken={accessToken} />
+          ) : undefined
+        }
+        filename={file.originalName}
+        size={file.size}
+        isSharing={file.isSharing}
+        canShare={canManageFileShare?.(file) ?? file.uploaderId === currentUserId}
+        onShare={() => void handleShareAttachment(file)}
+        onDownload={() => void handleOpenAttachment(file)}
+        accessory={compact ? undefined : artifactButtonFor(file)}
+      />
+    );
   }
 
   function artifactButtonFor(attachment: NonNullable<MessageResponse['attachment']>) {
@@ -237,7 +261,7 @@ export const MessageItem = memo(function MessageItem({
             ) : (
               <>
                 {replyTo ? (
-                  replyAttachment?.kind === 'file' ? (
+                  replyAttachment && showAsFile(replyAttachment) ? (
                     <div className={styles.reply}>
                       <button
                         className={styles.replyJump}
@@ -251,18 +275,7 @@ export const MessageItem = memo(function MessageItem({
                           <span className={styles.replyPreview}>{replyTo.textPreview}</span>
                         ) : null}
                       </button>
-                      <FileAttachmentCard
-                        compact
-                        filename={replyAttachment.originalName}
-                        size={replyAttachment.size}
-                        isSharing={replyAttachment.isSharing}
-                        canShare={
-                          canManageFileShare?.(replyAttachment) ??
-                          replyAttachment.uploaderId === currentUserId
-                        }
-                        onShare={() => void handleShareAttachment(replyAttachment)}
-                        onDownload={() => void handleOpenAttachment(replyAttachment)}
-                      />
+                      {fileCard(replyAttachment, true)}
                     </div>
                   ) : (
                     <div className={styles.reply}>
@@ -401,7 +414,7 @@ export const MessageItem = memo(function MessageItem({
                     ) : null}
 
                     {attachment ? (
-                      attachment.kind === 'image' ? (
+                      !showAsFile(attachment) ? (
                         <ProtectedImageAttachment
                           accessToken={accessToken}
                           viewerId={currentUserId}
@@ -416,18 +429,7 @@ export const MessageItem = memo(function MessageItem({
                           accessory={artifactButtonFor(attachment)}
                         />
                       ) : (
-                        <FileAttachmentCard
-                          filename={attachment.originalName}
-                          size={attachment.size}
-                          isSharing={attachment.isSharing}
-                          canShare={
-                            canManageFileShare?.(attachment) ??
-                            attachment.uploaderId === currentUserId
-                          }
-                          onShare={() => void handleShareAttachment(attachment)}
-                          onDownload={() => void handleOpenAttachment(attachment)}
-                          accessory={artifactButtonFor(attachment)}
-                        />
+                        fileCard(attachment)
                       )
                     ) : isAttachmentMessageWithoutAttachment(item) ? (
                       <div className={styles.attachmentExpired}>
