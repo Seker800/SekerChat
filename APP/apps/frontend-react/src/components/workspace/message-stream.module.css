@@ -336,6 +336,39 @@
   font-weight: 700;
 }
 
+/* Only a decoded preview expands the card. Keep fallback icons compact. */
+.attachmentCard:has(.attachmentGlyph > img) {
+  container-type: inline-size;
+  --preview-size: 144px;
+}
+
+.attachmentCompact:has(.attachmentGlyph > img) {
+  --preview-size: 96px;
+}
+
+.attachmentGlyph:has(> img) {
+  flex: none;
+  height: auto;
+  background: transparent;
+}
+
+.attachmentGlyph > img {
+  width: min(var(--preview-size), 100cqi);
+  height: auto;
+  max-height: var(--preview-size);
+}
+
+@container (max-width: 390px) {
+  .attachmentCard .attachmentSummary:has(.attachmentGlyph > img) {
+    display: contents;
+  }
+
+  .attachmentGlyph:has(> img) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
 .attachmentMeta {
   min-width: 0;
   display: grid;
