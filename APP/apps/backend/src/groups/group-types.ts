@@ -64,6 +64,7 @@ export function groupSummarySelect(userId: string) {
 }
 
 export type LatestMessageSummary = {
+  createdAt: Date;
   text: string | null;
   senderId: string;
   type: MessageType;

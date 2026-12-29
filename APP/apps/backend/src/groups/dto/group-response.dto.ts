@@ -10,6 +10,7 @@ export class GroupMemberResponseDto {
 }
 
 export class GroupMessagePreviewResponseDto {
+  createdAt?: string;
   text!: string | null;
   senderId!: string;
   type!: 'TEXT' | 'IMAGE' | 'FILE';

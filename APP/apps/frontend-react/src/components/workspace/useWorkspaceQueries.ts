@@ -5,7 +5,8 @@ import { getGroup, listGroups, listInvitableUsers, type GroupResponse } from '..
 import { listGroupArtifacts } from '../../lib/messages-files-api';
 import { getGroupWorkState } from '../../lib/ops-api';
 import { fetchWorkspaceBootstrap } from '../../lib/workspace-api';
-import { type WorkspaceMode } from '../../store/workspace-store';
+import { inboxConversations } from './inbox';
+import { useWorkspaceStore, type WorkspaceMode } from '../../store/workspace-store';
 import {
   DM_ATTENDANCE_PAGE_ID,
   DM_MONTHLY_REPORT_PAGE_ID,
@@ -99,9 +100,10 @@ export function useWorkspaceQueries({
   const servers = serversQuery.data ?? [];
   const dms = dmsQuery.data ?? [];
   const hasLoadedChannels = mode === 'dm' ? dmsQuery.isSuccess : serversQuery.isSuccess;
-  const dmUnreadCount = useMemo(
-    () => dms.reduce((sum, group) => sum + (group.unreadCount ?? 0), 0),
-    [dms],
+  const hiddenDmIds = useWorkspaceStore(state => state.hiddenDmIds);
+  const inbox = useMemo(
+    () => inboxConversations(servers, dms, currentUserId, hiddenDmIds),
+    [servers, dms, currentUserId, hiddenDmIds],
   );
 
   const groups = mode === 'dm' ? dms : servers;
@@ -199,7 +201,7 @@ export function useWorkspaceQueries({
     dmCandidatesQuery,
     dms,
     dmsQuery,
-    dmUnreadCount,
+    inbox,
     invitableUsers,
     requestedGroupId,
     selectedGroup,

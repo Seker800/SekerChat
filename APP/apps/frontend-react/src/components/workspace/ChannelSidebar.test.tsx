@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { CurrentUserResponse } from '../../lib/auth-api';
 import type { GroupResponse } from '../../lib/groups-api';
 import { ChannelSidebar } from './ChannelSidebar';
+import { inboxConversations } from './inbox';
 import { DM_ALBUM_PAGE_ID } from '../../store/dm-special-pages';
 
 vi.mock('../../lib/auth-api', () => ({
@@ -400,5 +401,62 @@ describe('ChannelSidebar current user dnd state', () => {
       expect(popover).toBeInTheDocument();
       expect(popover).toHaveAttribute('data-state', 'open');
     });
+  });
+});
+
+describe('unified inbox', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  const channel = {
+    ...baseDmGroup, isDM: false, isMember: true, name: '设计', id: 'a', category: '半月',
+    unreadCount: 4, latestMessage: {
+      text: '新消息', senderId: 'user-1', type: 'TEXT' as const, createdAt: '2026-06-01T00:00:00Z',
+    },
+  };
+
+  it('counts only visible, unmuted conversations and requires membership even for admins', () => {
+    const { conversations, unread } = inboxConversations([
+      channel,
+      { ...channel, id: 'muted', notificationsMuted: true },
+      { ...channel, id: 'other', isMember: false },
+      { ...channel, id: 'unknown', isMember: undefined, members: [] },
+      { ...channel, id: 'archived', archivedAt: channel.createdAt },
+      { ...channel, id: 'old-server', categoryArchivedAt: channel.createdAt },
+    ], [
+      { ...baseDmGroup, unreadCount: 2 },
+      { ...baseDmGroup, id: 'hidden', unreadCount: 5 },
+    ], baseCurrentUser.id, ['hidden']);
+    expect(conversations.map(group => group.id)).toEqual(['a', 'muted', 'dm-1']);
+    expect(unread).toBe(6);
+  });
+
+  it('suppresses a secondary click but accepts the next primary press immediately', () => {
+    const onSelectGroup = vi.fn();
+    renderSidebar({ groups: [channel], onSelectGroup });
+    const row = screen.getByText('设计');
+    fireEvent.mouseDown(row, { button: 0, ctrlKey: true });
+    fireEvent.click(row);
+    expect(onSelectGroup).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.mouseDown(row, { button: 0 });
+    fireEvent.click(row);
+    expect(onSelectGroup).toHaveBeenCalledWith('a');
+  });
+
+  it('mixes DMs and channels by message time, disambiguates names and pins on demand', () => {
+    const older = {
+      ...channel, id: 'b', category: '星际', updatedAt: '2026-09-01T00:00:00Z',
+      latestMessage: { ...channel.latestMessage, createdAt: '2026-04-01T00:00:00Z' },
+    };
+    const { container } = renderSidebar({ groups: [older, baseDmGroup, channel] });
+    const ids = () => [...container.querySelectorAll('[data-group-id]')].map(row => row.getAttribute('data-group-id'));
+    expect(ids()).toEqual(['a', 'dm-1', 'b']);
+    expect(screen.getByText('· 半月')).toBeVisible();
+    fireEvent.contextMenu(screen.getByText('· 星际'));
+    fireEvent.click(screen.getByText('置顶会话'));
+    expect(ids()).toEqual(['b', 'a', 'dm-1']);
   });
 });

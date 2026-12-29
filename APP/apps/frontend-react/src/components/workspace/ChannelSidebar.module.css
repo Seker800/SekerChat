@@ -25,7 +25,7 @@
   min-width: 0;
 }
 
-.channelRow, .specialTile, .disclosure, .groupRow {
+.channelRow, .specialTile, .disclosure {
   position: relative;
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) auto;
@@ -46,19 +46,40 @@
   color: var(--text-strong);
 }
 
-:is(.channelRow, .specialTile, .disclosure, .groupRow):hover {
+:is(.channelRow, .specialTile, .disclosure):hover {
   background: var(--bg-channel-hover);
 }
-:is(.channelRow, .specialTile, .disclosure, .groupRow):focus-visible {
+:is(.channelRow, .specialTile, .disclosure):focus-visible {
   outline: 2px solid var(--ws-link);
   outline-offset: -2px;
+}
+
+.specialGrid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.specialTile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 2px;
+  font-size: 12px;
+  text-align: center;
+}
+.specialTile .specialLabel {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.specialGrid:lang(en) {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
 }
 
 .channelRow[aria-current='page'], .specialTile.specialTileActive {
   color: white;
   background: var(--accent);
 }
-.groupRow.groupRowActive { background: var(--bg-channel-active); }
+
 
 .statusIcon, .specialIconWrap {
   width: 26px;
@@ -85,7 +106,6 @@
 }
 .confirmed {
   vertical-align: middle;
-  margin-right: 4px;
   color: var(--receipt-read);
 }
 .channelRow[aria-current='page'] .confirmed { color: white; }
@@ -106,20 +126,29 @@
   font-weight: 600;
 }
 
-.dmRow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+.conversationName {
+  display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.dmRowContent {
+  gap: 4px;
   min-width: 0;
-  flex: 1;
-  padding-right: 20px;
 }
+.conversationName svg { flex: none; }
+.conversationName small {
+  max-width: 45%;
+  flex: none;
+  opacity: .76;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dmRow { position: relative; min-width: 0; }
+.dmRow:is(:hover, :focus-within) :is(.groupMetaTime, .channelCount) { visibility: hidden; }
 
 .dmCloseButton {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
   position: absolute;
   top: 50%;
   right: 8px;
@@ -141,50 +170,15 @@
   z-index: 1;
 }
 
-.groupRow:hover .dmCloseButton {
+.dmRow:is(:hover, :focus-within) .dmCloseButton {
   opacity: 1;
   pointer-events: auto;
 }
 
+.dmRow:has([aria-current='page']) .dmCloseButton { color: white; }
 .dmCloseButton:hover {
   background: rgba(237, 66, 69, 0.15);
   color: #ed4245;
-}
-
-.groupRowHeader {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  align-items: center;
-}
-
-.groupName {
-  min-width: 0;
-  display: flex;
-  overflow: hidden;
-}
-
-.groupName span {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  word-break: break-word;
-}
-
-.unreadBadge {
-  flex-shrink: 0;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 9px;
-  background: #ed4245;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-  line-height: 1;
 }
 
 .updateDot {
@@ -196,20 +190,6 @@
   border-radius: 50%;
   background: #ed4245;
   box-shadow: 0 0 0 2px var(--bg-secondary);
-}
-
-.groupRow .groupName {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-strong);
-}
-.currentThreadMeta {
-  margin-top: 4px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-dim);
-  font-size: 11px;
 }
 
 .userPanel {

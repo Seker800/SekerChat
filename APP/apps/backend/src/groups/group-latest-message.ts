@@ -4,6 +4,7 @@ import type { LatestMessageSummary } from './group-types';
 
 type LatestMessageRow = {
   groupId: string;
+  createdAt: Date;
   text: string | null;
   senderId: string | null;
   type: string;
@@ -26,12 +27,13 @@ export async function loadLatestMessages(
   const rows = await prisma.$queryRaw<LatestMessageRow[]>`
     SELECT
       g.id AS "groupId",
+      m."createdAt",
       m.text,
       m."senderId",
       m.type::text AS "type"
     FROM "Group" g
     LEFT JOIN LATERAL (
-      SELECT CASE WHEN "revokedAt" IS NULL THEN text END AS text, "senderId", type
+      SELECT CASE WHEN "revokedAt" IS NULL THEN text END AS text, "senderId", type, "createdAt"
       FROM "Message"
       WHERE "groupId" = g.id
       ORDER BY "eventSequence" DESC
@@ -43,6 +45,7 @@ export async function loadLatestMessages(
   for (const row of rows) {
     if (!row.senderId) continue;
     result.set(row.groupId, {
+      createdAt: row.createdAt,
       text: row.text,
       senderId: row.senderId,
       type: row.type as MessageType,
@@ -58,10 +61,11 @@ export async function loadLatestMessage(
   const message = await prisma.message.findFirst({
     where: { groupId },
     orderBy: { eventSequence: 'desc' },
-    select: { text: true, senderId: true, type: true, revokedAt: true },
+    select: { createdAt: true, text: true, senderId: true, type: true, revokedAt: true },
   });
   if (!message) return null;
   return {
+    createdAt: message.createdAt,
     text: message.revokedAt ? null : message.text,
     senderId: message.senderId,
     type: message.type,

@@ -112,6 +112,7 @@ export class GroupPresenter {
       categoryArchivedAt,
       latestMessage: latestMsg
         ? {
+            createdAt: latestMsg.createdAt,
             text: latestMsg.text,
             senderId: latestMsg.senderId,
             type: latestMsg.type,

@@ -25,6 +25,7 @@ test(
           const one = await loadLatestMessage(tx as never, group.id);
           const batch = await loadLatestMessages(tx as never, [group.id]);
           assert.equal(one?.text, text);
+          assert.deepEqual(one?.createdAt, last.createdAt);
           assert.deepEqual(one, batch.get(group.id));
           if (text)
             await tx.message.update({ where: { id: last.id }, data: { revokedAt: new Date() } });

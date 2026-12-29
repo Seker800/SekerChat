@@ -79,7 +79,7 @@ describe('AuthenticatedApp routes', () => {
     );
   }
 
-  it.each(['/', '/dm'] as const)(
+  it.each(['/', '/dm', '/groups'] as const)(
     'ignores legacy article confirmation status when choosing the landing route from %s',
     async (path) => {
       vi.mocked(getSubscriptionSummary).mockResolvedValue({ pendingConfirmationCount: 2 });

@@ -23,7 +23,7 @@ export function AuthenticatedApp() {
         <Routes>
           <Route path="/" element={<SmartWorkspaceLanding />} />
           <Route path="/admin" element={<AdminPage />} />
-          <Route path="/groups" element={<WorkspaceShell />} />
+          <Route path="/groups" element={<SmartWorkspaceLanding />} />
           <Route path="/groups/:groupId" element={<WorkspaceShell />} />
           <Route path="/dm" element={<SmartWorkspaceLanding />} />
           <Route path="/dm/:dmId" element={<WorkspaceShell mode="dm" />} />

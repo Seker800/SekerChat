@@ -3432,6 +3432,7 @@ export interface components {
             updatedAt: string;
         };
         GroupMessagePreviewResponseDto: {
+            createdAt?: string;
             text: string | null;
             senderId: string;
             /** @enum {string} */

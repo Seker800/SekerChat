@@ -57,6 +57,7 @@ function buildLatestMessage(payload: MessageResponse | undefined): GroupMessageP
   }
 
   return {
+    createdAt: payload.createdAt,
     text: payload.text,
     senderId: payload.senderId,
     type: payload.type === 'text' ? 'TEXT' : payload.type === 'image' ? 'IMAGE' : 'FILE',

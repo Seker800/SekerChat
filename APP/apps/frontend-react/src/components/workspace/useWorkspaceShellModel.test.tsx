@@ -221,7 +221,7 @@ describe('useWorkspaceShellModel invitable users loading', () => {
         dmCandidatesQuery: { data: [], isLoading: false, isFetching: false },
         dms: [],
         dmsQuery: { isLoading: false, isError: false, refetch: vi.fn() },
-        dmUnreadCount: 0,
+        inbox: { conversations: [], unread: 0 },
         invitableUsers: [],
         requestedGroupId: 'group-1',
         selectedGroup: {

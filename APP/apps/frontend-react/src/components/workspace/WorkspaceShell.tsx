@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useWorkspaceFlag } from './useWorkspacePreferences';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { BROWSER_COOKIE_CREDENTIAL } from '../../lib/api-core';
 import { fetchSystemConfig, type SystemConfig } from '../../lib/system-config-api';
@@ -92,25 +92,25 @@ function workspacePermissions(role: string, config?: SystemConfig) {
     canViewArchive, canManageSubscriptions, canManageAlbum };
 }
 
-function NavigationTools({ model, canCreateGroup, light, toggleLight }: {
+function NavigationTools({ model, inInbox, canCreateGroup, light, toggleLight }: {
   model: ReturnType<typeof useWorkspaceShellModel>;
+  inInbox: boolean;
   canCreateGroup: boolean;
   light: boolean;
   toggleLight: () => void;
 }) {
   const { t } = useTranslation();
-  const dm = model.mode === 'dm';
-  const create = dm ? t('navigation.newDm') : t('navigation.newChannel');
+  const create = inInbox ? t('navigation.newDm') : t('navigation.newChannel');
   const theme = t(light ? 'serverRail.dark' : 'serverRail.light');
   return (
     <>
       <button type="button" aria-label={theme} title={theme} onClick={toggleLight}>
         {light ? <IconMoon size={19} /> : <IconSun size={20} />}
       </button>
-      {(dm || canCreateGroup) && (
+      {(inInbox || canCreateGroup) && (
         <button type="button" title={create} aria-label={create}
-          onClick={dm ? model.onStartNewDM : model.onCreateNewChannel}>
-          {dm ? <IconMessagePlus size={20} /> : <IconPlus size={22} />}
+          onClick={inInbox ? model.onStartNewDM : model.onCreateNewChannel}>
+          {inInbox ? <IconMessagePlus size={20} /> : <IconPlus size={22} />}
         </button>
       )}
       {model.isNarrowViewport && model.isMobileSidebarOpen && (
@@ -156,6 +156,9 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
     chatAttachmentMaxMB: systemConfigQuery.data?.chatAttachmentMaxMB,
   });
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // The route owns the chat type. Only the sidebar follows the inbox origin.
+  const inInbox = mode === 'dm' || params.get('from') === 'inbox';
   const setWorkspaceMode = useWorkspaceStore((store) => store.setWorkspaceMode);
   const resetTodayCheckInMutation = useMutation({
     mutationFn: () => resetOwnCheckInTodayForDev(accessToken),
@@ -181,7 +184,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
     selectedGroupId: model.selectedGroupId,
     refreshGroupList: model.refreshGroupList,
   });
-  const albumUpdateStatusQuery = useAlbumUpdateStatus(accessToken, mode === 'dm');
+  const albumUpdateStatusQuery = useAlbumUpdateStatus(accessToken, inInbox);
   const [userAvatarFile, setUserAvatarFile] = useState<File | null>(null);
   const [attendanceReminderRequest, setAttendanceReminderRequest] =
     useState<AttendanceReminderRequest | null>(null);
@@ -373,14 +376,14 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
         data-testid="groups-sidebar"
       >
         <ServerRail
-          toolbar={<NavigationTools model={model} canCreateGroup={canCreateGroup} light={light} toggleLight={toggleLight} />}
+          toolbar={<NavigationTools inInbox={inInbox} model={model} canCreateGroup={canCreateGroup} light={light} toggleLight={toggleLight} />}
           servers={model.serverRailItems}
           archivedServers={canViewArchive ? model.archivedServerRailItems : []}
           unjoinedServers={model.unjoinedServerRailItems}
           selectedServerId={model.selectedServerId}
           accessToken={accessToken}
-          isDMMode={mode === 'dm'}
-          dmUnreadCount={model.dmUnreadCount}
+          isDMMode={inInbox}
+          dmUnreadCount={model.inbox.unread}
           canCreateServers={canCreateServer}
           canManageServerSettings={canManageGroupSettings}
           canHideServer={model.isSuperAdmin}
@@ -396,16 +399,27 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           onHideServer={model.requestHideServer}
         />
         <ChannelSidebar
-          mode={model.mode}
+          key={currentUser.id}
+          mode={inInbox ? 'dm' : 'server'}
           serverName={model.selectedServerName}
           serverOptions={model.serverOptions}
-          groups={model.serverGroups}
+          groups={inInbox ? model.inbox.conversations : model.serverGroups}
           archivedGroups={canViewArchive ? model.archivedServerGroups : []}
           selectedGroupId={model.selectedGroupId}
           selectedSpecialPageId={model.isDmSpecialPage ? model.selectedGroupId : ''}
           albumHasUpdates={albumUpdateStatusQuery.data?.hasUpdates ?? false}
           currentUser={currentUser}
-          onSelectGroup={(groupId) => model.navigateToGroup(groupId)}
+          onSelectGroup={(groupId) => {
+            if (!inInbox) return model.navigateToGroup(groupId);
+            const target = model.inbox.conversations.find(group => group.id === groupId);
+            if (!target) return;
+            setReplyToMessageId('');
+            void navigate(target.isDM ? `/dm/${groupId}` : `/groups/${groupId}?from=inbox`);
+          }}
+          onShowInServer={(id) => {
+            setReplyToMessageId('');
+            void navigate(`/groups/${id}`);
+          }}
           onSelectSpecialPage={(pageId) => {
             const page = getDmSpecialPage(pageId);
             if (!page) return;
@@ -417,7 +431,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           onSetWorkStatus={model.onSetWorkStatus}
           onMoveGroupToServer={model.onMoveGroupToServer}
           discoverableGroups={model.discoverableGroups}
-          canAccessAllChannels={model.hasFullAccess}
+          canAccessAllChannels={!inInbox && model.hasFullAccess}
           onRequestArchiveGroup={model.requestArchiveGroup}
           onOpenUserSettings={model.openUserSettings}
           onChangeUserAvatar={() => userAvatarInputRef.current?.click()}

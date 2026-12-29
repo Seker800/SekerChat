@@ -1,10 +1,11 @@
-import { UnreadBadge } from './UnreadBadge';
+import { conversationTime, repeatedChannelNames, sortConversations } from './inbox';
+import { useInboxPins } from './useInboxPins';
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import {
   IconArchive, IconBan, IconBox, IconCalendarStats, IconChartBar, IconCheck,
   IconChevronRight, IconCircle, IconCloud, IconFlagFilled, IconHourglass,
   IconNews, IconPhoto, IconPlayerPauseFilled, IconPlayerPlayFilled, IconTag,
-  IconUsers, IconX,
+  IconUsers, IconX, IconPinFilled, IconBellOff,
 } from '@tabler/icons-react';
 import type { IconProps } from '@tabler/icons-react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
@@ -76,6 +77,7 @@ interface ChannelSidebarProps {
   currentUser: CurrentUserResponse;
   accessToken?: string;
   onSelectGroup: (groupId: string) => void;
+  onShowInServer?: (groupId: string) => void;
   onSelectSpecialPage?: (pageId: string) => void;
   onCloseMobileSidebar: () => void;
   onOpenChannelSettings: (groupId: string) => void;
@@ -106,6 +108,7 @@ export function ChannelSidebar({
   currentUser,
   accessToken,
   onSelectGroup,
+  onShowInServer,
   onSelectSpecialPage,
   onCloseMobileSidebar,
   onOpenChannelSettings,
@@ -141,7 +144,7 @@ export function ChannelSidebar({
     }
   }, [discoverableCount, groups.length]);
 
-  const { markSecondaryClick, shouldSuppressClick } = useSecondaryClickGuard();
+  const { markPrimaryPress, markSecondaryClick, shouldSuppressClick } = useSecondaryClickGuard();
   const handleCloseMenu = useCallback(() => setMenuState(null), []);
   const isDMMode = mode === 'dm';
   const rp = currentUserRolePermissions ?? rolePermissions ?? getDefaultRolePermissions();
@@ -166,18 +169,13 @@ export function ChannelSidebar({
     }
   }, [resolvedAccessToken, isDnd, onDndChanged]);
 
-  const hiddenDmIds = useWorkspaceStore((s) => s.hiddenDmIds);
   const hideDm = useWorkspaceStore((s) => s.hideDm);
-  const unhideDm = useWorkspaceStore((s) => s.unhideDm);
-
-  const visibleDmGroups = useMemo(
-    () => (isDMMode ? groups.filter((g) => !hiddenDmIds.includes(g.id)) : groups),
-    [isDMMode, groups, hiddenDmIds],
-  );
+  const { pins, togglePin } = useInboxPins(currentUser.id);
+  const repeatedNames = useMemo(() => repeatedChannelNames(groups), [groups]);
 
   const sortedGroups = useMemo(
-    () =>
-      [...(isDMMode ? visibleDmGroups : groups)].sort((left, right) => {
+    () => isDMMode ? sortConversations(groups, pins) :
+      [...groups].sort((left, right) => {
         const statusOrder = compareWorkStatusPriority(
           left.workState?.status,
           right.workState?.status,
@@ -192,7 +190,7 @@ export function ChannelSidebar({
         const rightTs = new Date(right.updatedAt).getTime();
         return rightTs - leftTs;
       }),
-    [isDMMode, visibleDmGroups, groups, workStatusDefs],
+    [isDMMode, pins, groups, workStatusDefs],
   );
 
   const sortedArchivedGroups = useMemo(() => {
@@ -202,8 +200,23 @@ export function ChannelSidebar({
   }, [archivedGroups]);
 
   const menuItems: ContextMenuItem[] = useMemo(() => {
-    if (isDMMode) return [];
     if (!menuState) return [];
+    if (isDMMode) {
+      const { id, isDM } = menuState.group;
+      const items: ContextMenuItem[] = [{
+        key: 'pin',
+        label: t(pins.has(id) ? 'navigation.unpin' : 'navigation.pin'),
+        onSelect: () => togglePin(id),
+      }];
+      if (isDM) {
+        items.push({ key: 'hide', label: t('navigation.closeDm'), onSelect: () => hideDm(id) });
+      } else if (onShowInServer) {
+        items.push({
+          key: 'server', label: t('navigation.showInServer'), onSelect: () => onShowInServer(id),
+        });
+      }
+      return items;
+    }
 
     const currentStatus =
       normalizeGroupWorkStatus(menuState.group.workState?.status, workStatusDefs) || '初始';
@@ -266,6 +279,7 @@ export function ChannelSidebar({
     return actions;
   }, [
     isDMMode,
+    pins, togglePin, hideDm, onShowInServer,
     menuState,
     serverOptions,
     workStatusDefs,
@@ -279,10 +293,6 @@ export function ChannelSidebar({
   ]);
 
   function openContextMenu(group: GroupResponse, x: number, y: number) {
-    if (isDMMode) {
-      return;
-    }
-
     markSecondaryClick();
     setMenuState({ group, x, y });
   }
@@ -293,15 +303,16 @@ export function ChannelSidebar({
       event.stopPropagation();
       return;
     }
-    if (isDMMode) {
-      unhideDm(group.id);
-    }
     onSelectGroup(group.id);
     onCloseMobileSidebar();
   }
 
   function handleGroupMouseDown(group: GroupResponse, event: React.MouseEvent) {
-    if (!event.ctrlKey || event.button !== 0) return;
+    if (event.button !== 0) return;
+    if (!event.ctrlKey) {
+      markPrimaryPress();
+      return;
+    }
     event.preventDefault();
     openContextMenu(group, event.clientX, event.clientY);
   }
@@ -346,23 +357,35 @@ export function ChannelSidebar({
 
   function renderChannel(group: GroupResponse) {
     const selected = selectedGroupId === group.id;
-    return (
+    const partner = group.isDM ? getDmPartner(group) : null;
+    const name = partner ? userDisplayName(partner) : group.name;
+    const server = group.server?.name || group.category;
+    const time = isDMMode ? conversationTime(group) : group.updatedAt;
+    const title = group.isDM ? dmPreview(group) : isDMMode ? name + ' · ' + server : name;
+    const row = (
       <button
         key={group.id}
         className={styles.channelRow}
         aria-current={selected ? 'page' : undefined}
-        title={group.name}
+        title={title}
         data-group-id={group.id}
         onMouseDown={(event) => handleGroupMouseDown(group, event)}
         onClick={(event) => handleGroupClick(group, event)}
         onContextMenu={(event) => handleGroupContextMenu(group, event)}
       >
-        {renderWorkStatus(group.workState?.status, Boolean(group.archivedAt), group.artifactConfirmation.isConfirmed)}
-        <span className={styles.channelLabel}>
-          {group.artifactConfirmation.isConfirmed && (
+        {group.isDM ? (
+          <Avatar avatarUrl={partner?.avatarUrl ?? null} name={name} size={26}
+            accessToken={resolvedAccessToken} isOnline={partner?.isOnline ?? false}
+            isDnd={partner?.isDnd ?? false} />
+        ) : renderWorkStatus(group.workState?.status, Boolean(group.archivedAt), group.artifactConfirmation.isConfirmed)}
+        <span className={styles.conversationName}>
+          {isDMMode && pins.has(group.id) && <IconPinFilled size={13} aria-label={t('navigation.unpin')} />}
+          {!group.isDM && group.artifactConfirmation.isConfirmed && (
             <IconCheck className={styles.confirmed} size={14} stroke={2.5} aria-hidden />
           )}
-          {group.name}
+          <span className={styles.channelLabel}>{name}</span>
+          {isDMMode && !group.isDM && repeatedNames.has(name) && <small>· {server}</small>}
+          {isDMMode && group.notificationsMuted && <IconBellOff size={13} aria-hidden />}
         </span>
         {group.unreadCount > 0 ? (
           <span className={styles.channelCount} data-unread={group.unreadCount}
@@ -370,11 +393,21 @@ export function ChannelSidebar({
             {group.unreadCount}
           </span>
         ) : (
-          <time className={styles.groupMetaTime} dateTime={group.updatedAt}>
-            {formatRelativeTime(group.updatedAt, language)}
+          <time className={styles.groupMetaTime} dateTime={time}>
+            {formatRelativeTime(time, language)}
           </time>
         )}
       </button>
+    );
+    if (!group.isDM) return row;
+    return (
+      <div className={styles.dmRow} key={group.id}>
+        {row}
+        <button className={styles.dmCloseButton} type="button"
+          aria-label={t('navigation.closeDm')} onClick={() => hideDm(group.id)}>
+          <IconX size={15} aria-hidden />
+        </button>
+      </div>
     );
   }
 
@@ -419,51 +452,7 @@ export function ChannelSidebar({
         ) : null}
         {isDMMode && <div className={styles.sectionTitle}>{t('navigation.conversations')}</div>}
         <div className={styles.groupList} data-testid="category-group-list">
-          {isDMMode
-            ? sortedGroups.map((group) => {
-                const partner = getDmPartner(group);
-                const partnerName = partner ? userDisplayName(partner) : group.name;
-
-                return (
-                  <button
-                    key={group.id}
-                    className={`${styles.groupRow} ${styles.dmRow} ${selectedGroupId === group.id ? styles.groupRowActive : ''}`}
-                    data-group-id={group.id}
-                    onClick={(e) => handleGroupClick(group, e)}
-                  >
-                    <Avatar
-                      avatarUrl={partner?.avatarUrl ?? null}
-                      name={partnerName}
-                      size={32}
-                      accessToken={resolvedAccessToken}
-                      isOnline={partner?.isOnline ?? false}
-                      isDnd={partner?.isDnd ?? false}
-                    />
-                    <div className={styles.dmRowContent}>
-                      <div className={styles.groupRowHeader}>
-                        <strong className={styles.groupName}>
-                          <span>{partnerName}</span>
-                        </strong>
-                        <UnreadBadge count={group.unreadCount} className={styles.unreadBadge} cap />
-                      </div>
-                      <div className={styles.currentThreadMeta}>{dmPreview(group)}</div>
-                    </div>
-                    <span
-                      className={styles.dmCloseButton}
-                      role="button"
-                      aria-label={t('navigation.closeDm')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        hideDm(group.id);
-                      }}
-                    >
-                      <IconX size={15} aria-hidden />
-                    </span>
-                  </button>
-                );
-              })
-            : sortedGroups.map(renderChannel)}
+          {sortedGroups.map(renderChannel)}
         </div>
         {!isDMMode && sortedArchivedGroups.length ? (
           <>

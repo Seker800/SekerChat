@@ -8259,6 +8259,9 @@
       "GroupMessagePreviewResponseDto": {
         "type": "object",
         "properties": {
+          "createdAt": {
+            "type": "string"
+          },
           "text": {
             "type": "string",
             "nullable": true

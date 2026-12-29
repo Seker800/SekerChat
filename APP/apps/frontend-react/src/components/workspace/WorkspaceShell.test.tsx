@@ -187,7 +187,7 @@ function createModel(overrides: Record<string, unknown> = {}) {
     hasFullAccess: false,
     isSelectedGroupMember: true,
     openServer: vi.fn(),
-    dmUnreadCount: 0,
+    inbox: { conversations: [], unread: 0 },
     servers: [baseGroup],
     isNarrowViewport: false,
     isMobileSidebarOpen: false,
