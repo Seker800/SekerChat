@@ -177,3 +177,32 @@ test('serializeMessage does not expose static thumbnails for gif attachments', a
   assert.equal(result.attachment?.contentUrl, 'http://backend.test/files/content');
   assert.equal(result.attachment?.isSharing, false);
 });
+
+test('revoked messages and quoted originals never serialize their contents or request file URLs', async () => {
+  const service = new MessageSerializerService(
+    {} as never,
+    { buildUserAvatarUrl: () => null } as never,
+    {} as never,
+  );
+  const original = {
+    id: 'original', senderId: 'user', groupId: 'group', eventSequence: 1n,
+    type: 'FILE', text: 'private', mentionedUserIds: ['someone'], revokedAt: new Date(),
+    sender: { id: 'user', email: 'a@example.invalid' }, attachmentFile: { id: 'file' },
+    replyToMessage: { id: 'another', text: 'other', attachmentFile: { id: 'other' } },
+  };
+  const revoked = await service.serializeMessage(original as never, []);
+  assert.equal(revoked.id, original.id);
+  assert.equal(revoked.revokedAt, original.revokedAt.toISOString());
+  assert.equal(revoked.text, null);
+  assert.deepEqual(revoked.mentionedUserIds, []);
+  assert.equal(revoked.attachment, null);
+  assert.equal(revoked.replyTo, null);
+  assert.equal(revoked.readReceipt, null);
+
+  const reply = await service.serializeMessage({
+    ...original, id: 'reply', type: 'TEXT', text: 'still visible', revokedAt: null,
+    attachmentFile: null, replyToMessage: original,
+  } as never, [], false);
+  assert.equal(reply.text, 'still visible');
+  assert.equal(reply.replyTo, null);
+});

@@ -20,13 +20,16 @@ export class MessageSerializerService {
     receiptMembers: MessageReceiptMember[],
     isLastFromSender = true,
   ) {
+    // A revoked row still anchors pagination. Never generate URLs for hidden content.
+    const revoked = Boolean(message.revokedAt);
+    const reply = revoked || message.replyToMessage?.revokedAt ? null : message.replyToMessage;
     const [attachment, replyToAttachment] = await Promise.all([
-      this.serializeAttachment(message.attachmentFile),
-      this.serializeAttachment(message.replyToMessage?.attachmentFile ?? null),
+      this.serializeAttachment(revoked ? null : message.attachmentFile),
+      this.serializeAttachment(reply?.attachmentFile ?? null),
     ]);
 
     const author = readExternalAuthor(message.externalAuthor);
-    const replyAuthor = readExternalAuthor(message.replyToMessage?.externalAuthor);
+    const replyAuthor = readExternalAuthor(reply?.externalAuthor);
     return {
       source: author?.platform ?? null,
       externalAuthorId: author?.id ?? null,
@@ -36,32 +39,32 @@ export class MessageSerializerService {
       groupId: message.groupId,
       senderId: message.senderId,
       type: message.type.toLowerCase(),
-      text: message.text,
+      text: revoked ? null : message.text,
       revokedAt: message.revokedAt?.toISOString() ?? null,
       editedAt: message.editedAt?.toISOString() ?? null,
-      mentionedUserIds: message.mentionedUserIds,
-      replyTo: message.replyToMessage
+      mentionedUserIds: revoked ? [] : message.mentionedUserIds,
+      replyTo: reply
         ? {
-            id: message.replyToMessage.id,
-            senderId: message.replyToMessage.senderId,
-            type: message.replyToMessage.type.toLowerCase(),
-            textPreview: message.replyToMessage.text,
+            id: reply.id,
+            senderId: reply.senderId,
+            type: reply.type.toLowerCase(),
+            textPreview: reply.text,
             sender: {
-              id: message.replyToMessage.sender.id,
-              email: message.replyToMessage.sender.email,
-              displayName: replyAuthor?.displayName ?? message.replyToMessage.sender.displayName,
-              avatarUrl: message.replyToMessage.externalAvatarFile
-                ? this.filesService.createFileAccessUrl(message.replyToMessage.externalAvatarFile)
+              id: reply.sender.id,
+              email: reply.sender.email,
+              displayName: replyAuthor?.displayName ?? reply.sender.displayName,
+              avatarUrl: reply.externalAvatarFile
+                ? this.filesService.createFileAccessUrl(reply.externalAvatarFile)
                 : this.avatarsService.buildUserAvatarUrl(
-                    message.replyToMessage.sender.id,
-                    message.replyToMessage.sender.avatarStorageKey ?? null,
+                    reply.sender.id,
+                    reply.sender.avatarStorageKey ?? null,
                   ),
             },
             attachment: replyToAttachment,
           }
         : null,
       attachment,
-      readReceipt: isLastFromSender
+      readReceipt: !revoked && isLastFromSender
         ? this.readReceiptService.buildReadReceipt(message, receiptMembers)
         : null,
       createdAt: message.createdAt,

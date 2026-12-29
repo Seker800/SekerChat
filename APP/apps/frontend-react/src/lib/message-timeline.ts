@@ -45,7 +45,8 @@ function reconcileMessage(
   const incomingRevision = incoming.revokedAt ?? incoming.editedAt ?? '';
   if (!incoming.revokedAt && currentRevision > incomingRevision) return existing;
 
-  const receipt = options.preserveReceipt && !incoming.readReceipt && existing.readReceipt;
+  const receipt =
+    options.preserveReceipt && !incoming.revokedAt && !incoming.readReceipt && existing.readReceipt;
   if (!receipt && !existing.clientKey) return incoming;
   return {
     ...incoming,
@@ -63,6 +64,12 @@ function mergeItems(
   for (const message of incoming) {
     const existing = items.get(message.id);
     items.set(message.id, existing ? reconcileMessage(existing, message, options) : message);
+  }
+  // Quotes are snapshots. An older HTTP page may still contain a revoked preview.
+  for (const item of items.values()) {
+    if (item.replyTo && items.get(item.replyTo.id)?.revokedAt) {
+      items.set(item.id, { ...item, replyTo: null });
+    }
   }
   return [...items.values()].sort(compareMessages);
 }
@@ -108,7 +115,9 @@ export function receiveCreatedMessage(
     !isLocal(tail) &&
     !isLocal(message) &&
     compareSequences(tail.eventSequence, message.eventSequence) < 0 &&
-    !current.items.some((item) => item.id === message.id)
+    !current.items.some(
+      (item) => item.id === message.id || (item.revokedAt && item.id === message.replyTo?.id),
+    )
   ) {
     return { ...current, items: current.items.concat(message) };
   }
@@ -123,6 +132,21 @@ export function patchTimelineMessage(
   if (!current || current.groupId !== groupId || message.groupId !== groupId) return current;
   const index = current.items.findIndex((item) => item.id === message.id);
   const existing = current.items[index];
+  if (message.revokedAt) {
+    // The original may be outside the loaded window while a reply is still visible.
+    let items: MessageResponse[] | undefined;
+    for (let i = 0; i < current.items.length; i++) {
+      const item = current.items[i]!;
+      if (item.replyTo?.id !== message.id) continue;
+      items ??= current.items.slice();
+      items[i] = { ...item, replyTo: null };
+    }
+    if (existing) {
+      items ??= current.items.slice();
+      items[index] = reconcileMessage(existing, message, {});
+    }
+    return items ? { ...current, items } : current;
+  }
   if (!existing) return current;
   const next = reconcileMessage(existing, message, { preserveReceipt: true });
   if (next === existing) return current;

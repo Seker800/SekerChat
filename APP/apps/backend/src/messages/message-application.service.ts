@@ -33,7 +33,7 @@ export class MessageApplicationService {
       [],
       false,
     );
-    if (input.message.externalAuthor && input.message.revokedAt) {
+    if (input.message.revokedAt) {
       await this.realtimePublisher.publishUpdated(
         input.group.id,
         input.message.id,

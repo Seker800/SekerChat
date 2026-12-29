@@ -148,3 +148,22 @@ test('QQ source messages reach realtime without invoking any bot consumers', asy
   assert.equal(modelEvents, 0);
   assert.equal(receiptReads, 0);
 });
+
+test('an outbox replay after revocation sends only an update and skips bot delivery', async () => {
+  const calls: string[] = [];
+  const service = new MessageApplicationService(
+    {} as never,
+    { serializeMessage: async () => ({ id: 'message-1' }) } as never,
+    {
+      publishCreated: async () => calls.push('created'),
+      publishUpdated: async () => calls.push('updated'),
+    } as never,
+    { publishUserMessageCreated: async () => calls.push('bot') } as never,
+  );
+  await service.deliverUserMessageCreated({
+    eventId: 'late',
+    group: { id: 'group-1' },
+    message: { ...createMessage(), revokedAt: new Date() },
+  } as never);
+  assert.deepEqual(calls, ['updated']);
+});

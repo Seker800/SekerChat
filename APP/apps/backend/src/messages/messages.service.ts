@@ -95,6 +95,7 @@ export class MessagesService {
     const needsReceipt = messages.some(
       (message) =>
         message.senderId === userId &&
+        !message.revokedAt &&
         message.type !== MessageType.SYSTEM &&
         message.eventSequence === latestOwnSequence,
     );
@@ -420,9 +421,10 @@ export class MessagesService {
       },
     });
 
-    // Advance the cursor through muted messages too, so unmuting never replays consumed alerts.
+    // Consume revoked and muted rows without sending notifications or stalling the cursor.
     const notifyMessages = messages.filter(
       (message) =>
+        !message.revokedAt &&
         !message.group.members.some(
           (member) =>
             member.notificationsMuted ||

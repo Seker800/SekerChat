@@ -14,7 +14,7 @@ type LatestMessageRow = {
  *
  * The previous nested `messages: { take: 1 }` select made Prisma fetch every message
  * in every requested group and slice in JS. LATERAL + LIMIT 1 uses the existing
- * (groupId, createdAt) index and stays flat as history grows.
+ * (groupId, eventSequence) index and stays flat as history grows.
  */
 export async function loadLatestMessages(
   prisma: PrismaService,
@@ -31,10 +31,10 @@ export async function loadLatestMessages(
       m.type::text AS "type"
     FROM "Group" g
     LEFT JOIN LATERAL (
-      SELECT text, "senderId", type
+      SELECT CASE WHEN "revokedAt" IS NULL THEN text END AS text, "senderId", type
       FROM "Message"
       WHERE "groupId" = g.id
-      ORDER BY "createdAt" DESC
+      ORDER BY "eventSequence" DESC
       LIMIT 1
     ) m ON true
     WHERE g.id IN (${Prisma.join(groupIds)})
@@ -57,8 +57,13 @@ export async function loadLatestMessage(
 ): Promise<LatestMessageSummary | null> {
   const message = await prisma.message.findFirst({
     where: { groupId },
-    orderBy: { createdAt: 'desc' },
-    select: { text: true, senderId: true, type: true },
+    orderBy: { eventSequence: 'desc' },
+    select: { text: true, senderId: true, type: true, revokedAt: true },
   });
-  return message ? { text: message.text, senderId: message.senderId, type: message.type } : null;
+  if (!message) return null;
+  return {
+    text: message.revokedAt ? null : message.text,
+    senderId: message.senderId,
+    type: message.type,
+  };
 }

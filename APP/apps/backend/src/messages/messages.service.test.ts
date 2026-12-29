@@ -484,6 +484,7 @@ test('createMessage rejects dm bot messages when the sender is outside the allow
 test('listReminderEvents pulls notifications without loading read receipts', async () => {
   const receiptCalls: string[] = [];
   let notificationsMuted = false;
+  let revokedAt: Date | null = null;
   let notificationsMutedThroughEventSequence = 0n;
   const prismaService = {
     message: {
@@ -548,7 +549,7 @@ test('listReminderEvents pulls notifications without loading read receipts', asy
               attachmentFileId: null,
               mentionedUserIds: [],
               replyToMessageId: null,
-              revokedAt: null,
+              revokedAt,
               editedAt: null,
               createdAt: new Date('2026-05-01T08:02:00.000Z'),
               sender: {
@@ -637,6 +638,11 @@ test('listReminderEvents pulls notifications without loading read receipts', asy
 
   assert.deepEqual(receiptCalls, []);
   assert.equal(result.events.length, 3);
+  revokedAt = new Date();
+  const afterRevoke = await service.listReminderEvents('user-1', {});
+  assert.equal(afterRevoke.events.length, 2);
+  assert.equal(afterRevoke.nextCursor, '3');
+  revokedAt = null;
   notificationsMuted = true;
   receiptCalls.length = 0;
   const muted = await service.listReminderEvents('user-1', {});

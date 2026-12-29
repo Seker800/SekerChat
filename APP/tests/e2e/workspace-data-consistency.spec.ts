@@ -178,3 +178,44 @@ test('does not overwrite an unsaved channel name when presence changes', async (
   await expect(field).toHaveValue('仍未保存的频道名称');
   await page.screenshot({ path: testInfo.outputPath('settings-after-presence.png') });
 });
+
+test('removes a quoted preview as soon as the referenced message is revoked', async ({ page }) => {
+  await installAuthenticatedApp(page);
+  await captureRealtime(page);
+  const original = { ...message(0), text: '撤回前的原始内容' };
+  const reply = {
+    ...message(1),
+    replyTo: {
+      id: original.id,
+      senderId: original.senderId,
+      sender: original.sender,
+      type: original.type,
+      textPreview: original.text,
+      attachment: null,
+    },
+  };
+  await page.route('**/api/groups/group-1/messages?**', (route) =>
+    route.fulfill({ json: { groupId: original.groupId, items: [original, reply], nextCursor: null } }),
+  );
+  await page.goto('/groups/group-1');
+  const quote = page.locator('[data-message-id="history-1"]');
+  await expect(quote).toContainText(original.text);
+  await page.evaluate((payload) => {
+    const socket = (window as unknown as { __consistencySocket: WebSocket }).__consistencySocket;
+    socket.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({
+          eventVersion: 1,
+          eventId: 'revoke-original',
+          type: 'message.updated.v1',
+          groupId: payload.groupId,
+          occurredAt: payload.revokedAt,
+          payload,
+        }),
+      }),
+    );
+  }, { ...original, text: null, revokedAt: '2026-12-29T00:00:00Z' });
+  await expect(page.locator('[data-message-id="history-0"]')).toContainText('消息已撤回');
+  await expect(quote).toContainText(reply.text);
+  await expect(page.getByText(original.text)).toHaveCount(0);
+});

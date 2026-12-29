@@ -53,6 +53,7 @@ export const messageSelect = {
   replyToMessage: {
     select: {
       id: true,
+      revokedAt: true,
       externalAuthor: true,
       externalAvatarFile: { select: { id: true, groupId: true } },
       senderId: true,

@@ -245,3 +245,20 @@ it('reconciles a long reconnect gap once and keeps the newest overlap and HTTP b
   expect(next.latestReadMessageId).toBe('200');
   expect(next.nextCursor).toBe('old');
 });
+
+it('clears quotes outside the loaded window and ignores stale previews of a loaded revocation', () => {
+  const original = msg('1', '1');
+  const reply = {
+    ...msg('2', '2'),
+    replyTo: { ...original, textPreview: 'private' },
+  };
+  const revoked = { ...original, revokedAt: '2026-12-29T00:00:01Z', text: null };
+  const partial = { groupId: 'a', items: [reply] };
+  const next = patchTimelineMessage(partial, 'a', revoked);
+  expect(next?.items).toEqual([{ ...reply, replyTo: null }]);
+  expect(partial.items[0]?.replyTo.textPreview).toBe('private');
+
+  const loaded = { groupId: 'a', items: [revoked] };
+  expect(receiveCreatedMessage(loaded, 'a', reply)?.items[1]?.replyTo).toBeNull();
+  expect(mergeLatestMessagePage(loaded, partial).items[1]?.replyTo).toBeNull();
+});

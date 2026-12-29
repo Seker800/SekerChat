@@ -282,13 +282,15 @@ export function useRealtime(
             });
           }
           if (data.type === 'message.updated.v1') {
+            const updated = data.payload as unknown as MessageResponse;
             queryClient.setQueryData<MessageListResponse>(['messages', data.groupId], (current) =>
-              patchTimelineMessage(
-                current,
-                data.groupId,
-                data.payload as unknown as MessageResponse,
-              ),
+              patchTimelineMessage(current, data.groupId, updated),
             );
+            // DM previews carry no message ID. Reconcile them with the server on a recall.
+            if (updated.revokedAt && queryClient.getQueryData<GroupResponse[]>(['dms'])
+              ?.some((group) => group.id === data.groupId)) {
+              invalidate({ queryKey: ['dms'] });
+            }
             refreshQueue.schedule(
               { queryKey: ['group-message-activity', data.groupId] },
               ACTIVITY_REFRESH_DELAY_MS,
