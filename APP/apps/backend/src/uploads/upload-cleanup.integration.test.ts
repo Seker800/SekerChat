@@ -10,9 +10,15 @@ test(
   { skip: !url },
   async () => {
     assert.ok(url && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname));
-    const db = new PrismaClient({ datasourceUrl: url, log: [{ emit: 'event', level: 'query' }] });
     let queries = 0;
-    db.$on('query', () => queries++);
+    const db = new PrismaClient({ datasourceUrl: url }).$extends({
+      query: {
+        $queryRaw({ args, query }) {
+          queries++;
+          return query(args);
+        },
+      },
+    });
     const key = randomUUID();
     try {
       await db.$transaction(async (tx) => {

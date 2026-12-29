@@ -12,17 +12,21 @@ test('parallel broadcasts share a member read under pool pressure', { skip: !url
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(target.hostname));
   target.searchParams.set('connection_limit', '4');
   target.searchParams.set('pool_timeout', '5');
-  const db = new PrismaClient({
-    datasourceUrl: target.href,
-    log: [{ emit: 'event', level: 'query' }],
-  });
+  // Query log events can lag behind a resolved query when the pool is busy.
   let lookups = 0;
-  db.$on('query', ({ query }) => {
-    if (query.includes('"GroupMember"')) lookups++;
+  const db = new PrismaClient({ datasourceUrl: target.href }).$extends({
+    query: {
+      groupMember: {
+        findMany({ args, query }) {
+          lookups++;
+          return query(args);
+        },
+      },
+    },
   });
   try {
     await db.$connect();
-    const resolver = new GroupAudienceResolver(db as PrismaService);
+    const resolver = new GroupAudienceResolver(db as unknown as PrismaService);
     const group = randomUUID();
     const busy = Array.from({ length: 64 }, () =>
       db.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid FROM pg_sleep(0.01)`.then(
