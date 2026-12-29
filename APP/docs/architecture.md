@@ -128,9 +128,11 @@ Application release and database migration are separate operations. The target m
 
 Group mute is a core per-member preference, independent of external message sources. It suppresses alerts while preserving message delivery and unread state; reminder WS and pull paths share the persisted preference and resume cutoff. See [ADR 0007](./adr/0007-group-notification-preferences.md) and [local verification](./group-notifications.md).
 
-### Optional QQ bridge extension
+### Retired QQ bridge
 
-QQ group synchronization is a built-in optional module. A separate connector subscribes directly to NapCat and calls scoped integration APIs; AstrBot is not its upstream. Core messages expose optional external-author snapshots without creating login accounts for QQ members. Outgoing delivery intent is recorded in the message transaction through a narrow registration port; provider calls happen only in the connector. Ambiguous provider results require reconciliation instead of automatic resend. The extension and all bindings start disabled. See [ADR 0006](./adr/0006-qq-bridge-extension.md) and [local verification](./qq-bridge.md). Released as v0.9.19 to Synology on 2026-10-18, with a separate persistent connector on the NapCat host and QQ-to-Chat only enabled. See [production verification](./qq-bridge-production-2026-10-18.md).
+The QQ bridge is retired. The [original design](./adr/0006-qq-bridge-extension.md) and
+[operations notes](./qq-bridge.md) remain as historical references. Routine development
+and verification exclude connector startup and synchronization.
 
 Architectural decisions live in [`docs/adr`](./adr). Reversing an accepted decision requires a replacement ADR rather than silently changing this document. Naming vocabulary is fixed by [ADR 0008](./adr/0008-vocabulary-and-naming.md).
 

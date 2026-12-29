@@ -32,7 +32,7 @@
 | 出勤         | `attendance/`                                                      | 打卡、投影、月报、重算         |
 | 文章         | `subscriptions/`                                                   | 发布、浏览记录、附件           |
 | 相册         | `album/`                                                           | 照片、标签、媒体任务           |
-| 扩展         | `extensions/qq-bridge/`                                            | QQ 桥接，默认关闭              |
+| 扩展         | `extensions/qq-bridge/`                                            | QQ 桥接，已退役                |
 
 前端 `apps/frontend-react/src/`：
 
@@ -91,7 +91,7 @@
 - [Bot User Boundary](./bot-user-boundary.md)
 - [Group Notifications](./group-notifications.md)
 - [Network Status Badge](./network-status-badge.md)
-- [QQ Bridge](./qq-bridge.md)
+- [QQ Bridge（已退役，仅供追溯）](./qq-bridge.md)
 - [Desktop Pet](./desktop-pet.md)
 - [Clipboard Paste](./clipboard-paste.md)
 - [Download Diagnostics](./download-diagnostics.md)
