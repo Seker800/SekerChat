@@ -1,4 +1,4 @@
-import { IconDownload, IconShare3 } from '@tabler/icons-react';
+import { IconDownload, IconShare2 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { FileIcon } from './FileIcon';
 import { formatFileSize } from './formatFileSize';
@@ -35,13 +35,13 @@ export function FileAttachmentCard({
       <div className={styles.attachmentSummary}>
         <div className={styles.attachmentGlyph}>{icon ?? <FileIcon filename={filename} />}</div>
         <div className={styles.attachmentMeta}>
-          <strong>{filename}</strong>
+          <strong title={filename}>{filename}</strong>
           <span>{formatFileSize(size)}</span>
         </div>
       </div>
       <div className={styles.attachmentActionCluster}>
         <div
-          className={`${styles.attachmentActions} ${canShare ? '' : styles.attachmentActionsDownloadOnly}`}
+          className={styles.attachmentActions}
           role="group"
           aria-label="文件操作"
           data-layout="compact"
@@ -51,21 +51,21 @@ export function FileAttachmentCard({
               className={`${styles.attachmentAction} ${isSharing ? styles.attachmentActionSharing : ''}`}
               type="button"
               aria-label={`${isSharing ? '管理分享' : '分享'} ${filename}`}
+              title={isSharing ? '管理分享' : '分享'}
               data-sharing={isSharing ? 'true' : undefined}
               onClick={onShare}
             >
-              <IconShare3 size={13} stroke={1.7} aria-hidden="true" />
-              {isSharing ? '分享ing' : '分享'}
+              <IconShare2 size={20} stroke={1.8} aria-hidden />
             </button>
           ) : null}
           <button
-            className={styles.attachmentAction}
+            className={`${styles.attachmentAction} ${styles.downloadAction}`}
+            title="下载"
             type="button"
             aria-label={`下载 ${filename}`}
             onClick={onDownload}
           >
-            <IconDownload size={13} stroke={1.7} aria-hidden="true" />
-            下载
+            <IconDownload size={19} stroke={2} aria-hidden />
           </button>
         </div>
         {accessory}

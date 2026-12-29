@@ -39,7 +39,7 @@ export interface MentionSuggestion {
   email: string;
 }
 
-type PendingStatus = 'uploading' | 'creating-message' | 'error';
+type PendingStatus = 'queued' | 'uploading' | 'creating-message' | 'error';
 
 export interface PendingUpload {
   localId: string;
@@ -86,6 +86,7 @@ export function useComposer({
   const setComposerSeedText = useWorkspaceStore((state) => state.setComposerSeedText);
   const setReplyToMessageId = useWorkspaceStore((state) => state.setReplyToMessageId);
   const mounted = useRef(true);
+  const queuedUploads = useRef(new Set<string>());
   const activeUploads = useRef(new Map<string, AbortController>());
   useEffect(() => {
     mounted.current = true;
@@ -93,6 +94,7 @@ export function useComposer({
     mounted.current = false;
     for (const controller of activeUploads.current.values()) controller.abort();
     activeUploads.current.clear();
+    queuedUploads.current.clear();
     };
   }, []);
   const pendingUploads = selectedGroupId ? (pendingUploadsByGroupId[selectedGroupId] ?? []) : [];
@@ -267,6 +269,7 @@ export function useComposer({
     const update = (patch: Partial<PendingUpload>) => updatePendingUploadsForGroup(targetGroupId,
       (current) => current.map((item) => item.localId === entry.localId ? { ...item, ...patch } : item));
     try {
+      if (entry.status === 'queued') update({ status: 'uploading' });
       let uploaded = entry.uploadedFile;
       if (!uploaded) {
         const result = await uploadFileViaMultipart(accessToken, 'CHAT_ATTACHMENT', targetGroupId, entry.file,
@@ -309,13 +312,17 @@ export function useComposer({
         file,
         replyToMessageId: savedReplyToId,
         progress: { loaded: 0, total: file.size, percent: 0, speedBytesPerSec: 0 },
-        status: 'uploading' as PendingStatus,
+        status: 'queued',
       }));
 
       updatePendingUploadsForGroup(targetGroupId, (prev) => [...prev, ...entries]);
 
       // Match the per-user limit for initiating and finalizing uploads.
-      await mapWithConcurrency(entries, 2, (entry) => runUploadEntry(targetGroupId, entry));
+      for (const entry of entries) queuedUploads.current.add(entry.localId);
+      await mapWithConcurrency(entries, 2, async (entry) => {
+        if (!queuedUploads.current.delete(entry.localId)) return;
+        await runUploadEntry(targetGroupId, entry);
+      });
     },
     [
       replyToMessageId,
@@ -327,6 +334,7 @@ export function useComposer({
   );
 
   const clearPendingError = useCallback((localId: string) => {
+    queuedUploads.current.delete(localId);
     activeUploads.current.get(localId)?.abort();
     updatePendingUploadsForGroup(selectedGroupId, (prev) => prev.filter((p) => p.localId !== localId));
     // Also remove failed optimistic text messages from cache.
@@ -387,7 +395,7 @@ export function useComposer({
       },
       channelName,
       isSending: sendMessageMutation.isPending,
-      isUploading: pendingUploads.some((p) => p.status === 'uploading'),
+      isUploading: pendingUploads.some((p) => p.status === 'uploading' || p.status === 'queued'),
       onChange: setDraft,
       draftStore,
       groupMembers,

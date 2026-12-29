@@ -18,7 +18,7 @@ describe('FileAttachmentCard', () => {
 
     const actions = screen.getByRole('group', { name: '文件操作' });
     expect(actions).toHaveAttribute('data-layout', 'compact');
-    expect(within(actions).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    expect(within(actions).getAllByRole('button').map((button) => button.getAttribute('title'))).toEqual([
       '分享',
       '下载',
     ]);
@@ -47,7 +47,7 @@ describe('FileAttachmentCard', () => {
     expect(onDownload).not.toHaveBeenCalled();
   });
 
-  it('turns the share action blue and labels it 分享ing while the file is actively shared', () => {
+  it('distinguishes an active share and exposes its management action', () => {
     render(
       <FileAttachmentCard
         filename="release.zip"
@@ -59,7 +59,7 @@ describe('FileAttachmentCard', () => {
     );
 
     const shareAction = screen.getByRole('button', { name: '管理分享 release.zip' });
-    expect(shareAction).toHaveTextContent('分享ing');
+    expect(shareAction).toHaveAttribute('title', '管理分享');
     expect(shareAction).toHaveAttribute('data-sharing', 'true');
   });
 

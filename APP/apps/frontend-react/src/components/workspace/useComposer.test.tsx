@@ -91,6 +91,29 @@ describe('useComposer pending uploads', () => {
     expect(result.current.pendingUploads).toHaveLength(0);
   });
 
+  it('never starts a queued file after the user cancels it', async () => {
+    const { result } = renderHook(() => useComposer({
+      accessToken: 'token', selectedGroupId: 'group-1', messages: [], channelName: 'General',
+      currentUser: { id: 'user', email: 'user@example.com', displayName: 'User', avatarUrl: null },
+      onError: vi.fn(), refetchMessages: vi.fn(),
+    }), { wrapper: createWrapper() });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    uploadFileViaMultipartMock.mockImplementation(async () => {
+      await gate;
+      throw new Error('Stopped');
+    });
+    act(() => result.current.composer.onPickAttachments(
+      ['a.pdf', 'b.pdf', 'c.pdf'].map(name => new File(['sample'], name)),
+    ));
+    const queued = result.current.pendingUploads.find(file => file.status === 'queued')!;
+    expect(queued.fileName).toBe('c.pdf');
+    act(() => result.current.clearPendingError(queued.localId));
+    await act(async () => release());
+    expect(uploadFileViaMultipartMock).toHaveBeenCalledTimes(2);
+    expect(result.current.pendingUploads.map(file => file.fileName)).toEqual(['a.pdf', 'b.pdf']);
+  });
+
   it('retries message creation using the completed file without uploading again', async () => {
     uploadFileViaMultipartMock.mockResolvedValue({ finalized: { kind: 'CHAT_ATTACHMENT', file: { id: 'completed-file', kindLabel: 'file' } } });
     createMessageMock.mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce({ id: 'message' });

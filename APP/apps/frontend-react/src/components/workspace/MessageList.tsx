@@ -13,6 +13,8 @@ import {
 } from 'react';
 import type { MessageResponse } from '../../lib/messages-files-api';
 import type { PendingUpload } from './useComposer';
+import { IconX } from '@tabler/icons-react';
+import { FileIcon } from './FileIcon';
 import { UploadProgressBar } from '../shared/UploadProgressBar';
 import { MessageItem } from './MessageItem';
 import {
@@ -370,48 +372,33 @@ export function MessageList({
               key={pendingUpload.localId}
               className={`${styles.message} ${styles.messageMine}`}
             >
-              <div className={styles.pendingFile}>
-                <div className={styles.pendingFileIcon}>
-                  {pendingUpload.fileName.match(/\.(png|jpe?g|gif|webp|svg|bmp)$/i) ? '🖼' : '📎'}
-                </div>
-                <div className={styles.pendingFileContent}>
-                  <span className={styles.pendingFileName}>{pendingUpload.fileName}</span>
-                  <UploadProgressBar
-                    fileName={pendingUpload.fileName}
-                    percent={pendingUpload.progress.percent}
-                    speedBytesPerSec={pendingUpload.progress.speedBytesPerSec}
-                    error={pendingUpload.error}
-                    progress={pendingUpload.progress}
-                    creatingMessage={pendingUpload.status === 'creating-message'}
-                  />
-                  {pendingUpload.status === 'uploading' ? (
-                    <button
-                      type="button"
-                      className={styles.pendingDismiss}
-                      onClick={() => onClearPendingError?.(pendingUpload.localId)}
-                    >
-                      取消上传
-                    </button>
-                  ) : null}
-                  {pendingUpload.status === 'error' ? (
-                    <div className={styles.pendingActions}>
-                      <button
-                        className={styles.pendingDismiss}
-                        type="button"
-                        onClick={() => onRetryPendingUpload?.(pendingUpload.localId)}
-                      >
+              <div className={styles.pendingFile} data-testid="outgoing-file">
+                <FileIcon filename={pendingUpload.fileName} />
+                <UploadProgressBar
+                  fileName={pendingUpload.fileName}
+                  percent={pendingUpload.progress.percent}
+                  speedBytesPerSec={pendingUpload.progress.speedBytesPerSec}
+                  error={pendingUpload.error}
+                  progress={pendingUpload.progress}
+                  queued={pendingUpload.status === 'queued'}
+                  creatingMessage={pendingUpload.status === 'creating-message'}
+                />
+                {pendingUpload.status !== 'creating-message' && (
+                  <div className={styles.pendingActions}>
+                    {pendingUpload.status === 'error' && (
+                      <button className={styles.retryUpload} type="button"
+                        onClick={() => onRetryPendingUpload?.(pendingUpload.localId)}>
                         {t('messages.retrySend')}
                       </button>
-                      <button
-                        className={styles.pendingDismiss}
-                        type="button"
-                        onClick={() => onClearPendingError?.(pendingUpload.localId)}
-                      >
-                        {t('common.close')}
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
+                    )}
+                    <button type="button" className={styles.attachmentAction}
+                      aria-label={pendingUpload.status === 'error' ? t('common.close') : '取消上传'}
+                      title={pendingUpload.status === 'error' ? t('common.close') : '取消上传'}
+                      onClick={() => onClearPendingError?.(pendingUpload.localId)}>
+                      <IconX size={17} aria-hidden />
+                    </button>
+                  </div>
+                )}
               </div>
             </article>
           ))}

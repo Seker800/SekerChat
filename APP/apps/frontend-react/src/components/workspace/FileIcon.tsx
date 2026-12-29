@@ -42,49 +42,34 @@ const branded: Record<string, string> = {
   xcf: siGimp.path,
 };
 
-export function FileIcon({ filename, size = 20 }: FileIconProps) {
+const typeColors: Record<string, string> = {
+  PDF: '#cb4545', XLS: '#208057', XLSX: '#208057', CSV: '#208057',
+  PSD: '#165891', PPT: '#bb5422', PPTX: '#bb5422', ZIP: '#81673d',
+  RAR: '#81673d', '7Z': '#81673d', PNG: '#7161b6', JPG: '#7161b6', JPEG: '#7161b6',
+};
+
+export function FileIcon({ filename, size = 40 }: FileIconProps) {
   const dot = filename.lastIndexOf('.');
   const ext = dot >= 0 ? filename.slice(dot + 1).toUpperCase() : '';
 
-  // Brand icon from simple-icons
-  const brandPath = branded[ext.toLowerCase()];
-  if (brandPath) {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d={brandPath} />
-      </svg>
-    );
-  }
-
-  // Fallback: extension badge
-  if (!ext) {
-    // No extension at all — generic file icon
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d="M6.5 2H14l5 5v13.5H6.5V2zM13 3H8v17h8.5V8H13V3zm1 1.5l2 2H14v-2zM9.5 12h5v1.5h-5V12zm0 3h5v1.5h-5V15z" />
-      </svg>
-    );
-  }
-
-  // Truncate long extensions
-  const label = ext.length > 4 ? ext.slice(0, 4) : ext;
-  const fontSize = label.length <= 3 ? 9 : label.length === 4 ? 7.5 : 6.5;
+  const path = branded[ext.toLowerCase()];
+  const color = typeColors[ext] ?? '#266ec1';
+  const label = ext.slice(0, 4) || 'FILE';
 
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="2" y="3" width="20" height="18" rx="3" fill="currentColor" opacity="0.12" />
-      <rect x="2" y="3" width="20" height="18" rx="3" stroke="currentColor" strokeWidth="1.5" />
-      <text
-        x="12"
-        y="16"
-        textAnchor="middle"
-        fill="currentColor"
-        fontSize={fontSize}
-        fontFamily="system-ui, sans-serif"
-        fontWeight="600"
-      >
-        {label}
-      </text>
+    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+      <path fill="#f5f7fb" stroke="#cad2df" strokeWidth=".6"
+        d="M9 1h15l10 10v24q0 4-4 4H9q-4 0-4-4V5q0-4 4-4Z" />
+      <path fill="#cbd5e2" d="M24 1v7q0 3 3 3h7Z" />
+      {path ? (
+        <path fill={color} transform="translate(10 14) scale(.79)" d={path} />
+      ) : (
+        <>
+          <rect x="2" y="17" width="33" height="15" rx="3.5" fill={color} />
+          <text x="18.5" y="28" fill="white" textAnchor="middle"
+            fontSize={label.length <= 3 ? 10 : 9} fontWeight="700">{label}</text>
+        </>
+      )}
     </svg>
   );
 }

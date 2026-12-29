@@ -67,6 +67,8 @@ test('shows byte progress and server finalization separately for chat photos', a
   try {
     await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
     await expect(page.getByText(/正在完成上传/)).toBeVisible();
+    await expect(page.getByText('slow-photo.jpg', { exact: true })).toHaveCount(1);
+    await page.getByText(/正在完成上传/).click();
     await expect(page.getByText(/已确认 1\/1/)).toBeVisible();
     await expect(page.getByText(/已用时/)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('photo-upload-finalizing.png') });

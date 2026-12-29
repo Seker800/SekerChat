@@ -8,6 +8,7 @@ export interface UploadProgressBarProps {
   error?: string;
   progress?: MultipartUploadProgress;
   creatingMessage?: boolean;
+  queued?: boolean;
 }
 
 function formatSpeed(bytesPerSec: number): string {
@@ -23,6 +24,7 @@ export function UploadProgressBar({
   error,
   progress,
   creatingMessage,
+  queued,
 }: UploadProgressBarProps) {
   const stageText = creatingMessage
     ? '正在发送消息'
@@ -35,36 +37,29 @@ export function UploadProgressBar({
           : '正在上传';
   return (
     <div className={styles.wrapper}>
-      <div className={styles.header}>
-        <span className={styles.fileName}>{fileName}</span>
-        {error ? (
-          <span className={styles.error}>{error}</span>
-        ) : (
-          <span className={styles.percent}>{percent}%</span>
-        )}
-      </div>
-      <div
-        className={styles.track}
-        role="progressbar"
-        aria-label={`${fileName} 上传进度`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-      >
-        <div
-          className={`${styles.bar} ${error ? styles.barError : ''}`}
-          style={{ width: `${error ? 100 : percent}%` }}
-        />
-      </div>
-      {!error ? (
-        <div className={styles.speed}>
-          {formatSpeed(speedBytesPerSec)} · {stageText}
-          {progress?.totalParts !== undefined
-            ? ` · 已确认 ${progress.completedParts}/${progress.totalParts}`
-            : ''}
-          {progress?.elapsedSeconds !== undefined ? ` · 已用时 ${progress.elapsedSeconds} 秒` : ''}
-        </div>
-      ) : null}
+      <strong className={styles.fileName} title={fileName}>{fileName}</strong>
+      {error ? (
+        <span className={styles.error} role="alert">{error}</span>
+      ) : queued ? (
+        <span className={styles.waiting}>等待上传</span>
+      ) : (
+        <>
+          <details className={styles.details}>
+            <summary title="传输详情">
+              {stageText}
+              <span>{percent}%</span>
+            </summary>
+            <div className={styles.stats}>
+              {formatSpeed(speedBytesPerSec)}
+              {progress?.totalParts !== undefined
+                ? ` · 已确认 ${progress.completedParts}/${progress.totalParts}` : ''}
+              {progress?.elapsedSeconds !== undefined ? ` · 已用时 ${progress.elapsedSeconds} 秒` : ''}
+            </div>
+          </details>
+          <progress className={styles.track} aria-label={`${fileName} 上传进度`}
+            aria-valuenow={percent} aria-valuetext={`${stageText} ${percent}%`} value={percent} max={100} />
+        </>
+      )}
     </div>
   );
 }
