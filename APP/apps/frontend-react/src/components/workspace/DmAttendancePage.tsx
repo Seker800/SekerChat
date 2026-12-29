@@ -9,7 +9,9 @@ import {
 } from '../../lib/attendance-api';
 import { getCheckInStatusText, useOwnCheckInController } from './useOwnCheckInController';
 import { mergeLiveAttendance } from './attendance-live';
-import styles from './WorkspaceShell.module.css';
+import { IconActivity, IconCalendarStats, IconClock, IconChartBar } from '@tabler/icons-react';
+import shell from './WorkspaceShell.module.css';
+import styles from './DmAttendancePage.module.css';
 
 type RangeKey = 7 | 30 | 90;
 const DISPLAY_TIMEZONE = 'Asia/Shanghai';
@@ -88,25 +90,25 @@ function CheckInTimeDistribution({
   const rows = useMemo(
     () =>
       [...data].reverse().map((item) => {
-    const checkIn = getShanghaiTimeParts(item.checkInAt);
-    const checkOut = getShanghaiTimeParts(item.checkOutAt);
-    const checkInMinute = checkIn ? checkIn.hours * 60 + checkIn.minutes : null;
-    const checkOutMinute = checkOut ? checkOut.hours * 60 + checkOut.minutes : null;
+        const checkIn = getShanghaiTimeParts(item.checkInAt);
+        const checkOut = getShanghaiTimeParts(item.checkOutAt);
+        const checkInMinute = checkIn ? checkIn.hours * 60 + checkIn.minutes : null;
+        const checkOutMinute = checkOut ? checkOut.hours * 60 + checkOut.minutes : null;
         const spans =
           checkInMinute === null || checkOutMinute === null
-      ? []
-      : checkOutMinute >= checkInMinute
-        ? [{ start: checkInMinute, end: checkOutMinute }]
+            ? []
+            : checkOutMinute >= checkInMinute
+              ? [{ start: checkInMinute, end: checkOutMinute }]
               : [
                   { start: checkInMinute, end: 1440 },
                   { start: 0, end: checkOutMinute },
                 ];
-    return {
-      item,
-      checkInMinute,
-      checkOutMinute,
-      spans,
-    };
+        return {
+          item,
+          checkInMinute,
+          checkOutMinute,
+          spans,
+        };
       }),
     [data],
   );
@@ -114,26 +116,25 @@ function CheckInTimeDistribution({
   return (
     <section className={styles.panelCard}>
       <div className={styles.panelCardHeader}>
-        <div>
-          <div className={styles.panelEyebrow}>打卡节奏</div>
-          <h3>签到 / 签退时间分布</h3>
-        </div>
-        <div className={styles.trendHeaderAside}>
-          <div className={styles.rangeTabs}>
-            {[7, 30, 90].map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={`${styles.rangeTab} ${range === value ? styles.rangeTabActive : ''}`}
-                onClick={() => onRangeChange(value as RangeKey)}
-              >
-                {value === 7 ? '1周' : value === 30 ? '1月' : '3月'}
-              </button>
-            ))}
-          </div>
+        <h3>
+          <IconChartBar aria-hidden="true" />
+          打卡节奏
+        </h3>
+        <div className={styles.rangeTabs} role="group" aria-label="打卡时间范围">
+          {[7, 30, 90].map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={styles.rangeTab}
+              aria-pressed={range === value}
+              onClick={() => onRangeChange(value as RangeKey)}
+            >
+              {value === 7 ? '1周' : value === 30 ? '1月' : '3月'}
+            </button>
+          ))}
         </div>
       </div>
-      <div className={styles.timeDistributionList} data-testid="time-distribution-list">
+      <div data-testid="time-distribution-list">
         <div className={styles.timeDistributionAxis} aria-hidden="true">
           <span className={styles.timeDistributionAxisTicks}>
             <span>00</span>
@@ -142,6 +143,10 @@ function CheckInTimeDistribution({
             <span>18</span>
             <span>24</span>
           </span>
+          <div className={styles.timeDistributionTimes}>
+            <span>签到</span>
+            <span>签退</span>
+          </div>
         </div>
         {rows.map(({ item, checkInMinute, checkOutMinute, spans }) => (
           <div
@@ -176,12 +181,12 @@ function CheckInTimeDistribution({
               ) : null}
             </div>
             <div className={styles.timeDistributionTimes}>
-              <span>
-                签到 <strong>{formatTimeLabel(item.checkInAt)}</strong>
-              </span>
-              <span>
-                签退 <strong>{formatTimeLabel(item.checkOutAt)}</strong>
-              </span>
+              <strong data-label="签到" aria-label={`签到 ${formatTimeLabel(item.checkInAt)}`}>
+                {formatTimeLabel(item.checkInAt)}
+              </strong>
+              <strong data-label="签退" aria-label={`签退 ${formatTimeLabel(item.checkOutAt)}`}>
+                {formatTimeLabel(item.checkOutAt)}
+              </strong>
             </div>
           </div>
         ))}
@@ -270,8 +275,10 @@ function AttendanceHeatMatrix({
         ? Math.round(
             (parseDateKey(lastWeek).getTime() - parseDateKey(firstWeek).getTime()) / WEEK_MS,
           ) + 1
-      : 0;
-    const monthLabels = days.filter((day, index) => index === 0 || day.workDate.endsWith('-01'));
+        : 0;
+    // A partial first month may share a week with the next month's first day.
+    const monthStarts = days.filter((day) => day.workDate.endsWith('-01'));
+    const monthLabels = monthStarts.length ? monthStarts : days.slice(0, 1);
     return {
       days,
       firstWeek,
@@ -305,7 +312,7 @@ function AttendanceHeatMatrix({
           row: getWeekdayIndex(day.workDate) + 2,
           level: heatLevelForMinutes(day.averageMinutes),
           ariaLabel: `${day.workDate}，综合平均 ${formatDuration(day.averageMinutes)}，打卡 ${formatDuration(day.checkInMinutes)}，非免打扰在线 ${formatDuration(day.onlineMinutes)}`,
-  };
+        };
       }),
     [days, firstWeek],
   );
@@ -313,15 +320,18 @@ function AttendanceHeatMatrix({
   return (
     <section className={styles.panelCard}>
       <div className={styles.panelCardHeader}>
-        <div>
-          <div className={styles.panelEyebrow}>全年活跃</div>
-          <h3>过去一年有 {activeDays} 天活跃</h3>
-        </div>
+        <h3>
+          <IconCalendarStats aria-hidden="true" />
+          全年活跃
+        </h3>
+        <span className={styles.activeDays}>
+          过去一年有 <strong>{activeDays}</strong> 天活跃
+        </span>
       </div>
       <div className={styles.heatmapShell}>
         <div
           className={styles.heatmapGrid}
-          style={{ gridTemplateColumns: `28px repeat(${weekCount}, minmax(10px, 1fr))` }}
+          style={{ gridTemplateColumns: `28px repeat(${weekCount}, minmax(9.5px, 1fr))` }}
           role="group"
           aria-label="过去一年综合活跃强度图"
         >
@@ -329,7 +339,11 @@ function AttendanceHeatMatrix({
             <span
               key={`${month.label}-${month.column}`}
               className={styles.heatmapMonthLabel}
-              style={{ gridColumn: month.column, gridRow: 1 }}
+              style={{
+                gridColumn: month.column,
+                gridRow: 1,
+                justifySelf: month.column >= weekCount ? 'end' : 'start',
+              }}
             >
               {month.label}
             </span>
@@ -344,26 +358,26 @@ function AttendanceHeatMatrix({
             </span>
           ))}
           {cells.map(({ day, column, row, level, ariaLabel }) => (
-              <button
-                key={day.workDate}
-                type="button"
+            <button
+              key={day.workDate}
+              type="button"
               className={`${styles.heatmapCell} ${styles[`heatCellLevel${level}`]}`}
               style={{ gridColumn: column, gridRow: row }}
               aria-label={ariaLabel}
               aria-describedby={
                 tooltip?.workDate === day.workDate ? 'attendance-heatmap-tooltip' : undefined
               }
-                onPointerEnter={(event) => showTooltip(day, event.clientX, event.clientY)}
-                onPointerMove={(event) => showTooltip(day, event.clientX, event.clientY)}
-                onPointerLeave={(event) => {
+              onPointerEnter={(event) => showTooltip(day, event.clientX, event.clientY)}
+              onPointerMove={(event) => showTooltip(day, event.clientX, event.clientY)}
+              onPointerLeave={(event) => {
                 if (document.activeElement !== event.currentTarget) hideTooltip();
-                }}
-                onFocus={(event) => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  showTooltip(day, rect.left + rect.width / 2, rect.top);
-                }}
+              }}
+              onFocus={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                showTooltip(day, rect.left + rect.width / 2, rect.top);
+              }}
               onBlur={hideTooltip}
-              />
+            />
           ))}
         </div>
       </div>
@@ -382,24 +396,24 @@ function AttendanceHeatMatrix({
       </div>
       {tooltip &&
         createPortal(
-        <div
+          <div
             ref={tooltipRef}
-          id="attendance-heatmap-tooltip"
-          className={styles.heatmapTooltip}
+            id="attendance-heatmap-tooltip"
+            className={styles.heatmapTooltip}
             style={{
               left: tooltipPositionRef.current.left,
               top: tooltipPositionRef.current.top,
             }}
-          role="tooltip"
-        >
+            role="tooltip"
+          >
             <strong>{tooltip.workDate}</strong>
             <span>综合平均：{formatDuration(tooltip.averageMinutes)}</span>
             <span>打卡：{formatDuration(tooltip.checkInMinutes)}</span>
             <span>非免打扰在线：{formatDuration(tooltip.onlineMinutes)}</span>
             <span>状态：{getCheckInStatusText(tooltip.status)}</span>
-        </div>,
-        document.body,
-      )}
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }
@@ -424,19 +438,19 @@ function TodayOnlineTimeline({
     : null;
   const clockedRange =
     checkInLeft !== null && checkOutLeft !== null
-    ? {
-        left: Math.min(checkInLeft, checkOutLeft),
-        width: Math.abs(checkOutLeft - checkInLeft),
-      }
-    : null;
+      ? {
+          left: Math.min(checkInLeft, checkOutLeft),
+          width: Math.abs(checkOutLeft - checkInLeft),
+        }
+      : null;
 
   return (
     <section className={styles.panelCard}>
       <div className={styles.panelCardHeader}>
-        <div>
-          <div className={styles.panelEyebrow}>今日动态</div>
-          <h3>今日在线时间轴</h3>
-        </div>
+        <h3>
+          <IconActivity aria-hidden="true" />
+          今日动态
+        </h3>
       </div>
       <div className={styles.timelineShell}>
         <div className={styles.timelineTrack} data-testid="today-online-timeline-track">
@@ -476,26 +490,18 @@ function TodayOnlineTimeline({
               aria-hidden="true"
             />
           ) : null}
-          {checkInLeft !== null ? (
-            <div
-              className={styles.timelineMarker}
-              data-testid="timeline-checkin-marker"
-              style={{ left: `${checkInLeft}%` }}
-              title={`签到 · ${formatTimeLabel(checkInAt)}`}
-            >
-              <span className={styles.timelineMarkerLabel}>签到</span>
+          {[
+            { label: '签到', time: checkInAt, left: checkInLeft, id: 'timeline-checkin-marker' },
+            { label: '签退', time: checkOutAt, left: checkOutLeft, id: 'timeline-checkout-marker' },
+          ].map(({ label, time, left, id }) => (
+            <div key={id} className={styles.timelineMarker} data-testid={id}>
+              <span>{label}</span>
+              <strong>{formatTimeLabel(time)}</strong>
+              {left !== null && (
+                <i style={{ left: `${left}%` }} title={`${label} · ${formatTimeLabel(time)}`} />
+              )}
             </div>
-          ) : null}
-          {checkOutLeft !== null ? (
-            <div
-              className={`${styles.timelineMarker} ${styles.timelineMarkerCheckout}`}
-              data-testid="timeline-checkout-marker"
-              style={{ left: `${checkOutLeft}%` }}
-              title={`签退 · ${formatTimeLabel(checkOutAt)}`}
-            >
-              <span className={styles.timelineMarkerLabel}>签退</span>
-            </div>
-          ) : null}
+          ))}
         </div>
         <div className={styles.timelineTicks}>
           {['00', '04', '08', '12', '16', '20', '24'].map((tick) => (
@@ -514,14 +520,6 @@ function TodayOnlineTimeline({
           <span>
             <i className={`${styles.legendSwatch} ${styles.timelineOffline}`} />
             离线
-          </span>
-          <span>
-            <i className={styles.checkInDotLegend} />
-            签到
-          </span>
-          <span>
-            <i className={styles.checkOutDotLegend} />
-            签退
           </span>
         </div>
       </div>
@@ -559,33 +557,19 @@ export function DmAttendancePage({ accessToken }: { accessToken: string }) {
   const todayCheckInMinutes =
     checkInPanel?.checkInSeries[checkInPanel.checkInSeries.length - 1]?.checkInMinutes ?? 0;
 
-  const recentRows = useMemo(() => {
-    if (!checkInPanel || !onlinePanel) return [];
-    const onlineMap = new Map(
-      onlinePanel.dailySeries.map((item) => [item.workDate, item.onlineMinutes]),
-    );
-    return checkInPanel.recentRecords.map((item) => ({
-      ...item,
-      onlineMinutes: onlineMap.get(item.workDate) ?? 0,
-      checkInMinutes:
-        checkInPanel.checkInSeries.find((seriesItem) => seriesItem.workDate === item.workDate)
-          ?.checkInMinutes ?? 0,
-    }));
-  }, [checkInPanel, onlinePanel]);
-
   return (
     <section
-      className={`${styles.terminalBoard} ${styles.attendancePage}`}
+      className={`${shell.terminalBoard} ${styles.attendancePage}`}
       data-testid="dm-attendance-page"
     >
       {onlinePanelQuery.isLoading || checkInPanelQuery.isLoading ? (
-        <div className={styles.specialPageEmpty}>正在载入出勤面板...</div>
+        <div className={shell.specialPageEmpty}>正在载入出勤面板...</div>
       ) : onlinePanelQuery.isError ||
         checkInPanelQuery.isError ||
         !onlinePanel ||
         !checkInPanel ||
         !today ? (
-        <div className={styles.specialPageEmpty}>
+        <div className={shell.specialPageEmpty}>
           {onlinePanelQuery.error instanceof Error
             ? onlinePanelQuery.error.message
             : checkInPanelQuery.error instanceof Error
@@ -594,127 +578,69 @@ export function DmAttendancePage({ accessToken }: { accessToken: string }) {
         </div>
       ) : (
         <div className={styles.boardMain}>
-          <section className={styles.checkInHeroCard}>
-            <div className={styles.checkInHeroToolbar}>
-              <div className={styles.checkInHeroToolbarMain}>
-                <div className={styles.panelEyebrow}>今日概览</div>
-                <div className={styles.checkInHeroStatusInline}>
-                  <span className={styles.checkInHeroStatusDot} aria-hidden="true" />
-                  <strong className={styles.checkInHeroStatus}>
-                    {getCheckInStatusText(today.status)}
-                  </strong>
-                </div>
+          <div className={styles.today} data-testid="attendance-today">
+            <section className={styles.panelCard}>
+              <div className={styles.panelCardHeader}>
+                <h3>
+                  <IconClock aria-hidden="true" />
+                  今日概览
+                </h3>
+                <button
+                  type="button"
+                  className={styles.checkInActionButton}
+                  disabled={actionDisabled}
+                  onClick={checkInController.performPrimaryAction}
+                >
+                  {actionLabel}
+                </button>
               </div>
-              <button
-                type="button"
-                className={styles.checkInActionButton}
-                disabled={actionDisabled}
-                onClick={checkInController.performPrimaryAction}
-              >
-                {actionLabel}
-              </button>
-            </div>
-            <div className={styles.heroSummaryMatrix} data-testid="attendance-summary-matrix">
-              <div className={styles.heroSummaryCorner} />
-              <div className={styles.heroSummaryHead}>今天</div>
-              <div className={styles.heroSummaryHead}>月平均</div>
-              <div className={styles.heroSummaryHead}>总平均</div>
-
-              <div className={`${styles.heroSummaryLabel} ${styles.heroSummaryLabelOnline}`}>
-                在线
-              </div>
-              <article className={styles.heroSummaryCell}>
-                <strong className={styles.heroSummaryValueOnline}>
-                  {formatDuration(onlinePanel.summary.dayWorkedMinutes ?? 0)}
-                </strong>
-              </article>
-              <article className={styles.heroSummaryCell}>
-                <strong className={styles.heroSummaryValueOnline}>
+              <div className={styles.heroSummaryMatrix} data-testid="attendance-summary-matrix">
+                <span className={styles.status} data-active={today.status === 'CHECKED_IN'}>
+                  {getCheckInStatusText(today.status)}
+                </span>
+                <span>今天</span>
+                <span>月平均</span>
+                <span>总平均</span>
+                <b>在线</b>
+                <strong>{formatDuration(onlinePanel.summary.dayWorkedMinutes ?? 0)}</strong>
+                <strong>
                   {formatDuration(checkInPanel.summary.averages.online.monthAverageMinutes)}
                 </strong>
-              </article>
-              <article className={styles.heroSummaryCell}>
-                <strong className={styles.heroSummaryValueOnline}>
+                <strong>
                   {formatDuration(checkInPanel.summary.averages.online.totalAverageMinutes)}
                 </strong>
-              </article>
-
-              <div className={`${styles.heroSummaryLabel} ${styles.heroSummaryLabelCheckIn}`}>
-                打卡
-              </div>
-              <article className={styles.heroSummaryCell}>
-                <strong className={styles.heroSummaryValueCheckIn}>
-                  {formatDuration(todayCheckInMinutes)}
-                </strong>
-              </article>
-              <article className={styles.heroSummaryCell}>
-                <strong className={styles.heroSummaryValueCheckIn}>
+                <b>打卡</b>
+                <strong>{formatDuration(todayCheckInMinutes)}</strong>
+                <strong>
                   {formatDuration(checkInPanel.summary.averages.checkIn.monthAverageMinutes)}
                 </strong>
-              </article>
-              <article className={styles.heroSummaryCell}>
-                <strong className={styles.heroSummaryValueCheckIn}>
+                <strong>
                   {formatDuration(checkInPanel.summary.averages.checkIn.totalAverageMinutes)}
                 </strong>
-              </article>
-            </div>
-          </section>
-
+              </div>
+            </section>
             <TodayOnlineTimeline
               segments={onlinePanel.todaySegments}
               checkInAt={today.checkInAt}
               checkOutAt={today.checkOutAt}
             />
+          </div>
+          <div
+            className={styles.attendanceSecondaryCharts}
+            data-testid="attendance-secondary-charts"
+          >
+            <AttendanceHeatMatrix
+              statusSeries={checkInPanel.statusSeries}
+              onlineSeries={checkInPanel.onlineSeries}
+              checkInSeries={checkInPanel.checkInSeries}
+            />
 
-            <div
-              className={styles.attendanceSecondaryCharts}
-              data-testid="attendance-secondary-charts"
-            >
-              <AttendanceHeatMatrix
-                statusSeries={checkInPanel.statusSeries}
-                onlineSeries={checkInPanel.onlineSeries}
-                checkInSeries={checkInPanel.checkInSeries}
-              />
-
-              <CheckInTimeDistribution
-                range={range}
-                onRangeChange={setRange}
-                data={checkInPanel.statusSeries.slice(-range)}
-              />
-            </div>
-
-            <section className={styles.panelCard}>
-              <div className={styles.panelCardHeader}>
-                <div>
-                  <div className={styles.panelEyebrow}>记录</div>
-                  <h3>最近 7 天出勤记录</h3>
-                </div>
-              </div>
-              <div className={styles.matrixTable}>
-                <div className={styles.matrixHead}>
-                  <span>日期</span>
-                  <span>状态</span>
-                  <span>签到</span>
-                  <span>签退</span>
-                  <span className={styles.matrixCheckInTone}>打卡时长</span>
-                  <span className={styles.matrixOnlineTone}>在线时长</span>
-                </div>
-                {recentRows.map((item) => (
-                  <div key={item.workDate} className={styles.matrixRow}>
-                    <span>{item.workDate}</span>
-                    <strong>{getCheckInStatusText(item.status)}</strong>
-                    <span data-label="签到">{formatTimeLabel(item.checkInAt)}</span>
-                    <span data-label="签退">{formatTimeLabel(item.checkOutAt)}</span>
-                  <span className={styles.matrixCheckInTone} data-label="打卡时长">
-                    {formatDuration(item.checkInMinutes)}
-                  </span>
-                  <span className={styles.matrixOnlineTone} data-label="在线时长">
-                    {formatDuration(item.onlineMinutes)}
-                  </span>
-                  </div>
-                ))}
-              </div>
-            </section>
+            <CheckInTimeDistribution
+              range={range}
+              onRangeChange={setRange}
+              data={checkInPanel.statusSeries.slice(-range)}
+            />
+          </div>
         </div>
       )}
     </section>

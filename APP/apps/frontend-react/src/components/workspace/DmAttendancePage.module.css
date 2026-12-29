@@ -1,0 +1,474 @@
+.attendancePage {
+  container: attendance / inline-size;
+  align-content: start;
+  font-variant-numeric: tabular-nums;
+  --quiet: color-mix(in srgb, var(--text-dim) 18%, transparent);
+}
+.boardMain,
+.today,
+.attendanceSecondaryCharts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.boardMain {
+  width: min(100%, 1220px);
+  margin-inline: auto;
+}
+@container attendance (min-width: 660px) {
+  .today {
+    grid-template-columns: minmax(328px, 0.93fr) minmax(0, 1.07fr);
+  }
+}
+.panelCard {
+  min-width: 0;
+  padding: 20px clamp(16px, 2.3cqi, 28px);
+  border-radius: 22px;
+  background: var(--inbox-card);
+}
+.panelCardHeader,
+.panelCardHeader h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panelCardHeader {
+  justify-content: space-between;
+  min-height: 34px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.panelCardHeader h3 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.panelCardHeader svg {
+  width: 21px;
+  height: 21px;
+  color: var(--ws-link);
+  stroke-width: 1.9;
+}
+.attendanceSecondaryCharts .panelCard:first-child svg {
+  color: var(--receipt-read);
+}
+.checkInActionButton {
+  background: #006fd6;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0 15px;
+  min-height: 34px;
+  border: 0;
+  cursor: pointer;
+}
+.checkInActionButton:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.checkInActionButton:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.heroSummaryMatrix {
+  display: grid;
+  grid-template-columns: 0.75fr repeat(3, minmax(0, 1fr));
+  align-items: center;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-dim);
+  row-gap: 14px;
+  white-space: nowrap;
+}
+.heroSummaryMatrix b,
+.status {
+  text-align: left;
+}
+.status[data-active='true'] {
+  color: var(--receipt-read);
+}
+.heroSummaryMatrix b {
+  color: var(--text-soft);
+  font-weight: 500;
+  font-size: 14px;
+}
+.heroSummaryMatrix strong {
+  font-weight: 550;
+  color: var(--text-soft);
+  font-size: clamp(13px, 1.6cqi, 16px);
+}
+.heroSummaryMatrix strong:nth-child(4n + 2) {
+  font-weight: 650;
+  color: var(--receipt-read);
+  font-size: clamp(15px, 2.1cqi, 22px);
+  letter-spacing: -0.03em;
+}
+.heroSummaryMatrix strong:nth-child(10) {
+  color: var(--ws-link);
+}
+.activeDays {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.activeDays strong {
+  color: var(--text-strong);
+  font-size: 17px;
+}
+.rangeTabs {
+  display: flex;
+  border-radius: 10px;
+  background: var(--quiet);
+  padding: 3px;
+}
+.rangeTab {
+  background: none;
+  color: var(--text-soft);
+  min-height: 27px;
+  padding: 0 14px;
+  font-weight: 550;
+  font-size: 12px;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.rangeTab[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--text-strong) 14%, var(--inbox-card));
+  color: var(--text-strong);
+  box-shadow: 0 1px 4px #0002;
+}
+.timelineShell {
+  display: grid;
+  gap: 8px;
+  padding-top: 38px;
+}
+.timelineTrack {
+  position: relative;
+  height: 18px;
+}
+.timelineTrackSurface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--quiet);
+}
+.timelineSegment {
+  position: absolute;
+  inset-block: 0;
+}
+.timelineMarker {
+  display: inline-flex;
+  gap: 7px;
+  align-items: baseline;
+  vertical-align: top;
+  margin-right: 22px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.timelineMarker span,
+.timelineMarker strong {
+  position: relative;
+  top: -39px;
+}
+.timelineMarker strong {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.timelineMarker i {
+  position: absolute;
+  inset-block: -3px;
+  width: 3px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  background: var(--ws-link);
+  box-shadow: 0 0 0 1px var(--inbox-card);
+}
+.timelineClockedRange {
+  position: absolute;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  background: var(--ws-link);
+  pointer-events: none;
+}
+.timelineOnline {
+  background: var(--receipt-read);
+}
+.timelineDnd {
+  background: #d49e52;
+}
+.timelineOffline {
+  background: var(--quiet);
+}
+.timelineLegend {
+  margin-top: 5px;
+}
+.heatmapLegend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.heatmapLegendNote {
+  margin-left: auto;
+}
+.heatmapLegendSwatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.heatCellLevel0 {
+  background: var(--quiet);
+}
+.heatCellLevel1 {
+  background: color-mix(in srgb, var(--receipt-read) 32%, var(--inbox-card));
+}
+.heatCellLevel2 {
+  background: color-mix(in srgb, var(--receipt-read) 54%, var(--inbox-card));
+}
+.heatCellLevel3 {
+  background: color-mix(in srgb, var(--receipt-read) 78%, var(--inbox-card));
+}
+.heatCellLevel4 {
+  background: var(--receipt-read);
+}
+.timeDistributionAxis,
+.timeDistributionRow {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 118px;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 0;
+}
+
+.timeDistributionAxis {
+  border-bottom: 1px solid var(--line-subtle);
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.timeDistributionAxisTicks {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+}
+
+.timeDistributionRow {
+  min-height: 42px;
+  border-bottom: 1px solid var(--line-subtle);
+  font-size: 13px;
+}
+
+.timeDistributionRow:last-child {
+  border-bottom: 0;
+}
+
+.timeDistributionDate {
+  color: var(--text-soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeDistributionTrack {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--quiet);
+}
+
+.timeDistributionSpan {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ws-link) 65%, transparent);
+}
+
+.timeDistributionCheckIn,
+.timeDistributionCheckOut {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+}
+
+.timeDistributionCheckIn {
+  border-radius: 50%;
+  background: var(--ws-link);
+}
+
+.timeDistributionCheckOut {
+  border-radius: 2px;
+  background: var(--ws-link);
+}
+
+.timeDistributionTimes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  text-align: right;
+  gap: 8px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.timeDistributionTimes strong {
+  color: var(--text-soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.heatmapShell {
+  /* Open on recent weeks without reversing the dates inside the chart. */
+  direction: rtl;
+  overflow-x: auto;
+  padding: 8px 0 10px;
+  border-radius: 10px;
+}
+
+.heatmapGrid {
+  direction: ltr;
+  display: grid;
+  width: max(100%, 644px);
+  grid-template-rows: 16px repeat(7, auto);
+  gap: 2px;
+}
+@container attendance (min-width: 800px) {
+  .heatmapGrid {
+    gap: 3px;
+  }
+}
+
+.heatmapMonthLabel,
+.heatmapWeekdayLabel {
+  color: var(--text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.heatmapWeekdayLabel {
+  position: sticky;
+  left: 0;
+  display: grid;
+  align-items: center;
+  background: var(--inbox-card);
+}
+
+.heatmapCell {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 23%;
+  cursor: pointer;
+}
+
+.heatmapCell:focus-visible {
+  outline: 2px solid #a5d6ff;
+  outline-offset: 1px;
+}
+
+.heatmapTooltip {
+  composes: popover from './WorkspaceAppearance.module.css';
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  gap: 3px;
+  width: 216px;
+  padding: 9px 11px;
+  font-size: 11px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.heatmapTooltip strong {
+  margin-bottom: 2px;
+  font-size: 12px;
+}
+.timelineTicks,
+.timelineLegend {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.timelineLegend {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.timelineLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendSwatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+@container attendance (max-width: 580px) {
+  .timeDistributionAxis,
+  .timeDistributionRow {
+    grid-template-columns: 42px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .timeDistributionAxis .timeDistributionTimes {
+    display: none;
+  }
+  .timeDistributionRow .timeDistributionTimes {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+  }
+  .timeDistributionTimes strong::before {
+    content: attr(data-label) ' ';
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+  .heatmapLegendNote {
+    flex-basis: 100%;
+    margin: 6px 0 0;
+  }
+  .rangeTab {
+    padding: 0 10px;
+  }
+  .boardMain,
+  .today,
+  .attendanceSecondaryCharts {
+    gap: 12px;
+  }
+  .panelCard {
+    padding: 16px;
+  }
+}
+@container attendance (max-width:340px) {
+  .heroSummaryMatrix strong {
+    font-size: 11px;
+  }
+  .heroSummaryMatrix strong:nth-child(4n + 2) {
+    font-size: 13px;
+  }
+  .heroSummaryMatrix {
+    font-size: 11px;
+  }
+  .timelineMarker {
+    margin-right: 12px;
+  }
+  .panelCardHeader h3 {
+    font-size: 15px;
+  }
+  .rangeTab {
+    padding: 0 7px;
+  }
+}

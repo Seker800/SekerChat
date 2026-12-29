@@ -965,7 +965,9 @@ test.describe('review web smoke', () => {
     await expect(secondaryCharts).toBeVisible();
     const distributionList = page.getByTestId('time-distribution-list');
     const heatmapGrid = page.getByRole('group', { name: '过去一年综合活跃强度图' });
-    await expect(page.getByRole('heading', { name: '过去一年有 365 天活跃' })).toBeVisible();
+    await expect(secondaryCharts.getByRole('heading', { name: '全年活跃' })).toBeVisible();
+    await expect(secondaryCharts).toContainText('过去一年有 365 天活跃');
+    await expect(page.getByText('最近 7 天出勤记录')).toHaveCount(0);
     expect(await heatmapGrid.getByRole('button').count()).toBe(365);
     await heatmapGrid.getByRole('button').nth(180).hover();
     await expect(page.getByRole('tooltip')).toContainText('综合平均：');
@@ -974,6 +976,11 @@ test.describe('review web smoke', () => {
 
     for (const width of [1440, 1080, 960]) {
       await page.setViewportSize({ width, height: 960 });
+      const today = await page.getByTestId('attendance-today').evaluate((node) => {
+        const [summary, timeline] = Array.from(node.children, card => card.getBoundingClientRect());
+        return { sameRow: summary.top === timeline.top, overflow: node.scrollWidth > node.clientWidth };
+      });
+      expect(today).toEqual({ sameRow: width >= 1080, overflow: false });
       const metrics = await secondaryCharts.evaluate((node) => {
         const [heatmapCard, distributionCard] = Array.from(node.children) as HTMLElement[];
         const heatmapRect = heatmapCard.getBoundingClientRect();
@@ -994,7 +1001,7 @@ test.describe('review web smoke', () => {
       expect(await distributionList.evaluate((node) => node.scrollHeight)).toBe(
         await distributionList.evaluate((node) => node.clientHeight),
       );
-      if (width === 1440) {
+      if (width >= 1080) {
         const graphWidth = await heatmapGrid.evaluate((node) => node.getBoundingClientRect().width);
         const containerWidth = await heatmapGrid.locator('..').evaluate((node) => node.clientWidth);
         expect(Math.abs(graphWidth - containerWidth)).toBeLessThanOrEqual(1);
@@ -1045,7 +1052,7 @@ test.describe('review web smoke', () => {
     await page.getByTestId('dm-attendance-page').evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
-    await page.screenshot({ path: 'test-results/attendance-narrow-records.png', animations: 'disabled' });
+    await page.screenshot({ path: 'test-results/attendance-narrow-rhythm.png', animations: 'disabled' });
   });
 });
 

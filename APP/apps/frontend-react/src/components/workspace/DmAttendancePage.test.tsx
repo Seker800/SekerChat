@@ -84,8 +84,10 @@ describe('DmAttendancePage', () => {
     const secondaryCharts = await screen.findByTestId('attendance-secondary-charts');
     expect(screen.queryByRole('tab', { name: '我的月报' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '打卡/在线时长趋势' })).not.toBeInTheDocument();
-    expect(secondaryCharts).toContainElement(screen.getByRole('heading', { name: '过去一年有 1 天活跃' }));
-    expect(secondaryCharts).toContainElement(screen.getByRole('heading', { name: '签到 / 签退时间分布' }));
+    expect(secondaryCharts).toContainElement(screen.getByRole('heading', { name: '全年活跃' }));
+    expect(secondaryCharts).toContainElement(screen.getByRole('heading', { name: '打卡节奏' }));
+    expect(secondaryCharts).toHaveTextContent('过去一年有 1 天活跃');
+    expect(screen.queryByText('最近 7 天出勤记录')).not.toBeInTheDocument();
     expect(secondaryCharts.children).toHaveLength(2);
     expect(fetchOwnCheckInPanel).toHaveBeenCalledWith('token', 365);
     const day = screen.getByRole('button', { name: /2026-08-11，综合平均 1h 45m，打卡 2h 00m，非免打扰在线 1h 30m/ });
@@ -95,7 +97,7 @@ describe('DmAttendancePage', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('非免打扰在线：1h 30m');
   });
 
-  it('在签到与签退之间绘制连接并把两个气泡标记放在时间轴上', async () => {
+  it('在签到与签退之间绘制连接并在时间轴上方显示两个时刻', async () => {
     renderPage();
 
     const connector = await screen.findByTestId('timeline-checkin-checkout-connection');
