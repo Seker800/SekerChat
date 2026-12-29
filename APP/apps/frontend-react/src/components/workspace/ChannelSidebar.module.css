@@ -101,31 +101,8 @@
 }
 
 .groupRow:has(> .currentThreadMeta) {
-  padding: 11px 13px 11px 43px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: 48px;
-  column-gap: 10px;
+  padding: 10px 13px;
   border-radius: 12px;
-}
-.groupRow:has(> .currentThreadMeta)::before {
-  content: '#';
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  color: var(--text-muted);
-  border-radius: 10px;
-  font-size: 17px;
-}
-.groupRowActive:has(> .currentThreadMeta)::before {
-  background: var(--ws-server-selection);
-  color: white;
 }
 .groupRow:hover {
   background: var(--bg-channel-hover);
@@ -304,23 +281,13 @@
   box-shadow: 0 0 0 2px var(--bg-secondary);
 }
 
-/* Server channel row: badge fixed at top-right */
 .groupRow > .unreadBadge {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 10px;
   right: 12px;
-  flex-shrink: unset;
 }
-
-.groupRow:has(> .unreadBadge) { padding-right: 46px; }
-.groupRow .groupName { font-size: 14px; font-weight: 550; }
-.groupRow > .currentThreadMeta {
-  margin: 0;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
+.groupRow:has(> .unreadBadge) .groupRowHeader { padding-right: 38px; }
+.groupRow .groupName { font-size: 14px; font-weight: 600; }
 .groupRow > .currentThreadMeta:empty { display: none; }
 .groupRow .statusBadge { font-size: 12px; }
 
@@ -561,7 +528,7 @@
   color: var(--text-strong);
 }
 
-@media (max-width: 880px) {
+@media (width < 580px) {
   .closeButton {
     display: inline-flex;
     align-items: center;

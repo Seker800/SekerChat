@@ -81,7 +81,7 @@ async function installServerVisibilityApp(
   });
 
   await page.reload();
-  await page.getByRole('button', { name: '展开 Server 操作' }).click();
+  await page.getByRole('button', { name: '管理服务器' }).click();
 }
 
 test('SUPER_ADMIN can hide an unjoined Server from the rail', async ({ page }) => {
@@ -99,6 +99,7 @@ test('SUPER_ADMIN can hide an unjoined Server from the rail', async ({ page }) =
   await expect(dialog).toContainText('隐藏后它将从所有列表、搜索和发现中消失');
   await dialog.getByRole('button', { name: '隐藏', exact: true }).click();
 
+  await page.getByTestId('server-management-toggle').click();
   await expect(page.getByTitle('外部项目 · 未加入')).toHaveCount(0);
   await expect(page.getByTitle('归档项目 · 已归档')).toBeVisible();
   expect(hideCalls).toEqual([{ serverId: unjoinedServer.id, payload: { hidden: true } }]);

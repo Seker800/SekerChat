@@ -3,7 +3,7 @@ import { installAuthenticatedApp } from './fixtures/app-fixture';
 
 test.describe('workspace sidebar responsive behavior', () => {
   test('collapses the sidebar on narrow screens and allows manual reopen', async ({ page }) => {
-    await page.setViewportSize({ width: 840, height: 1024 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await installAuthenticatedApp(page);
     await page.goto('/groups/group-1');
 
@@ -33,6 +33,43 @@ test.describe('workspace sidebar responsive behavior', () => {
     await page.reload();
     await expect(page.getByTestId('members-surface')).toBeVisible();
     await expect(page.locator('#channel-overview')).toBeHidden();
+  });
+
+  test('uses available chat width and opens server management without moving the rail', async ({ page }) => {
+    await installAuthenticatedApp(page);
+    await page.goto('/groups/group-1');
+    const sidebar = page.getByTestId('groups-sidebar');
+    const toggle = page.getByTestId('server-management-toggle');
+    const server = page.getByTestId('server-rail-category').first();
+    const panel = page.getByTestId('open-info-sidebar-button');
+    await expect(server).toBeVisible();
+    for (const width of [1280, 1080, 880, 840, 760, 680, 580, 579, 390]) {
+      await page.setViewportSize({ width, height: 840 });
+      await expect(page.getByTestId('sidebar-toggle-button')).toHaveCount(width < 580 ? 1 : 0);
+      if (width >= 580) await expect(sidebar).toBeVisible();
+      else await expect(sidebar).toBeHidden();
+      await expect(panel).toBeInViewport();
+      const header = page.locator('header:has(#channel-overview)');
+      const layout = await header.evaluate((node) => {
+        const roster = node.querySelector('[data-testid="members-surface"]')!.getBoundingClientRect();
+        const control = node.querySelector('[data-testid="open-info-sidebar-button"]')!.getBoundingClientRect();
+        return { overflow: node.scrollWidth - node.clientWidth, sameLine: roster.top < control.bottom };
+      });
+      expect(layout.overflow).toBeLessThan(2);
+      if (width >= 680) expect(layout.sameLine).toBe(true);
+    }
+    await page.setViewportSize({ width: 840, height: 840 });
+    await expect(sidebar).toBeVisible();
+    const initial = await server.boundingBox();
+    await toggle.click();
+    await expect(page.locator('#server-rail-actions')).toBeVisible();
+    expect(await server.boundingBox()).toEqual(initial);
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+    await expect(page.locator('#server-rail-actions')).toBeHidden();
+    await toggle.click();
+    await panel.click();
+    await expect(page.locator('#server-rail-actions')).toBeHidden();
   });
 
   test('uses dark by default and remembers appearance and overview across servers', async ({ page }) => {

@@ -141,7 +141,7 @@ test('ADMIN discovers unjoined and archived servers from the server rail', async
   });
 
   await page.reload();
-  await page.getByRole('button', { name: '展开 Server 操作' }).click();
+  await page.getByRole('button', { name: '管理服务器' }).click();
 
   await expect(page.getByText('未加入', { exact: true })).toBeVisible();
   await expect(page.getByText('已归档', { exact: true })).toBeVisible();
@@ -165,6 +165,7 @@ test('ADMIN discovers unjoined and archived servers from the server rail', async
   await expect(page.locator('textarea').first()).toBeVisible();
   await page.screenshot({ path: 'test-results/admin-server-joined.png', fullPage: true });
 
+  await page.getByTestId('server-management-toggle').click();
   await page.getByTitle('归档项目 · 已归档').click();
   await expect(page).toHaveURL(/\/groups\/remote-archived$/);
   await expect(

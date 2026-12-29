@@ -64,7 +64,7 @@ test.describe('review web smoke', () => {
   });
 
   test('opens the new Server dialog from the collapsed Server actions', async ({ page }) => {
-    await page.getByRole('button', { name: '展开 Server 操作' }).click();
+    await page.getByRole('button', { name: '管理服务器' }).click();
 
     const createServerButton = page.getByRole('button', { name: '新建 Server' });
     await expect(createServerButton).toBeVisible();
@@ -462,7 +462,7 @@ test.describe('review web smoke', () => {
     page,
   }) => {
     await page.goto('/dm/__dm_subscription__');
-    await page.getByRole('button', { name: '管理' }).click();
+    await page.getByRole('button', { name: '管理', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: '内容管理' })).toBeVisible();
     await expect(page.getByRole('button', { name: '编辑 SekerChat Desktop 1.0' })).toBeVisible();

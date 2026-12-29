@@ -1,5 +1,5 @@
-import { IconChevronDown, IconLayoutDashboard, IconUserPlus } from '@tabler/icons-react';
-import { useCallback, useRef, useState } from 'react';
+import { IconLayoutBottombar, IconUserPlus } from '@tabler/icons-react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import { createOrGetDM } from '../../lib/dm-api';
@@ -26,6 +26,7 @@ interface RightSidebarProps {
   group: GroupResponse;
   currentUserId: string;
   accessToken?: string;
+  notificationControl?: ReactNode;
   onToggle: () => void;
   isOpen: boolean;
   isArtifactDropActive?: boolean;
@@ -52,6 +53,7 @@ export function RightSidebar({
   group,
   currentUserId,
   accessToken,
+  notificationControl,
   onToggle,
   isOpen,
   isArtifactDropActive = false,
@@ -205,63 +207,65 @@ export function RightSidebar({
           aria-controls="channel-overview"
           onClick={onToggle}
         >
-          <IconLayoutDashboard size={16} aria-hidden />
-          {t('rightSidebar.overviewShort')}
-          <IconChevronDown size={14} aria-hidden />
+          <IconLayoutBottombar size={18} stroke={1.7} aria-hidden />
+          <span>{t('rightSidebar.overviewShort')}</span>
         </button>
       )}
-      <div className={styles.roster} data-dm={group.isDM} data-testid="members-surface">
-        {!isMember &&
-        !group.isDM &&
-        canJoinAnyGroup &&
-        (!group.archivedAt || currentUserRole === 'SUPER_ADMIN') ? (
-          <button
-            className={styles.joinBtn}
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onJoinGroup?.();
-            }}
-          >
-            {t('rightSidebar.join')}
-          </button>
-        ) : null}
+      <div className={styles.endTools}>
+        <div className={styles.roster} data-dm={group.isDM} data-testid="members-surface">
+          {!isMember &&
+          !group.isDM &&
+          canJoinAnyGroup &&
+          (!group.archivedAt || currentUserRole === 'SUPER_ADMIN') ? (
+            <button
+              className={styles.joinBtn}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onJoinGroup?.();
+              }}
+            >
+              {t('rightSidebar.join')}
+            </button>
+          ) : null}
 
-        <div ref={scrollRef} className={styles.content} aria-label={t('rightSidebar.members')}>
-          <ChannelMembers
-            key={group.id}
-            scrollRef={scrollRef}
-            members={group.members}
-            currentUserId={currentUserId}
-            accessToken={resolvedAccessToken}
-            canRemove={canRemove}
-            pendingDmUserId={pendingDmUserId}
-            onMenu={setMenuState}
-            onStartDM={startDM}
-            onLeaveGroup={onLeaveGroup}
-            onRequestRemoveMember={onRequestRemoveMember}
-          />
+          <div ref={scrollRef} className={styles.content} aria-label={t('rightSidebar.members')}>
+            <ChannelMembers
+              key={group.id}
+              scrollRef={scrollRef}
+              members={group.members}
+              currentUserId={currentUserId}
+              accessToken={resolvedAccessToken}
+              canRemove={canRemove}
+              pendingDmUserId={pendingDmUserId}
+              onMenu={setMenuState}
+              onStartDM={startDM}
+              onLeaveGroup={onLeaveGroup}
+              onRequestRemoveMember={onRequestRemoveMember}
+            />
+          </div>
+          {!group.isDM && isMember && hasSystemPermission(rp, currentUserRole, 'invite_members') ? (
+            <button
+              className={styles.invite}
+              data-testid="invite-members-button"
+              type="button"
+              onClick={(e) => {
+                onRequestInvitableUsers?.();
+                const rect = e.currentTarget.getBoundingClientRect();
+                setInviteAnchor({ x: rect.right, y: rect.bottom });
+              }}
+              title={
+                isInvitableUsersRefreshing
+                  ? t('rightSidebar.inviteRefreshing')
+                  : t('rightSidebar.invite')
+              }
+            >
+              <span>{isInvitableUsersRefreshing ? '…' : <IconUserPlus size={17} aria-hidden />}</span>
+              {t('rightSidebar.inviteShort')}
+            </button>
+          ) : null}
         </div>
-        {!group.isDM && isMember && hasSystemPermission(rp, currentUserRole, 'invite_members') ? (
-          <button
-            className={styles.invite}
-            data-testid="invite-members-button"
-            type="button"
-            onClick={(e) => {
-              onRequestInvitableUsers?.();
-              const rect = e.currentTarget.getBoundingClientRect();
-              setInviteAnchor({ x: rect.right, y: rect.bottom });
-            }}
-            title={
-              isInvitableUsersRefreshing
-                ? t('rightSidebar.inviteRefreshing')
-                : t('rightSidebar.invite')
-            }
-          >
-            <span>{isInvitableUsersRefreshing ? '…' : <IconUserPlus size={17} aria-hidden />}</span>
-            {t('rightSidebar.inviteShort')}
-          </button>
-        ) : null}
+        {notificationControl}
       </div>
       {!group.isDM ? (
         <>

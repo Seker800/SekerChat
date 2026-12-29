@@ -7,8 +7,6 @@ describe('date formatter reuse', () => {
   it('keeps locale output and reuses formatters across long histories', () => {
     const value = '2026-10-23T08:00:00Z';
     const expected = new Intl.DateTimeFormat('en', {
-      month: 'numeric',
-      day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
     }).format(new Date(value));

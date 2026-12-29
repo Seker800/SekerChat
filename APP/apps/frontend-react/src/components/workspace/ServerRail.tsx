@@ -1,6 +1,6 @@
-import { IconDots } from '@tabler/icons-react';
+import { IconDots, IconPlus, IconCheck } from '@tabler/icons-react';
 import { UnreadBadge } from './UnreadBadge';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Avatar } from '../shared/Avatar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { useSecondaryClickGuard } from './useSecondaryClickGuard';
@@ -49,12 +49,35 @@ export function ServerRail({
     x: number;
     y: number;
   } | null>(null);
-  const railRef = useRef<HTMLDivElement>(null);
+  const managementRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const [serverActionsExpanded, setServerActionsExpanded] = useState(false);
   const { markSecondaryClick, shouldSuppressClick } = useSecondaryClickGuard();
   const handleCloseMenu = useCallback(() => {
     setMenuState(null);
   }, []);
+
+  useEffect(() => {
+    if (!serverActionsExpanded || menuState) return;
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !managementRef.current?.contains(event.target)) {
+        setServerActionsExpanded(false);
+      }
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setServerActionsExpanded(false);
+      toggleRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', onEscape);
+    };
+  }, [serverActionsExpanded, menuState]);
 
   const menuItems: ContextMenuItem[] = menuState
     ? [
@@ -88,48 +111,34 @@ export function ServerRail({
 
   return (
     <aside className={styles.rail}>
-      <button
-        className={styles.actionsToggle}
-        type="button"
-        data-testid="server-management-toggle"
-        aria-controls="server-rail-actions"
-        aria-expanded={serverActionsExpanded}
-        aria-label={
-          serverActionsExpanded ? t('serverRail.collapseActions') : t('serverRail.expandActions')
-        }
-        onClick={() => {
-          if (railRef.current) railRef.current.scrollTop = 0;
-          setServerActionsExpanded((expanded) => !expanded);
-        }}
-        title={
-          serverActionsExpanded ? t('serverRail.collapseActions') : t('serverRail.expandActions')
-        }
-      >
-        <IconDots size={18} aria-hidden />
-      </button>
-      <div ref={railRef} className={styles.railMain}>
+      <div ref={managementRef}>
+        <button
+          ref={toggleRef}
+          className={styles.actionsToggle}
+          type="button"
+          data-testid="server-management-toggle"
+          aria-controls="server-rail-actions"
+          aria-expanded={serverActionsExpanded}
+          aria-label={t('serverRail.manageServers')}
+          onClick={() => setServerActionsExpanded((expanded) => !expanded)}
+          title={t('serverRail.manageServers')}
+        >
+          <IconDots size={18} aria-hidden />
+        </button>
         {serverActionsExpanded ? (
-          <div id="server-rail-actions" className={styles.archiveList}>
+          <div id="server-rail-actions" className={styles.managementPanel} role="group" aria-label={t('serverRail.title')}>
             <button
               className={styles.addButton}
               type="button"
               aria-label={t('serverRail.create')}
               title={canCreateServers ? t('serverRail.create') : t('serverRail.noCreatePermission')}
               disabled={!canCreateServers}
-              onClick={onOpenCreateServer}
+              onClick={() => {
+                setServerActionsExpanded(false);
+                onOpenCreateServer();
+              }}
             >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
+              <IconPlus size={19} aria-hidden />
               {t('serverRail.create')}
             </button>
             {[
@@ -156,6 +165,7 @@ export function ServerRail({
                         event.stopPropagation();
                         return;
                       }
+                      setServerActionsExpanded(false);
                       onSelect(server.id);
                     }}
                     onContextMenu={(event) => {
@@ -168,16 +178,19 @@ export function ServerRail({
                     <Avatar
                       avatarUrl={server.avatarUrl}
                       name={server.name}
-                      size={32}
+                      size={26}
                       accessToken={accessToken}
                     />
                     <span className={styles.title}>{server.name}</span>
+                    {!isDMMode && server.id === selectedServerId && <IconCheck size={16} aria-hidden />}
                   </button>
                 ))}
               </div>
             ) : null)}
           </div>
         ) : null}
+      </div>
+      <div className={styles.railMain}>
         <button
           className={`${styles.home} ${isDMMode ? styles.buttonActive : ''}`}
           type="button"

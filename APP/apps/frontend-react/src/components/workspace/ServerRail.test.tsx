@@ -79,10 +79,10 @@ describe('ServerRail', () => {
 
     expect(screen.queryByRole('button', { name: '新建 Server' })).not.toBeInTheDocument();
 
-    const toggle = screen.getByRole('button', { name: '展开 Server 操作' });
+    const toggle = screen.getByRole('button', { name: '管理服务器' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: '收起 Server 操作' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: '管理服务器' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -94,7 +94,7 @@ describe('ServerRail', () => {
   it('disables the create-server action when the user cannot create servers', () => {
     renderServerRail({ canCreateServers: false });
 
-    fireEvent.click(screen.getByRole('button', { name: '展开 Server 操作' }));
+    fireEvent.click(screen.getByRole('button', { name: '管理服务器' }));
 
     expect(screen.getByRole('button', { name: '新建 Server' })).toBeDisabled();
   });
@@ -207,7 +207,7 @@ describe('ServerRail', () => {
       onSelect,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '展开 Server 操作' }));
+    fireEvent.click(screen.getByRole('button', { name: '管理服务器' }));
     expect(screen.getByText('未加入')).toBeInTheDocument();
     fireEvent.click(screen.getByTitle('外部项目 · 未加入'));
 
@@ -229,7 +229,7 @@ describe('ServerRail', () => {
       ],
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '展开 Server 操作' }));
+    fireEvent.click(screen.getByRole('button', { name: '管理服务器' }));
     fireEvent.contextMenu(screen.getByTitle('外部项目 · 未加入'));
 
     expect(screen.getByRole('menuitem', { name: '打开 server 设置' })).toBeDisabled();
@@ -267,7 +267,7 @@ describe('ServerRail', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '隐藏 Server' }));
     expect(onHideServer).toHaveBeenCalledWith(expect.objectContaining({ id: 'server-1' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '展开 Server 操作' }));
+    fireEvent.click(screen.getByRole('button', { name: '管理服务器' }));
     fireEvent.contextMenu(screen.getByTitle('外部项目 · 未加入'));
     fireEvent.click(screen.getByRole('menuitem', { name: '隐藏 Server' }));
     expect(onHideServer).toHaveBeenCalledWith(expect.objectContaining({ id: 'server-unjoined' }));
@@ -310,7 +310,7 @@ describe('ServerRail', () => {
       ],
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '展开 Server 操作' }));
+    fireEvent.click(screen.getByRole('button', { name: '管理服务器' }));
 
     fireEvent.contextMenu(screen.getByTitle('未分类 · 未加入'));
     expect(screen.queryByRole('menuitem', { name: '隐藏 Server' })).not.toBeInTheDocument();

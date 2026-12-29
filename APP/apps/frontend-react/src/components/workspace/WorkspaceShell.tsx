@@ -570,6 +570,13 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                 <RightSidebar
                   group={model.selectedGroup}
                   currentUserId={currentUser.id}
+                  notificationControl={!model.selectedGroup.isDM && model.isSelectedGroupMember ? (
+                    <GroupMuteButton
+                      key={model.selectedGroupId}
+                      group={model.selectedGroup}
+                      onError={model.showErrorNotice}
+                    />
+                  ) : null}
                   onToggle={toggleOverview}
                   isOpen={overviewOpen}
                   isArtifactDropActive={isFileDragActive}
@@ -596,17 +603,6 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                   currentUserRole={currentUser.role}
                 />
               ) : null}
-              <div className={styles.headerActions}>
-                {model.selectedGroup &&
-                !model.selectedGroup.isDM &&
-                model.isSelectedGroupMember ? (
-                  <GroupMuteButton
-                    key={model.selectedGroupId}
-                    group={model.selectedGroup}
-                    onError={model.showErrorNotice}
-                  />
-                ) : null}
-              </div>
               {devHeaderControls}
             </header>
             <div

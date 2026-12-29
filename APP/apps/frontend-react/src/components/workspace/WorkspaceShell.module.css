@@ -3,12 +3,15 @@
   height: 100dvh;
   height: calc(var(--vh, 1dvh) * 100);
   display: grid;
-  grid-template-columns: clamp(338px, 29vw, 428px) minmax(0, 1fr);
+  grid-template-columns: clamp(260px, 32vw, 338px) minmax(0, 1fr);
   background: #242529;
   position: relative;
   overflow: hidden;
 }
 
+@media (min-width: 1166px) {
+  .shell { grid-template-columns: min(29vw, 428px) minmax(0, 1fr); }
+}
 .shell[data-theme="light"] { background: #fff; }
 
 .navigation {
@@ -48,15 +51,14 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 26px;
+  gap: 8px;
+  padding: 10px 22px;
   min-width: 0;
   max-height: 48dvh;
   overflow-y: auto;
   border-bottom: 1px solid var(--line-subtle);
 }
-.chatHeader .headerTitle { flex: 0 1 auto; max-width: 52%; }
-.chatHeader .headerActions:empty { display: none; }
+.chatHeader .headerTitle { flex: 1 1 88px; max-width: max-content; }
 .chatHeader .channelName {
   font-size: 20px;
   line-height: 1.28;
@@ -68,19 +70,21 @@
 }
 .chatHeader .channelMeta { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chatHeader .localDevControls { flex-basis: 100%; flex-wrap: wrap; }
-@media (max-width: 760px) {
-  .chatHeader { max-height: 63dvh; }
-}
-@media (max-width: 1080px) {
-  .chatHeader { padding: 10px 14px; gap: 8px; }
+/* Fit the toolbar to the conversation pane, including after the drawer opens. */
+@container chat (width < 760px) {
+  .chatHeader { padding: 8px 12px; gap: 6px; }
   .chatHeader .channelName { font-size: 16px; }
-  .chatHeader .headerTitle { max-width: calc(100% - 210px); flex: 1 1 64px; }
+}
+@container chat (width < 570px) {
+  .chatHeader { padding: 6px 10px; gap: 4px; max-height: 63dvh; }
+  .chatHeader .headerTitle { flex-basis: 70px; }
 }
 .shell > * {
   min-height: 0;
 }
 
 .mainColumn {
+  container: chat / inline-size;
   min-width: 0;
   min-height: 0;
   display: grid;
@@ -1228,7 +1232,7 @@
   color: #ffc5c8;
 }
 
-@media (max-width: 880px) {
+@media (width < 580px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -1262,6 +1266,8 @@
     transition: opacity 180ms ease;
   }
 
+}
+@media (max-width: 880px) {
   .headerStatus {
     display: none;
   }
