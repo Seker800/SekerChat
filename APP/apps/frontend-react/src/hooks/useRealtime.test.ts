@@ -330,6 +330,42 @@ describe('useRealtime', () => {
     });
   });
 
+  it('does not read sequences or refresh the cache for history without receipts', () => {
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+    const client = new QueryClient();
+    const key = ['messages', 'group-1'];
+    let reads = 0;
+    const items = Array.from({ length: 1000 }, (_, i) => ({
+      ...message,
+      id: String(i),
+      get eventSequence() {
+        reads++;
+        return String(i);
+      },
+    }));
+    client.setQueryData(key, { groupId: 'group-1', items }, { updatedAt: 1 });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    renderHook(() => useRealtime('access-token', 'group-1', 'user-1'), { wrapper });
+    reads = 0;
+    act(() => {
+      MockWebSocket.instances[0]?.dispatchEvent(
+        new MessageEvent('message', {
+          data: JSON.stringify({
+            eventVersion: 1,
+            eventId: 'read-cursor:group-1:user-2:1000',
+            type: 'message.read-cursor.changed.v1',
+            groupId: 'group-1',
+            occurredAt: '2026-08-12T10:00:00.000Z',
+            payload: { userId: 'user-2', lastReadEventSequence: '1000' },
+          }),
+        }),
+      );
+    });
+    expect(reads).toBe(0);
+    expect(client.getQueryState(key)?.dataUpdatedAt).toBe(1);
+  });
+
   it('patches cached read receipts without refetching messages', () => {
     globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

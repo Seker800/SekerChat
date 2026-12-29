@@ -187,3 +187,61 @@ it('keeps history boundaries immutable and reconciles a replay with a changed se
     msg('1', '3'),
   ]);
 });
+
+it('keeps a newer revocation when the original send confirmation arrives late', () => {
+  const local = { ...msg('pending', '1'), isSending: true, clientKey: 'render' };
+  const revoked = { ...msg('server', '1'), revokedAt: '2026-12-29T00:00:01Z', text: null };
+  const current = { groupId: 'a', items: [revoked, local] };
+  const next = confirmTimelineMessage(current, 'a', local.id, msg('server', '1'));
+  expect(next.items).toEqual([{ ...revoked, clientKey: 'render' }]);
+});
+
+it('patches an edit without sorting unrelated messages or undoing a revocation', () => {
+  let reads = 0;
+  const items = Array.from({ length: 1000 }, (_, i) => ({
+    ...msg(String(i), String(i)),
+    get eventSequence() {
+      reads++;
+      return String(i);
+    },
+  }));
+  const current = { groupId: 'a', items };
+  const revoked = { ...msg('400', '400'), revokedAt: '2026-12-29T00:00:01Z', text: null };
+  const next = patchTimelineMessage(current, 'a', revoked);
+  expect(reads).toBeLessThan(10);
+  expect(next?.items[400]).toBe(revoked);
+  expect(next?.items[399]).toBe(items[399]);
+  expect(current.items[400]?.text).toBe('400');
+  expect(patchTimelineMessage(next, 'a', msg('400', '400'))).toBe(next);
+});
+
+it('reconciles a long reconnect gap once and keeps the newest overlap and HTTP boundary', async () => {
+  let reads = 0;
+  const current = { groupId: 'a', items: [msg('1', '1')], nextCursor: 'old' };
+  const next = await refreshMessageTimeline(
+    async (cursor = '200') => {
+      const n = Number(cursor);
+      return {
+        groupId: 'a',
+        items: [
+          {
+            ...msg(String(n - 1), String(n - 1)),
+            text: 'newer page',
+            get eventSequence() {
+              reads++;
+              return String(n - 1);
+            },
+          },
+          msg(cursor, cursor),
+        ],
+        nextCursor: String(n - 1),
+      };
+    },
+    () => current,
+  );
+  expect(reads).toBeLessThan(2000);
+  expect(next.items).toHaveLength(200);
+  expect(next.items[50]?.text).toBe('newer page');
+  expect(next.latestReadMessageId).toBe('200');
+  expect(next.nextCursor).toBe('old');
+});

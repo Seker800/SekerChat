@@ -34,6 +34,26 @@ interface MergeOptions {
   preserveReceipt?: boolean;
 }
 
+function reconcileMessage(
+  existing: MessageResponse,
+  incoming: MessageResponse,
+  options: MergeOptions,
+): MessageResponse {
+  // Revocations are terminal. A delayed edit, HTTP read or send ACK cannot undo one.
+  if (existing.revokedAt && !incoming.revokedAt) return existing;
+  const currentRevision = existing.revokedAt ?? existing.editedAt ?? '';
+  const incomingRevision = incoming.revokedAt ?? incoming.editedAt ?? '';
+  if (!incoming.revokedAt && currentRevision > incomingRevision) return existing;
+
+  const receipt = options.preserveReceipt && !incoming.readReceipt && existing.readReceipt;
+  if (!receipt && !existing.clientKey) return incoming;
+  return {
+    ...incoming,
+    ...(receipt ? { readReceipt: receipt } : {}),
+    ...(existing.clientKey ? { clientKey: existing.clientKey } : {}),
+  };
+}
+
 function mergeItems(
   current: MessageResponse[],
   incoming: MessageResponse[],
@@ -42,14 +62,7 @@ function mergeItems(
   const items = new Map(current.map((message) => [message.id, message]));
   for (const message of incoming) {
     const existing = items.get(message.id);
-    // A delayed HTTP read must not undo a newer realtime edit/revocation.
-    const existingRevision = existing?.revokedAt ?? existing?.editedAt ?? '';
-    const incomingRevision = message.revokedAt ?? message.editedAt ?? '';
-    let next = existingRevision > incomingRevision ? existing! : message;
-    if (options.preserveReceipt && !next.readReceipt && existing?.readReceipt) {
-      next = { ...next, readReceipt: existing.readReceipt };
-    }
-    items.set(message.id, existing?.clientKey ? { ...next, clientKey: existing.clientKey } : next);
+    items.set(message.id, existing ? reconcileMessage(existing, message, options) : message);
   }
   return [...items.values()].sort(compareMessages);
 }
@@ -107,13 +120,23 @@ export function patchTimelineMessage(
   groupId: string,
   message: MessageResponse,
 ): MessageTimeline | undefined {
+  if (!current || current.groupId !== groupId || message.groupId !== groupId) return current;
+  const index = current.items.findIndex((item) => item.id === message.id);
+  const existing = current.items[index];
+  if (!existing) return current;
+  const next = reconcileMessage(existing, message, { preserveReceipt: true });
+  if (next === existing) return current;
+  // A normal edit retains its position. Legacy records and sequence changes need sorting.
   if (
-    !current ||
-    current.groupId !== groupId ||
-    !current.items.some((item) => item.id === message.id)
-  )
-    return current;
-  return receiveCreatedMessage(current, groupId, message);
+    !existing.eventSequence ||
+    existing.eventSequence !== next.eventSequence ||
+    isLocal(existing) !== isLocal(next)
+  ) {
+    return receiveCreatedMessage(current, groupId, message);
+  }
+  const items = current.items.slice();
+  items[index] = next;
+  return { ...current, items };
 }
 
 export function confirmTimelineMessage(
@@ -123,11 +146,16 @@ export function confirmTimelineMessage(
   message: MessageResponse,
 ): MessageTimeline {
   const optimistic = current?.items.find((item) => item.id === localId);
+  const existing = current?.items.find((item) => item.id === message.id);
+  const confirmed = existing
+    ? reconcileMessage(existing, message, { preserveReceipt: true })
+    : message;
   const remaining =
     current?.items.filter((item) => item.id !== localId && item.id !== message.id) ?? [];
+  const clientKey = optimistic?.clientKey ?? existing?.clientKey ?? localId;
   return {
     ...(current ?? { groupId, isPartial: true as const }),
-    items: mergeItems(remaining, [{ ...message, clientKey: optimistic?.clientKey ?? localId }]),
+    items: mergeItems(remaining, [{ ...confirmed, clientKey }]),
   };
 }
 
@@ -145,7 +173,7 @@ export async function refreshMessageTimeline(
   );
   let page = await fetchPage();
   const groupId = page.groupId;
-  let items = page.items;
+  const pages = [page.items];
   const cursors = new Set<string>();
   while (
     knownIds.size &&
@@ -156,7 +184,10 @@ export async function refreshMessageTimeline(
     cursors.add(page.nextCursor);
     page = await fetchPage(page.nextCursor);
     if (page.groupId !== groupId) throw new Error('消息分页所属频道不一致，请重试。');
-    items = mergeItems(page.items, items);
+    pages.push(page.items);
   }
+  // Accumulate first: rebuilding and sorting the entire gap on each page is quadratic.
+  // The latest page wins equal revisions, just as in an ordinary refresh.
+  const items = pages.length === 1 ? page.items : mergeItems([], pages.reverse().flat());
   return mergeLatestMessagePage(getCurrent(), { groupId, items, nextCursor: page.nextCursor });
 }

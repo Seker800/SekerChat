@@ -68,33 +68,31 @@ function patchReadCursorInMessages(
   current: MessageListResponse | undefined,
   payload: { userId: string; lastReadEventSequence: string },
 ): MessageListResponse | undefined {
-  if (!current) return current;
+  if (!current) return undefined;
   const cursor = BigInt(payload.lastReadEventSequence);
-  return {
-    ...current,
-    items: current.items.map((message) => {
-      if (
-        !message.eventSequence ||
-        BigInt(message.eventSequence) > cursor ||
-        !message.readReceipt
-      ) {
-        return message;
-      }
-      const receipt = message.readReceipt;
-      const member = receipt.unreadBy.find((candidate) => candidate.userId === payload.userId);
-      if (!member) return message;
-      return {
-        ...message,
-        readReceipt: {
-          ...receipt,
-          readCount: receipt.readCount + 1,
-          unreadCount: Math.max(0, receipt.unreadCount - 1),
-          readBy: [...receipt.readBy, member],
-          unreadBy: receipt.unreadBy.filter((candidate) => candidate.userId !== payload.userId),
-        },
-      };
-    }),
-  };
+  let items: MessageResponse[] | undefined;
+  for (let index = 0; index < current.items.length; index++) {
+    const message = current.items[index]!;
+    const receipt = message.readReceipt;
+    if (!receipt?.unreadCount || !message.eventSequence || BigInt(message.eventSequence) > cursor) {
+      continue;
+    }
+    const member = receipt.unreadBy.find((candidate) => candidate.userId === payload.userId);
+    if (!member) continue;
+    items ??= current.items.slice();
+    items[index] = {
+      ...message,
+      readReceipt: {
+        ...receipt,
+        readCount: receipt.readCount + 1,
+        unreadCount: receipt.unreadCount - 1,
+        readBy: [...receipt.readBy, member],
+        unreadBy: receipt.unreadBy.filter((candidate) => candidate.userId !== payload.userId),
+      },
+    };
+  }
+  // Returning undefined from a Query updater skips the write and preserves HTTP freshness.
+  return items ? { ...current, items } : undefined;
 }
 
 export function useRealtime(
