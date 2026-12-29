@@ -1,3 +1,4 @@
+import { UnreadBadge } from './UnreadBadge';
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { IconChartBar, IconClock, IconCloud, IconNews, IconPhoto } from '@tabler/icons-react';
 import type { IconProps } from '@tabler/icons-react';
@@ -419,11 +420,7 @@ export function ChannelSidebar({
                         <strong className={styles.groupName}>
                           <span>{partnerName}</span>
                         </strong>
-                        {group.unreadCount > 0 && (
-                          <span className={styles.unreadBadge}>
-                            {group.unreadCount > 99 ? '99+' : group.unreadCount}
-                          </span>
-                        )}
+                        <UnreadBadge count={group.unreadCount} className={styles.unreadBadge} cap />
                       </div>
                       <div className={styles.currentThreadMeta}>{dmPreview(group)}</div>
                     </div>
@@ -460,11 +457,7 @@ export function ChannelSidebar({
                     onClick={(e) => handleGroupClick(group, e)}
                     onContextMenu={(e) => handleGroupContextMenu(group, e)}
                   >
-                    {group.unreadCount > 0 && (
-                      <span className={styles.unreadBadge}>
-                        {group.unreadCount > 99 ? '99+' : group.unreadCount}
-                      </span>
-                    )}
+                    <UnreadBadge count={group.unreadCount} className={styles.unreadBadge} cap />
                     <div className={styles.groupRowHeader}>
                       <strong className={styles.groupName}>
                         <span>{group.name}</span>

@@ -37,20 +37,6 @@ export function isInsideTopBand(element: HTMLElement) {
   return element.scrollTop <= LOAD_OLDER_TRIGGER_TOP_PX;
 }
 
-export function shouldReportLatestVisible(
-  mode: MessageViewportMode,
-  lastMessageId: string,
-  lastReportedMessageId: string,
-  isDocumentVisible: boolean,
-): boolean {
-  return (
-    mode === 'PinnedToBottom'
-    && Boolean(lastMessageId)
-    && lastMessageId !== lastReportedMessageId
-    && isDocumentVisible
-  );
-}
-
 export function getRelativeTop(container: HTMLElement, target: HTMLElement) {
   return target.getBoundingClientRect().top - container.getBoundingClientRect().top;
 }

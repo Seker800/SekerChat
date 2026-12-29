@@ -295,8 +295,7 @@ export function useRealtime(
               updatedAt: data.occurredAt,
               unreadCount: isKnownMessage
                 ? group.unreadCount
-                : messagePayload.senderId === currentUserId ||
-                    (!connectionRef.current && selectedGroupRef.current === data.groupId)
+                : messagePayload.senderId === currentUserId
                   ? 0
                   : group.unreadCount + 1,
             });

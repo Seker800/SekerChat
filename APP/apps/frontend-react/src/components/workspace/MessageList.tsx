@@ -27,12 +27,13 @@ import { useTranslation } from 'react-i18next';
 import type { VisibleMessageAnchor } from './messageViewportCoordinator';
 
 export interface MessageListNavigation {
-  jumpToMessage: (messageId: string) => boolean;
+  jumpToMessage: (messageId: string, align?: 'start' | 'center') => boolean;
   restoreAnchor: (anchor: VisibleMessageAnchor) => boolean;
   captureAnchor: () => VisibleMessageAnchor | null;
 }
 
 interface MessageListProps {
+  unreadDivider?: { id: string; count: number };
   streamRef: RefObject<HTMLElement | null>;
   navigationRef: RefObject<MessageListNavigation | null>;
   accessToken?: string;
@@ -139,6 +140,7 @@ function LoadingMessageSkeletons() {
 }
 
 export function MessageList({
+  unreadDivider,
   streamRef,
   navigationRef,
   accessToken,
@@ -178,7 +180,7 @@ export function MessageList({
   const rows = useMemo(() => {
     type Row =
       | { key: string; kind: 'history' }
-      | { key: string; kind: 'day' | 'message'; item: MessageResponse; index: number };
+      | { key: string; kind: 'day' | 'message' | 'unread'; item: MessageResponse; index: number };
     const result: Row[] = [{ key: 'history', kind: 'history' }];
     let previousDayKey: string | null = null;
     messages.forEach((message, index) => {
@@ -188,10 +190,13 @@ export function MessageList({
         result.push({ key: `day:${key}`, kind: 'day', item: message, index });
         previousDayKey = dayKey;
       }
+      if (unreadDivider?.id === message.id) {
+        result.push({ key: 'unread:' + key, kind: 'unread', item: message, index });
+      }
       result.push({ key, kind: 'message', item: message, index });
     });
     return result;
-  }, [messages]);
+  }, [messages, unreadDivider]);
   const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows]);
   const [restoration, setRestoration] = useState<{
     messageId: string | null;
@@ -244,12 +249,13 @@ export function MessageList({
         });
         return true;
       },
-      jumpToMessage(messageId) {
+      jumpToMessage(messageId, align = 'center') {
         const index = rows.findIndex(
           (row) => row.kind === 'message' && row.item.id === messageId,
         );
         if (index < 0 || !virtualized) return false;
-        virtualizer.scrollToIndex(index, { align: 'center' });
+        const includeDivider = align === 'start' && rows[index - 1]?.kind === 'unread';
+        virtualizer.scrollToIndex(includeDivider ? index - 1 : index, { align });
         return true;
       },
     };
@@ -271,13 +277,20 @@ export function MessageList({
         </div>
       ) : null;
     const { item } = row;
+    if (row.kind === 'unread') {
+      return (
+        <div className={styles.unreadDivider} data-unread-divider="" data-testid="unread-divider">
+          {t('messages.unreadDivider', { count: unreadDivider?.count })}
+        </div>
+      );
+    }
     if (row.kind === 'day')
       return (
         <div className={styles.dayDivider}>
           <span>{formatDayDivider(messageDisplayTime(item), language)}</span>
         </div>
       );
-    const isCompact = isCompactWithPrevious(messages[row.index - 1], item);
+    const isCompact = unreadDivider?.id !== item.id && isCompactWithPrevious(messages[row.index - 1], item);
     return (
       <MessageItem
         accessToken={accessToken}

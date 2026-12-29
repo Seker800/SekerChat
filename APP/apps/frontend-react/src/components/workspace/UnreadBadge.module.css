@@ -1,0 +1,16 @@
+.leaving {
+  animation: unreadFade 350ms ease-out forwards;
+  pointer-events: none;
+}
+@keyframes unreadFade {
+  to {
+    opacity: 0;
+    scale: 0.8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .leaving {
+    display: none;
+    animation: none;
+  }
+}

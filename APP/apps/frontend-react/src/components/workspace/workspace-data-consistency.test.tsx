@@ -364,8 +364,8 @@ it('does not rewrite already read groups or unrelated DM caches on repeated visi
   const updates = (key: string[]) => client.getQueryState(key)?.dataUpdateCount;
   const before = [updates(['groups']), updates(['dms']), updates(['group', 'a'])];
   act(() => {
-    result.current.handleVisibleLatestMessage();
-    result.current.handleVisibleLatestMessage();
+    result.current.handleVisibleLatestMessage('5');
+    result.current.handleVisibleLatestMessage('5');
   });
   expect(updates(['groups'])).toBe(before[0]! + 1);
   expect(updates(['dms'])).toBe(before[1]);
@@ -385,16 +385,16 @@ it('advances only visible confirmed messages and refreshes unread state after cu
     { wrapper },
   );
   useWorkspaceStore.getState().startPendingSend('a');
-  act(() => result.current.handleVisibleLatestMessage());
+  act(() => result.current.handleVisibleLatestMessage('5'));
   expect(mocks.advanceCursor).not.toHaveBeenCalled();
   useWorkspaceStore.getState().finishPendingSend('a');
   visible.mockReturnValue('hidden');
-  act(() => result.current.handleVisibleLatestMessage());
+  act(() => result.current.handleVisibleLatestMessage('5'));
   expect(mocks.advanceCursor).not.toHaveBeenCalled();
   visible.mockReturnValue('visible');
   vi.useFakeTimers();
   try {
-    act(() => result.current.handleVisibleLatestMessage());
+    act(() => result.current.handleVisibleLatestMessage('5'));
     // Cursor writes are coalesced, so nothing leaves before the window closes.
     expect(mocks.advanceCursor).not.toHaveBeenCalled();
     await act(async () => {
@@ -406,6 +406,9 @@ it('advances only visible confirmed messages and refreshes unread state after cu
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_500);
     });
+    expect(mocks.advanceCursor).toHaveBeenCalledTimes(1);
+    act(() => result.current.handleVisibleLatestMessage('5'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_500); });
     expect(mocks.advanceCursor).toHaveBeenCalledTimes(2);
     expect(mocks.advanceCursor).toHaveBeenLastCalledWith('token', 'a', '5');
     expect(client.getQueryData<GroupResponse[]>(['groups'])?.[0]?.unreadCount).toBe(0);

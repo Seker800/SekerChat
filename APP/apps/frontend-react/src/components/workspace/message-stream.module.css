@@ -880,3 +880,41 @@
   border-radius: 4px;
   padding: 0 5px;
 }
+
+.unreadDivider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 20px;
+  font-size: 12px;
+  color: #dc454b;
+  font-weight: 600;
+}
+.unreadDivider::before,
+.unreadDivider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: .55;
+}
+.unreadFloat {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  height: 0;
+  pointer-events: none;
+}
+.unreadFloat button {
+  position: absolute;
+  bottom: 10px;
+  right: 16px;
+  border: 0;
+  border-radius: 20px;
+  padding: 8px 14px;
+  background: var(--accent, #4759cd);
+  color: white;
+  box-shadow: 0 2px 10px #0002;
+  pointer-events: auto;
+  cursor: pointer;
+}

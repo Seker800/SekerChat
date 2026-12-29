@@ -11,6 +11,7 @@ import { fallbackCopyText } from './messagePaneUtils';
 import type { MessageArtifactAction } from './messageArtifactAction';
 import styles from './message-stream.module.css';
 import { useImagePreviewState } from '../media/image-preview/useImagePreviewState';
+import { useUnreadReading } from './useUnreadReading';
 import { useMessageScrollAnchor } from './useMessageScrollAnchor';
 import { useTranslation } from 'react-i18next';
 import type { VisibleMessageAnchor } from './messageViewportCoordinator';
@@ -25,7 +26,9 @@ interface MessagePaneProps {
   artifactAction?: MessageArtifactAction;
   isLoadingMessages?: boolean;
   messageLoadError?: string | null;
-  onVisibleLatestMessage?: () => void;
+  unreadCount?: number;
+  readSuspended?: boolean;
+  onVisibleLatestMessage?: (sequence: string) => void;
   onLoadOlderMessages?: () => void | Promise<boolean>;
   hasMoreOlderMessages?: boolean;
   isLoadingOlderMessages?: boolean;
@@ -51,6 +54,8 @@ export function MessagePane({
   artifactAction,
   isLoadingMessages,
   messageLoadError,
+  unreadCount = 0,
+  readSuspended = false,
   onVisibleLatestMessage,
   onLoadOlderMessages,
   hasMoreOlderMessages,
@@ -86,17 +91,24 @@ export function MessagePane({
     () => navigationRef.current?.captureAnchor() ?? null,
     [],
   );
-  const { handleContentResized, handleScroll, streamRef } = useMessageScrollAnchor({
+  const { browseUnread, handleContentResized, handleScroll, streamRef } = useMessageScrollAnchor({
     activeGroupId,
     currentUserId,
     hasMoreOlderMessages,
     messages,
     onLoadOlderMessages,
-    onVisibleLatestMessage,
     restoreVirtualAnchor,
     captureVirtualAnchor,
   });
   const imagePreview = useImagePreviewState();
+  const { divider, jump, jumpTo } = useUnreadReading({
+    streamRef, navigationRef, messages, unreadCount, browseUnread,
+    suspended: Boolean(readSuspended || isLoadingMessages || messageLoadError || imagePreview.previewImage),
+    hasMore: hasMoreOlderMessages,
+    loadingOlder: isLoadingOlderMessages,
+    loadOlder: onLoadOlderMessages,
+    onRead: onVisibleLatestMessage,
+  });
   const handleCloseMenu = useCallback(() => {
     setMenuState(null);
   }, []);
@@ -316,6 +328,7 @@ export function MessagePane({
         <MessageList
           key={activeGroupId}
           streamRef={streamRef}
+          unreadDivider={divider}
           navigationRef={navigationRef}
           accessToken={resolvedAccessToken}
           activeReceiptMessageId={activeReceiptMessageId}
@@ -349,6 +362,13 @@ export function MessagePane({
           onSetEditText={setEditText}
         />
       </MessageMediaProvider>
+      {jump && unreadCount > 0 && (
+        <div className={styles.unreadFloat}>
+          <button type="button" onClick={() => jumpTo(jump.id)} data-testid="jump-unread">
+            {jump.up ? '↑' : '↓'} {t('messages.jumpUnread', { count: unreadCount })}
+          </button>
+        </div>
+      )}
       {imagePreview.previewImage ? (
         <ImagePreviewDialog
           activeDimensions={imagePreview.activeDimensions}

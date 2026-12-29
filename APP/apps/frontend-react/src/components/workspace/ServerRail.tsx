@@ -1,3 +1,4 @@
+import { UnreadBadge } from './UnreadBadge';
 import { useCallback, useState } from 'react';
 import { Avatar } from '../shared/Avatar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -111,9 +112,7 @@ export function ServerRail({
           >
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           </svg>
-          {dmUnreadCount > 0 ? (
-            <span className={styles.badge}>{dmUnreadCount > 99 ? '99+' : dmUnreadCount}</span>
-          ) : null}
+          <UnreadBadge count={dmUnreadCount} className={styles.badge} cap />
         </button>
         {servers.map((server) => (
           <button
@@ -151,9 +150,7 @@ export function ServerRail({
               size={48}
               accessToken={accessToken}
             />
-            {server.unreadCount > 0 ? (
-              <span className={styles.badge}>{server.unreadCount}</span>
-            ) : null}
+            <UnreadBadge count={server.unreadCount} className={styles.badge} />
           </button>
         ))}
 

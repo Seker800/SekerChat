@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import type { MessageResponse } from '../../lib/messages-files-api';
 import {
   captureVisibleMessageAnchor,
@@ -8,7 +8,6 @@ import {
   isInsideTopBand,
   modeAfterUserScroll,
   restoreVisibleMessageAnchor,
-  shouldReportLatestVisible,
   type MessageListSignature,
   type MessageViewportMode,
   type VisibleMessageAnchor,
@@ -20,7 +19,6 @@ interface UseMessageScrollAnchorOptions {
   hasMoreOlderMessages?: boolean;
   messages: MessageResponse[];
   onLoadOlderMessages?: () => void | Promise<boolean>;
-  onVisibleLatestMessage?: () => void;
   restoreVirtualAnchor?: (anchor: VisibleMessageAnchor) => boolean;
   captureVirtualAnchor?: () => VisibleMessageAnchor | null;
 }
@@ -37,14 +35,12 @@ export function useMessageScrollAnchor({
   hasMoreOlderMessages,
   messages,
   onLoadOlderMessages,
-  onVisibleLatestMessage,
   restoreVirtualAnchor,
   captureVirtualAnchor,
 }: UseMessageScrollAnchorOptions) {
   const streamRef = useRef<HTMLElement | null>(null);
   const modeRef = useRef<MessageViewportMode>('PinnedToBottom');
   const lastGroupIdRef = useRef(activeGroupId);
-  const lastVisibleMessageIdRef = useRef('');
   const olderLoadAnchorRef = useRef<VisibleMessageAnchor | null>(null);
   const currentSignature = useMemo(() => signatureFromMessages(messages), [messages]);
   const previousSignatureRef = useRef<MessageListSignature>(currentSignature);
@@ -82,6 +78,7 @@ export function useMessageScrollAnchor({
     }
 
     window.requestAnimationFrame(() => {
+      if (element !== streamRef.current || modeRef.current !== 'PinnedToBottom') return;
       writeScrollTop(element, element.scrollHeight, 'latest-edge');
       modeRef.current = 'PinnedToBottom';
     });
@@ -167,11 +164,6 @@ export function useMessageScrollAnchor({
     }
   }, [restoreOlderAnchor, scrollStreamToBottom]);
 
-  useEffect(() => {
-    modeRef.current = 'PinnedToBottom';
-    olderLoadAnchorRef.current = null;
-  }, [activeGroupId]);
-
   useLayoutEffect(() => {
     const element = streamRef.current;
     if (!element) {
@@ -242,26 +234,20 @@ export function useMessageScrollAnchor({
     };
   }, [activeGroupId, handleContentResized]);
 
-  useEffect(() => {
-    if (!lastMessageId) {
-      lastVisibleMessageIdRef.current = '';
-      return;
-    }
-
-    if (!shouldReportLatestVisible(
-      modeRef.current,
-      lastMessageId,
-      lastVisibleMessageIdRef.current,
-      typeof document === 'undefined' || document.visibilityState === 'visible',
-    )) {
-      return;
-    }
-
-    lastVisibleMessageIdRef.current = lastMessageId;
-    onVisibleLatestMessage?.();
-  }, [lastMessageId, onVisibleLatestMessage]);
+  const browseUnread = useCallback(() => {
+    modeRef.current = 'BrowsingHistory';
+    markProgrammaticScroll('older-anchor');
+    const element = streamRef.current;
+    requestAnimationFrame(() => {
+      if (element && streamRef.current === element &&
+          element.scrollHeight - element.scrollTop - element.clientHeight <= 1) {
+        modeRef.current = 'PinnedToBottom';
+      }
+    });
+  }, [markProgrammaticScroll]);
 
   return {
+    browseUnread,
     handleContentResized,
     handleScroll,
     scrollToLatestEdge: scrollStreamToBottom,

@@ -219,3 +219,168 @@ test('removes a quoted preview as soon as the referenced message is revoked', as
   await expect(quote).toContainText(reply.text);
   await expect(page.getByText(original.text)).toHaveCount(0);
 });
+
+test('unread dwell resets on blur and a quick Server change, keeping the divider after read', async ({
+  page,
+}) => {
+  const { groupSummaries } = await import('./fixtures/app-fixture');
+  const groups = groupSummaries.slice(0, 2).map((g, i) => ({
+    ...g,
+    serverId: 'server-' + i,
+    unreadCount: i ? 0 : 3,
+  }));
+  await installAuthenticatedAppWithOptions(page, { groupsResponse: { status: 200, body: groups } });
+  await page.route('**/api/groups/group-1/messages?**', (route) =>
+    route.fulfill({
+      json: { groupId: 'group-1', items: [message(0), message(1), message(2)], nextCursor: null },
+    }),
+  );
+  const writes: string[] = [];
+  await page.route('**/api/groups/group-1/read-cursor', (route) => {
+    writes.push(route.request().postDataJSON().eventSequence);
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/groups/group-1');
+  const divider = page.getByTestId('unread-divider');
+  const badge = page.getByTitle(/^运维 ·/).locator('[data-unread]');
+  await expect(divider).toBeInViewport();
+  await expect(badge).toHaveText('3');
+  await page.getByTitle(/^设计 ·/).click();
+  await expect(page).toHaveURL(/group-2$/);
+  await page.waitForTimeout(2100);
+  await expect(badge).toHaveText('3');
+  await page.getByTitle(/^运维 ·/).click();
+  await expect(divider).toBeInViewport();
+  await page.waitForTimeout(900);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.waitForTimeout(2200);
+  await expect(badge).toHaveText('3');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(1200);
+  await expect(badge).toHaveText('3');
+  expect(writes).toEqual([]);
+  await expect(badge).toHaveCount(0, { timeout: 2200 });
+  await expect(divider).toBeVisible();
+  await expect.poll(() => writes).toEqual(['3']);
+});
+
+test('unread progress starts at the first unread across pages and cannot skip hidden rows', async ({
+  page,
+}, info) => {
+  const { groupSummaries } = await import('./fixtures/app-fixture');
+  const groups = [{ ...groupSummaries[0], unreadCount: 110 }];
+  await installAuthenticatedAppWithOptions(page, { groupsResponse: { status: 200, body: groups } });
+  await page.route('**/api/groups/group-1/messages?**', (route) => {
+    const end = Number(new URL(route.request().url()).searchParams.get('cursor') || 150);
+    return route.fulfill({
+      json: {
+        groupId: 'group-1',
+        items: Array.from({ length: 50 }, (_, i) => message(end - 50 + i)),
+        nextCursor: end > 50 ? String(end - 50) : null,
+      },
+    });
+  });
+  const writes: number[] = [];
+  await page.route('**/api/groups/group-1/read-cursor', (route) => {
+    writes.push(Number(route.request().postDataJSON().eventSequence));
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/groups/group-1');
+  await expect(page.getByTestId('unread-divider')).toBeInViewport();
+  await expect(page.locator('[data-message-id="history-40"]')).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('unread.png') });
+  await expect.poll(() => writes.length, { timeout: 8000 }).toBe(1);
+  expect(writes[0]).toBeGreaterThan(40);
+  expect(writes[0]).toBeLessThan(100);
+  const badge = page.locator('[data-group-id="group-1"] [data-unread]');
+  await expect(badge).toHaveAttribute('data-unread', String(150 - writes[0]));
+  const stream = page.getByTestId('workspace-surface');
+  await stream.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await page.waitForTimeout(2300);
+  await expect(badge).toHaveAttribute('data-unread', String(150 - writes[0]));
+  await page.getByTestId('jump-unread').click();
+  await expect(page.locator('[data-message-id="history-' + writes[0] + '"]')).toBeInViewport();
+});
+
+test('unread float brings a live arrival into view without interrupting history', async ({
+  page,
+}, info) => {
+  await installAuthenticatedApp(page);
+  await captureRealtime(page);
+  await page.route('**/api/groups/group-1/messages?**', (route) =>
+    route.fulfill({
+      json: {
+        groupId: 'group-1',
+        items: Array.from({ length: 50 }, (_, i) => message(i)),
+        nextCursor: null,
+      },
+    }),
+  );
+  const writes: string[] = [];
+  await page.route('**/api/groups/group-1/read-cursor', (route) => {
+    writes.push(route.request().postDataJSON().eventSequence);
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/groups/group-1');
+  const stream = page.getByTestId('workspace-surface');
+  await expect(page.locator('[data-message-id="history-49"]')).toBeInViewport();
+  await stream.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(page.locator('[data-message-id="history-0"]')).toBeInViewport();
+  await page.evaluate((payload) => {
+    const socket = (window as unknown as { __consistencySocket: WebSocket }).__consistencySocket;
+    socket.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({
+          eventVersion: 1,
+          eventId: 'created:history-50',
+          type: 'message.created.v1',
+          groupId: 'group-1',
+          occurredAt: payload.createdAt,
+          payload,
+        }),
+      }),
+    );
+  }, message(50));
+  const jump = page.getByTestId('jump-unread');
+  await expect(jump).toBeInViewport();
+  await page.waitForTimeout(2200);
+  await expect(jump).toContainText('1 条新消息');
+  await expect(page.locator('[data-message-id="history-0"]')).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('jump.png') });
+  await jump.click();
+  await expect(page.locator('[data-message-id="history-50"]')).toBeInViewport();
+  await page.waitForTimeout(1000);
+  expect(writes).toEqual([]);
+  await expect.poll(() => writes, { timeout: 6000 }).toEqual(['51']);
+});
+
+test('unread timers pause while mobile navigation covers the conversation', async ({ page }) => {
+  const { groupSummaries } = await import('./fixtures/app-fixture');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installAuthenticatedAppWithOptions(page, {
+    groupsResponse: { status: 200, body: [{ ...groupSummaries[0], unreadCount: 1 }] },
+    messagesResponse: {
+      status: 200,
+      body: { groupId: 'group-1', items: [message(0)], nextCursor: null },
+    },
+  });
+  const writes: string[] = [];
+  await page.route('**/api/groups/group-1/read-cursor', (route) => {
+    writes.push(route.request().postDataJSON().eventSequence);
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/groups/group-1');
+  await expect(page.getByTestId('unread-divider')).toBeVisible();
+  await page.getByTestId('sidebar-toggle-button').click();
+  await page.waitForTimeout(2400);
+  await expect(page.locator('[data-group-id="group-1"] [data-unread]')).toHaveText('1');
+  expect(writes).toEqual([]);
+  await page.getByTestId('sidebar-close-button').click();
+  await page.waitForTimeout(1100);
+  expect(writes).toEqual([]);
+  await expect.poll(() => writes).toEqual(['1']);
+});

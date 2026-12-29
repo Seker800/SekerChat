@@ -3,7 +3,6 @@ import {
   classifyMessageListMutation,
   createMessageListSignature,
   modeAfterUserScroll,
-  shouldReportLatestVisible,
 } from './messageViewportCoordinator';
 
 function makeElement({
@@ -52,12 +51,5 @@ describe('message viewport coordinator', () => {
       didPrepend: false,
       didReplaceOnly: true,
     });
-  });
-
-  it('reports latest-message visibility only while pinned to the bottom', () => {
-    expect(shouldReportLatestVisible('PinnedToBottom', 'message-2', 'message-1', true)).toBe(true);
-    expect(shouldReportLatestVisible('BrowsingHistory', 'message-2', 'message-1', true)).toBe(false);
-    expect(shouldReportLatestVisible('PinnedToBottom', 'message-2', 'message-2', true)).toBe(false);
-    expect(shouldReportLatestVisible('PinnedToBottom', 'message-2', 'message-1', false)).toBe(false);
   });
 });

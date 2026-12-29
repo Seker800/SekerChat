@@ -43,6 +43,20 @@ interface WorkspaceShellProps {
   mode?: WorkspaceMode;
 }
 
+function messageReadingState(model: ReturnType<typeof useWorkspaceShellModel>) {
+  // Realtime updates the list count even while the channel detail is still loading.
+  const group = model.groups.find((item) => item.id === model.selectedGroupId);
+  return {
+    unreadCount: group?.unreadCount ?? 0,
+    readSuspended:
+      !group ||
+      !model.isSelectedGroupMember ||
+      model.messagesQuery.isFetching ||
+      (model.isNarrowViewport && model.isMobileSidebarOpen) ||
+      (model.isSecondarySurfaceViewport && model.isAuxSidebarOpen),
+  };
+}
+
 export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   const { currentUser, logout } = useAuth();
   const accessToken = BROWSER_COOKIE_CREDENTIAL;
@@ -556,6 +570,8 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
               </div>
             </header>
             <MessagePane
+              key={model.selectedGroupId}
+              {...messageReadingState(model)}
               activeGroupId={model.selectedGroupId}
               artifactAction={artifactAction}
               messages={model.messages}

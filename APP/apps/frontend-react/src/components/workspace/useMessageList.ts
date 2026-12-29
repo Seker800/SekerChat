@@ -17,21 +17,21 @@ import {
 } from '../../lib/message-timeline';
 import { ReadCursorCoordinator } from './readCursorCoordinator';
 
-/** The selected channel's badge is cleared locally before the cursor commit lands. */
-function clearGroupUnread(queryClient: ReturnType<typeof useQueryClient>, groupId: string): void {
+/** Never clear items beyond the observed row, including new arrivals during the request. */
+function updateGroupUnread(queryClient: ReturnType<typeof useQueryClient>, groupId: string, remaining: number): void {
   // Returning undefined skips the write, including the query's freshness timestamp.
   const clear = (groups: GroupResponse[] | undefined) => {
     if (!groups) return undefined;
     const index = groups.findIndex((group) => group.id === groupId);
-    if (index < 0 || groups[index].unreadCount === 0) return undefined;
+    if (index < 0 || groups[index].unreadCount <= remaining) return undefined;
     const updated = groups.slice();
-    updated[index] = { ...groups[index], unreadCount: 0 };
+    updated[index] = { ...groups[index], unreadCount: remaining };
     return updated;
   };
   queryClient.setQueryData<GroupResponse[]>(['groups'], clear);
   queryClient.setQueryData<GroupResponse[]>(['dms'], clear);
   queryClient.setQueryData<GroupResponse>(['group', groupId], (current) =>
-    current && current.unreadCount !== 0 ? { ...current, unreadCount: 0 } : undefined,
+    current && current.unreadCount > remaining ? { ...current, unreadCount: remaining } : undefined,
   );
 }
 
@@ -51,7 +51,7 @@ interface UseMessageListOutput {
   isLoadingOlderMessages: boolean;
   loadOlderMessages: () => Promise<boolean>;
   patchLoadedMessage: (updatedMessage: MessageResponse) => void;
-  handleVisibleLatestMessage: () => void;
+  handleVisibleLatestMessage: (sequence: string) => void;
 }
 
 export function useMessageList({
@@ -71,25 +71,16 @@ export function useMessageList({
   if (!readCursorCoordinatorRef.current) {
     readCursorCoordinatorRef.current = new ReadCursorCoordinator(
       (groupId, eventSequence) =>
-        advanceReadCursor(accessTokenRef.current, groupId, eventSequence).then(() => {
-          // A list refetch may have restored the server's unread count while the
-          // cursor was inside its window; re-assert the local read state.
-          clearGroupUnread(queryClient, groupId);
-        }),
+        advanceReadCursor(accessTokenRef.current, groupId, eventSequence),
       (error, groupId) => {
         console.error('advanceReadCursor failed:', error);
         void queryClient.invalidateQueries({ queryKey: ['groups'] });
         void queryClient.invalidateQueries({ queryKey: ['dms'] });
         void queryClient.invalidateQueries({ queryKey: ['group', groupId] });
       },
-      { coalesceMs: 2_500 },
+      { coalesceMs: 150 },
     );
   }
-
-  useEffect(() => {
-    const coordinator = readCursorCoordinatorRef.current;
-    return () => coordinator?.flush();
-  }, []);
 
   const messagesQuery = useQuery({
     queryKey: ['messages', selectedGroupId],
@@ -125,16 +116,24 @@ export function useMessageList({
     };
   }, [selectedGroupId]);
 
-  const markSelectedGroupRead = useCallback(() => {
+  const handleVisibleLatestMessage = useCallback((sequence: string) => {
     if (!canAdvanceReadCursor || hasPendingSends(selectedGroupId) || !selectedGroupId) return;
-
-    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-    const latest = messages.at(-1);
-    if (!latest?.eventSequence) return;
-
-    readCursorCoordinatorRef.current?.observe(selectedGroupId, latest.eventSequence);
-    clearGroupUnread(queryClient, selectedGroupId);
-  }, [canAdvanceReadCursor, messages, queryClient, selectedGroupId]);
+    if (document.visibilityState !== 'visible') return;
+    // An arrival may already be in the cache before React commits the next frame.
+    const items = queryClient.getQueryData<MessageTimeline>(['messages', selectedGroupId])?.items;
+    if (!items) return;
+    let remaining = 0;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i]!;
+      if (!item.eventSequence || item.isSending || item.sendError) continue;
+      if (item.eventSequence === sequence) {
+        readCursorCoordinatorRef.current?.observe(selectedGroupId, sequence);
+        updateGroupUnread(queryClient, selectedGroupId, remaining);
+        return;
+      }
+      remaining++;
+    }
+  }, [canAdvanceReadCursor, queryClient, selectedGroupId]);
 
   const patchLoadedMessage = useCallback(
     (updatedMessage: MessageResponse) => {
@@ -179,29 +178,15 @@ export function useMessageList({
   }, [accessToken, olderMessagesCursor, queryClient, selectedGroupId]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
-
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'hidden') {
-        // Leaving the page must not swallow a cursor still inside its window.
-        readCursorCoordinatorRef.current?.flush();
-        return;
-      }
-      markSelectedGroupRead();
+    const flushHidden = () => {
+      if (document.visibilityState === 'hidden') readCursorCoordinatorRef.current?.flush();
     };
-
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-
+    document.addEventListener('visibilitychange', flushHidden);
     return () => {
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', flushHidden);
+      readCursorCoordinatorRef.current?.flush();
     };
-  }, [markSelectedGroupRead]);
-
-  const handleVisibleLatestMessage = useCallback(() => {
-    markSelectedGroupRead();
-  }, [markSelectedGroupRead]);
+  }, [selectedGroupId]);
 
   return {
     messagesQuery,
