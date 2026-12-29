@@ -1,6 +1,11 @@
 import { UnreadBadge } from './UnreadBadge';
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
-import { IconChartBar, IconChevronRight, IconClock, IconCloud, IconNews, IconPhoto, IconPlus } from '@tabler/icons-react';
+import {
+  IconArchive, IconBan, IconBox, IconCalendarStats, IconChartBar, IconCheck,
+  IconChevronRight, IconCircle, IconCloud, IconFlagFilled, IconHourglass,
+  IconNews, IconPhoto, IconPlayerPauseFilled, IconPlayerPlayFilled, IconTag,
+  IconUsers, IconX,
+} from '@tabler/icons-react';
 import type { IconProps } from '@tabler/icons-react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import type { GroupResponse } from '../../lib/groups-api';
@@ -9,10 +14,10 @@ import { updateUserProfile } from '../../lib/auth-api';
 import {
   compareWorkStatusPriority,
   getWorkStatusNames,
-  getWorkStatusTone,
   normalizeGroupWorkStatus,
 } from '../../lib/work-status';
 import {
+  isPackagingWorkStatus,
   NOTIFICATION_DISABLED_UNTIL_ISO,
   getDefaultRolePermissions,
   hasSystemPermission,
@@ -39,11 +44,22 @@ import styles from './ChannelSidebar.module.css';
 import { useTranslation } from 'react-i18next';
 
 const SPECIAL_PAGE_ICONS: Record<string, ComponentType<IconProps>> = {
-  [DM_ATTENDANCE_PAGE_ID]: IconClock,
+  [DM_ATTENDANCE_PAGE_ID]: IconCalendarStats,
   [DM_MONTHLY_REPORT_PAGE_ID]: IconChartBar,
   [DM_SUBSCRIPTION_PAGE_ID]: IconNews,
   [DM_ALBUM_PAGE_ID]: IconPhoto,
   [DM_DRIVE_PAGE_ID]: IconCloud,
+};
+
+const STATUS_ICONS: Record<string, ComponentType<IconProps>> = {
+  初始: IconCircle,
+  ing: IconPlayerPlayFilled,
+  打包: IconBox,
+  暂停: IconPlayerPauseFilled,
+  优先: IconFlagFilled,
+  阻塞: IconHourglass,
+  完成: IconCheck,
+  取消: IconBan,
 };
 
 interface ChannelSidebarProps {
@@ -57,7 +73,6 @@ interface ChannelSidebarProps {
   discoverableGroups?: { id: string; name: string; memberCount: number }[];
   canAccessAllChannels?: boolean;
   selectedGroupId: string;
-  isMobileSidebarOpen: boolean;
   currentUser: CurrentUserResponse;
   accessToken?: string;
   onSelectGroup: (groupId: string) => void;
@@ -69,8 +84,6 @@ interface ChannelSidebarProps {
   onRequestArchiveGroup: (groupId: string) => void;
   onOpenUserSettings: (initialMode?: 'summary' | 'editDisplayName') => void;
   onChangeUserAvatar?: () => void;
-  onStartNewDM?: () => void;
-  onCreateNewChannel?: () => void;
   workStatusDefs?: WorkStatusDef[];
   rolePermissions?: RolePermissions | null;
   currentUserRolePermissions?: RolePermissions | null;
@@ -90,7 +103,6 @@ export function ChannelSidebar({
   discoverableGroups,
   canAccessAllChannels = false,
   selectedGroupId,
-  isMobileSidebarOpen,
   currentUser,
   accessToken,
   onSelectGroup,
@@ -102,8 +114,6 @@ export function ChannelSidebar({
   onRequestArchiveGroup,
   onOpenUserSettings,
   onChangeUserAvatar,
-  onStartNewDM,
-  onCreateNewChannel,
   workStatusDefs,
   rolePermissions,
   currentUserRolePermissions,
@@ -135,7 +145,6 @@ export function ChannelSidebar({
   const handleCloseMenu = useCallback(() => setMenuState(null), []);
   const isDMMode = mode === 'dm';
   const rp = currentUserRolePermissions ?? rolePermissions ?? getDefaultRolePermissions();
-  const canCreateChannel = hasSystemPermission(rp, currentUser.role, 'create_group');
   const canAccessAdmin = hasSystemPermission(rp, currentUser.role, 'access_admin_page');
   const [optimisticIsDnd, setOptimisticIsDnd] = useState<boolean | null>(null);
 
@@ -308,14 +317,50 @@ export function ChannelSidebar({
     );
   }
 
-  function renderWorkStatus(value?: string | null) {
-    const status = normalizeGroupWorkStatus(value, workStatusDefs);
-    if (!status || status === '初始') return null;
+  function renderWorkStatus(value?: string | null, archived = false, confirmed = false) {
+    const status = normalizeGroupWorkStatus(value, workStatusDefs) || '初始';
+    const definition = workStatusDefs?.find((def) => def.name === status);
+    const packaged = isPackagingWorkStatus(status, workStatusDefs);
+    const kind = archived || definition?.isArchive ? 'archived' : confirmed ? '完成' : packaged ? '打包' : status;
+    const Glyph = kind === 'archived' ? IconArchive : STATUS_ICONS[kind] ?? IconTag;
+    const label = [
+      archived && t('serverRail.archived'),
+      status === 'ing' ? t('navigation.inProgress') : status,
+      confirmed && t('navigation.packaged'),
+    ].filter(Boolean).join(' · ');
     return (
-      <span className={styles.statusBadge}>
-        <span aria-hidden style={{ backgroundColor: getWorkStatusTone(status, workStatusDefs) }} />
-        {status}
+      <span className={styles.statusIcon} data-state={kind} role="img" aria-label={label} title={label}>
+        <Glyph size={kind === 'ing' || kind === '暂停' || kind === '初始' ? 14 : 17} stroke={2} aria-hidden />
       </span>
+    );
+  }
+
+  function renderChannel(group: GroupResponse) {
+    const selected = selectedGroupId === group.id;
+    return (
+      <button
+        key={group.id}
+        className={styles.channelRow}
+        aria-current={selected ? 'page' : undefined}
+        title={group.name}
+        data-group-id={group.id}
+        onMouseDown={(event) => handleGroupMouseDown(group, event)}
+        onClick={(event) => handleGroupClick(group, event)}
+        onContextMenu={(event) => handleGroupContextMenu(group, event)}
+      >
+        {renderWorkStatus(group.workState?.status, Boolean(group.archivedAt), group.artifactConfirmation.isConfirmed)}
+        <span className={styles.channelLabel}>{group.name}</span>
+        {group.unreadCount > 0 ? (
+          <span className={styles.channelCount} data-unread={group.unreadCount}
+            aria-label={t('serverRail.unread', { count: group.unreadCount })}>
+            {group.unreadCount}
+          </span>
+        ) : (
+          <time className={styles.groupMetaTime} dateTime={group.updatedAt}>
+            {formatRelativeTime(group.updatedAt, language)}
+          </time>
+        )}
+      </button>
     );
   }
 
@@ -329,46 +374,9 @@ export function ChannelSidebar({
 
   return (
     <aside className={styles.sidebar} data-testid="channel-sidebar" aria-label={isDMMode ? t('navigation.inbox') : serverName}>
-      <div className={styles.header}>
-        <div className={styles.headerActions}>
-          {isDMMode && onStartNewDM ? (
-            <button
-              className={styles.newChannel}
-              type="button"
-              onClick={onStartNewDM}
-              title={t('navigation.newDm')}
-              aria-label={t('navigation.newDm')}
-            >
-              <IconPlus size={16} aria-hidden />
-              {t('navigation.newDm')}
-            </button>
-          ) : null}
-          {!isDMMode && onCreateNewChannel && canCreateChannel ? (
-            <button
-              className={styles.newChannel}
-              type="button"
-              onClick={onCreateNewChannel}
-              title={t('navigation.newChannel')}
-              aria-label={t('navigation.newChannel')}
-            >
-              <IconPlus size={16} aria-hidden />
-              {t('navigation.newChannel')}
-            </button>
-          ) : null}
-          <button
-            className={`${styles.headerButton} ${styles.closeButton}`}
-            data-testid="sidebar-close-button"
-            hidden={!isMobileSidebarOpen}
-            onClick={onCloseMobileSidebar}
-          >
-            {t('common.close')}
-          </button>
-        </div>
-      </div>
       <div className={styles.section}>
         {isDMMode ? (
           <div className={styles.specialSection}>
-            <div className={styles.sectionTitle}>{t('navigation.features')}</div>
             <div className={styles.specialGrid}>
               {DM_SPECIAL_PAGES.map((page) => {
                 const SpecialIcon = SPECIAL_PAGE_ICONS[page.id];
@@ -383,7 +391,7 @@ export function ChannelSidebar({
                     }}
                   >
                     <span className={styles.specialIconWrap}>
-                      {SpecialIcon ? <SpecialIcon size={28} aria-hidden="true" /> : null}
+                      {SpecialIcon ? <SpecialIcon size={19} stroke={1.9} aria-hidden="true" /> : null}
                       {page.id === DM_ALBUM_PAGE_ID && albumHasUpdates ? (
                         <span className={styles.updateDot} aria-label={t('navigation.albumUpdated')} />
                       ) : null}
@@ -436,41 +444,12 @@ export function ChannelSidebar({
                         hideDm(group.id);
                       }}
                     >
-                      &times;
+                      <IconX size={15} aria-hidden />
                     </span>
                   </button>
                 );
               })
-            : sortedGroups.map((group) => {
-                return (
-                  <button
-                    key={group.id}
-                    className={`${styles.groupRow} ${selectedGroupId === group.id ? styles.groupRowActive : ''}`}
-                    data-group-id={group.id}
-                    onMouseDown={(e) => handleGroupMouseDown(group, e)}
-                    onClick={(e) => handleGroupClick(group, e)}
-                    onContextMenu={(e) => handleGroupContextMenu(group, e)}
-                  >
-                    <UnreadBadge count={group.unreadCount} className={styles.unreadBadge} cap />
-                    <div className={styles.groupRowHeader}>
-                      <strong className={styles.groupName}>
-                        <span>{group.name}</span>
-                      </strong>
-                    </div>
-                    <div className={styles.currentThreadMeta}>
-                      {renderWorkStatus(group.workState?.status)}
-                      {group.artifactConfirmation.isConfirmed ? (
-                        <span className={styles.confirmedMarker} title={t('navigation.packaged')}>
-                          {t('navigation.packaged')}
-                        </span>
-                      ) : null}
-                      <span className={styles.groupMetaTime}>
-                        {formatRelativeTime(group.updatedAt, language)}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
+            : sortedGroups.map(renderChannel)}
         </div>
         {!isDMMode && sortedArchivedGroups.length ? (
           <>
@@ -480,40 +459,13 @@ export function ChannelSidebar({
               aria-expanded={archivedExpanded}
               onClick={() => setArchivedExpanded((value) => !value)}
             >
-              <IconChevronRight size={14} aria-hidden />
+              <span className={styles.statusIcon}><IconArchive size={17} aria-hidden /></span>
               {t('navigation.archived', { count: sortedArchivedGroups.length })}
+              <IconChevronRight size={16} aria-hidden />
             </button>
             {archivedExpanded ? (
               <div className={styles.groupList}>
-                {sortedArchivedGroups.map((group) => {
-                  return (
-                    <button
-                      key={group.id}
-                      className={`${styles.groupRow} ${selectedGroupId === group.id ? styles.groupRowActive : ''}`}
-                      data-group-id={group.id}
-                      onMouseDown={(e) => handleGroupMouseDown(group, e)}
-                      onClick={(e) => handleGroupClick(group, e)}
-                      onContextMenu={(e) => handleGroupContextMenu(group, e)}
-                    >
-                      <div className={styles.groupRowHeader}>
-                        <strong className={styles.groupName}>
-                          <span>{group.name}</span>
-                        </strong>
-                      </div>
-                      <div className={styles.currentThreadMeta}>
-                        {renderWorkStatus(group.workState?.status)}
-                        {group.artifactConfirmation.isConfirmed ? (
-                          <span className={styles.confirmedMarker} title={t('navigation.packaged')}>
-                            {t('navigation.packaged')}
-                          </span>
-                        ) : null}
-                        <span className={styles.groupMetaTime}>
-                          {formatRelativeTime(group.updatedAt, language)}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
+                {sortedArchivedGroups.map(renderChannel)}
               </div>
             ) : null}
           </>
@@ -527,8 +479,9 @@ export function ChannelSidebar({
               aria-expanded={discoverableExpanded}
               onClick={() => setDiscoverableExpanded((value) => !value)}
             >
-              <IconChevronRight size={14} aria-hidden />
+              <span className={styles.statusIcon}><IconUsers size={17} aria-hidden /></span>
               {t('navigation.notJoined', { count: discoverableGroups.length })}
+              <IconChevronRight size={16} aria-hidden />
             </button>
             {discoverableExpanded ? (
               <div className={styles.groupList}>
@@ -538,18 +491,13 @@ export function ChannelSidebar({
                   return (
                     <button
                       key={group.id}
-                      className={`${styles.groupRow} ${selectedGroupId === group.id ? styles.groupRowActive : ''}`}
-                      onClick={() => onSelectGroup(group.id)}
+                      className={styles.channelRow}
+                      aria-current={selectedGroupId === group.id ? 'page' : undefined}
+                      onClick={() => { onSelectGroup(group.id); onCloseMobileSidebar(); }}
                       title={group.name}
                     >
-                      <div className={styles.groupRowHeader}>
-                        <strong className={styles.groupName}>
-                          <span>{group.name}</span>
-                        </strong>
-                      </div>
-                      <div className={styles.currentThreadMeta}>
-                        {renderWorkStatus(workState?.status)}
-                      </div>
+                      {renderWorkStatus(workState?.status)}
+                      <span className={styles.channelLabel}>{group.name}</span>
                     </button>
                   );
                 })}

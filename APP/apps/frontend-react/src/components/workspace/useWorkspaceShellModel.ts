@@ -66,7 +66,7 @@ export function useWorkspaceShellModel({
   const navigate = useNavigate();
   const params = useParams<{ groupId: string; dmId: string }>();
   const queryClient = useQueryClient();
-  const isNarrowViewport = useMediaQuery('(width < 580px)');
+  const isNarrowViewport = useMediaQuery('(width < 720px)');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [hasRequestedInvitableUsers, setHasRequestedInvitableUsers] = useState(false);
   const setReplyToMessageId = useWorkspaceStore((state) => state.setReplyToMessageId);

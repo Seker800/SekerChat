@@ -1,3 +1,4 @@
+import { IconCalendarStats } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -125,7 +126,7 @@ export function DmAttendanceMonthlyReport({ accessToken }: { accessToken: string
   return (
     <div className={styles.page} data-testid="attendance-monthly-report">
       <div className={styles.toolbar}>
-        <span>月报档案</span>
+        {items.length > 0 && <span>月报档案</span>}
         {items.length > 0 && month ? (
           <select
             className={styles.monthSelect}
@@ -151,7 +152,11 @@ export function DmAttendanceMonthlyReport({ accessToken }: { accessToken: string
           </button>
         </div>
       ) : items.length === 0 ? (
-        <div className={styles.empty}>还没有已归档月报。首份报告会在完整月份结束后生成。</div>
+        <div className={styles.noReports}>
+          <IconCalendarStats size={42} stroke={1.5} aria-hidden />
+          <strong>还没有已归档月报。</strong>
+          <span>首份报告会在完整月份结束后生成。</span>
+        </div>
       ) : (
         <>
           {reportQuery.isLoading ? (

@@ -1,3 +1,4 @@
+import { IconPhotoPlus, IconSelect } from '@tabler/icons-react';
 import { useAlbumUpdateStatus } from '../../../hooks/useAlbumUpdateStatus';
 import { useUploadSignal } from '../../../hooks/useUploadSignal';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
@@ -403,7 +404,7 @@ export function DmAlbumPage({
               className={styles.uploadEntry}
               onClick={() => uploadInputRef.current?.click()}
             >
-              上传
+              <IconPhotoPlus size={17} aria-hidden /> 上传
             </button>
           ) : null}
           <input
@@ -440,7 +441,7 @@ export function DmAlbumPage({
                   setDeleteStatus(null);
                 }}
               >
-                管理
+                <IconSelect size={17} aria-hidden /> 管理
               </button>
             )
           ) : null}

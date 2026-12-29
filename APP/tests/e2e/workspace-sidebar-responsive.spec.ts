@@ -43,10 +43,10 @@ test.describe('workspace sidebar responsive behavior', () => {
     const server = page.getByTestId('server-rail-category').first();
     const panel = page.getByTestId('open-info-sidebar-button');
     await expect(server).toBeVisible();
-    for (const width of [1280, 1080, 880, 840, 760, 680, 580, 579, 390]) {
+    for (const width of [1280, 1080, 880, 840, 760, 720, 719, 680, 580, 579, 390]) {
       await page.setViewportSize({ width, height: 840 });
-      await expect(page.getByTestId('sidebar-toggle-button')).toHaveCount(width < 580 ? 1 : 0);
-      if (width >= 580) await expect(sidebar).toBeVisible();
+      await expect(page.getByTestId('sidebar-toggle-button')).toHaveCount(width < 720 ? 1 : 0);
+      if (width >= 720) await expect(sidebar).toBeVisible();
       else await expect(sidebar).toBeHidden();
       await expect(panel).toBeInViewport();
       const header = page.locator('header:has(#channel-overview)');
@@ -56,7 +56,8 @@ test.describe('workspace sidebar responsive behavior', () => {
         return { overflow: node.scrollWidth - node.clientWidth, sameLine: roster.top < control.bottom };
       });
       expect(layout.overflow).toBeLessThan(2);
-      if (width >= 680) expect(layout.sameLine).toBe(true);
+      if (width >= 760) expect(layout.sameLine).toBe(true);
+      if (width >= 720) expect((await sidebar.boundingBox())!.width).toBeGreaterThanOrEqual(342);
     }
     await page.setViewportSize({ width: 840, height: 840 });
     await expect(sidebar).toBeVisible();

@@ -1,4 +1,4 @@
-import { IconMessageCircle, IconContrast } from '@tabler/icons-react';
+import { IconLayoutSidebar, IconMoon, IconSun, IconMessagePlus, IconPlus, IconX } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspaceFlag } from './useWorkspacePreferences';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -49,7 +49,7 @@ interface WorkspaceShellProps {
 
 function WorkspaceHeading({ model }: { model: ReturnType<typeof useWorkspaceShellModel> }) {
   const { channelName, channelMeta } = model.header;
-  const showDetails = model.isDmSpecialPage || model.selectedGroup?.isDM;
+  const showDetails = !model.isDmSpecialPage && model.selectedGroup?.isDM;
   return (
     <div className={styles.headerTitle}>
       <div className={styles.channelName} title={showDetails ? channelName : channelMeta}>
@@ -90,6 +90,37 @@ function workspacePermissions(role: string, config?: SystemConfig) {
   const canManageAlbum = hasSystemPermission(rolePermissions, role, 'manage_album');
   return { rolePermissions, canCreateGroup, canManageGroupSettings, canCreateServer,
     canViewArchive, canManageSubscriptions, canManageAlbum };
+}
+
+function NavigationTools({ model, canCreateGroup, light, toggleLight }: {
+  model: ReturnType<typeof useWorkspaceShellModel>;
+  canCreateGroup: boolean;
+  light: boolean;
+  toggleLight: () => void;
+}) {
+  const { t } = useTranslation();
+  const dm = model.mode === 'dm';
+  const create = dm ? t('navigation.newDm') : t('navigation.newChannel');
+  const theme = t(light ? 'serverRail.dark' : 'serverRail.light');
+  return (
+    <>
+      <button type="button" aria-label={theme} title={theme} onClick={toggleLight}>
+        {light ? <IconMoon size={19} /> : <IconSun size={20} />}
+      </button>
+      {(dm || canCreateGroup) && (
+        <button type="button" title={create} aria-label={create}
+          onClick={dm ? model.onStartNewDM : model.onCreateNewChannel}>
+          {dm ? <IconMessagePlus size={20} /> : <IconPlus size={22} />}
+        </button>
+      )}
+      {model.isNarrowViewport && model.isMobileSidebarOpen && (
+        <button type="button" data-testid="sidebar-close-button" aria-label={t('common.close')}
+          onClick={model.closeMobileSidebar}>
+          <IconX size={19} />
+        </button>
+      )}
+    </>
+  );
 }
 
 export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
@@ -322,6 +353,14 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
     return <div className={styles.empty}>无法加载当前 server。</div>;
   }
 
+  const sidebarToggle = model.isNarrowViewport ? (
+    <button className={styles.headerToggle} data-testid="sidebar-toggle-button"
+      aria-label={t('navigation.channels')} title={t('navigation.channels')}
+      onClick={model.openMobileSidebar} type="button">
+      <IconLayoutSidebar size={21} aria-hidden />
+    </button>
+  ) : null;
+
   return (
     <section
       className={styles.shell}
@@ -333,19 +372,8 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
         data-open={model.isMobileSidebarOpen}
         data-testid="groups-sidebar"
       >
-        <div className={styles.brand}>
-          <IconMessageCircle size={22} aria-hidden />
-          SekerChat
-          <button
-            type="button"
-            aria-label={t(light ? 'serverRail.dark' : 'serverRail.light')}
-            title={t(light ? 'serverRail.dark' : 'serverRail.light')}
-            onClick={toggleLight}
-          >
-            <IconContrast size={17} aria-hidden />
-          </button>
-        </div>
         <ServerRail
+          toolbar={<NavigationTools model={model} canCreateGroup={canCreateGroup} light={light} toggleLight={toggleLight} />}
           servers={model.serverRailItems}
           archivedServers={canViewArchive ? model.archivedServerRailItems : []}
           unjoinedServers={model.unjoinedServerRailItems}
@@ -376,7 +404,6 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           selectedGroupId={model.selectedGroupId}
           selectedSpecialPageId={model.isDmSpecialPage ? model.selectedGroupId : ''}
           albumHasUpdates={albumUpdateStatusQuery.data?.hasUpdates ?? false}
-          isMobileSidebarOpen={model.isMobileSidebarOpen}
           currentUser={currentUser}
           onSelectGroup={(groupId) => model.navigateToGroup(groupId)}
           onSelectSpecialPage={(pageId) => {
@@ -394,8 +421,6 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           onRequestArchiveGroup={model.requestArchiveGroup}
           onOpenUserSettings={model.openUserSettings}
           onChangeUserAvatar={() => userAvatarInputRef.current?.click()}
-          onStartNewDM={model.onStartNewDM}
-          onCreateNewChannel={canCreateGroup ? model.onCreateNewChannel : undefined}
           workStatusDefs={systemConfigQuery.data?.workStatusDefs}
           rolePermissions={rolePermissions}
           currentUserRolePermissions={rolePermissions}
@@ -411,18 +436,15 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
         onClick={model.closeMobileSidebar}
         type="button"
       />
-      <div className={`${styles.mainColumn} ${model.isDmSpecialPage ? '' : appearance.surface}`}>
-        {model.isNarrowViewport && (showServerEmptyState || showDmEmptyState || showInitialServerLoadingState) ? (
-          <header className={styles.header}>
-            <button
-              type="button"
-              data-testid="sidebar-toggle-button"
-              className={styles.headerToggle}
-              onClick={model.openMobileSidebar}
-            >
-              频道栏
-            </button>
+      <div className={`${styles.mainColumn} ${appearance.surface}`}>
+        {model.isDmSpecialPage ? (
+          <header className={styles.inboxHeader}>
+            {sidebarToggle}
+            <WorkspaceHeading model={model} />
+            {model.isDmAttendancePage ? devHeaderControls : null}
           </header>
+        ) : sidebarToggle && (showServerEmptyState || showDmEmptyState || showInitialServerLoadingState) ? (
+          <header className={styles.header}>{sidebarToggle}</header>
         ) : null}
         {showServerEmptyState ? (
           <section className={styles.emptyMain}>
@@ -465,23 +487,6 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           </section>
         ) : model.isDmAttendancePage || model.isDmMonthlyReportPage ? (
           <>
-            <header className={styles.header}>
-              {model.isNarrowViewport ? (
-                <button
-                  className={styles.headerToggle}
-                  data-testid="sidebar-toggle-button"
-                  onClick={model.openMobileSidebar}
-                  type="button"
-                >
-                  频道栏
-                </button>
-              ) : null}
-              <WorkspaceHeading model={model} />
-              <div className={styles.headerActions}>
-                {model.isDmAttendancePage ? devHeaderControls : null}
-                <div className={styles.headerStatus}>{model.header.userLabel}</div>
-              </div>
-            </header>
             {model.isDmAttendancePage ? (
               <DmAttendancePage accessToken={accessToken} />
             ) : (
@@ -495,22 +500,6 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           </>
         ) : model.isDmAlbumPage ? (
           <>
-            <header className={styles.header}>
-              {model.isNarrowViewport ? (
-                <button
-                  className={styles.headerToggle}
-                  data-testid="sidebar-toggle-button"
-                  onClick={model.openMobileSidebar}
-                  type="button"
-                >
-                  频道栏
-                </button>
-              ) : null}
-              <WorkspaceHeading model={model} />
-              <div className={styles.headerActions}>
-                <div className={styles.headerStatus}>{model.header.userLabel}</div>
-              </div>
-            </header>
             <DmAlbumPage
               accessToken={accessToken}
               canManage={canManageAlbum}
@@ -520,42 +509,10 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           </>
         ) : model.isDmDrivePage ? (
           <>
-            <header className={styles.header}>
-              {model.isNarrowViewport ? (
-                <button
-                  className={styles.headerToggle}
-                  data-testid="sidebar-toggle-button"
-                  onClick={model.openMobileSidebar}
-                  type="button"
-                >
-                  频道栏
-                </button>
-              ) : null}
-              <WorkspaceHeading model={model} />
-              <div className={styles.headerActions}>
-                <div className={styles.headerStatus}>{model.header.userLabel}</div>
-              </div>
-            </header>
             <DrivePage accessToken={accessToken} />
           </>
         ) : model.isDmSubscriptionPage ? (
           <>
-            <header className={styles.header}>
-              {model.isNarrowViewport ? (
-                <button
-                  className={styles.headerToggle}
-                  data-testid="sidebar-toggle-button"
-                  onClick={model.openMobileSidebar}
-                  type="button"
-                >
-                  频道栏
-                </button>
-              ) : null}
-              <WorkspaceHeading model={model} />
-              <div className={styles.headerActions}>
-                <div className={styles.headerStatus}>{model.header.userLabel}</div>
-              </div>
-            </header>
             <DmSubscriptionPage
               accessToken={accessToken}
               canManage={canManageSubscriptions}
@@ -565,16 +522,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
         ) : (
           <>
             <header className={styles.chatHeader}>
-              {model.isNarrowViewport ? (
-                <button
-                  className={styles.headerToggle}
-                  data-testid="sidebar-toggle-button"
-                  onClick={model.openMobileSidebar}
-                  type="button"
-                >
-                  频道栏
-                </button>
-              ) : null}
+              {sidebarToggle}
               <WorkspaceHeading model={model} />
               {model.selectedGroup ? (
                 <RightSidebar

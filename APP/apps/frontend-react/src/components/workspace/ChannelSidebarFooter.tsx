@@ -1,4 +1,4 @@
-import { IconClock, IconX } from '@tabler/icons-react';
+import { IconClock, IconX, IconSettings, IconBell, IconBellOff } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
 import type { CurrentUserResponse } from '../../lib/auth-api';
 import { Avatar } from '../shared/Avatar';
@@ -123,39 +123,17 @@ export function ChannelSidebarFooter({
         ) : null}
         {canAccessAdmin ? (
           <Link to="/admin" className={styles.userPanelGear} title={t('sidebarFooter.admin')} aria-label={t('sidebarFooter.admin')}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M9 12l2 2 4-4" />
-            </svg>
+            <IconSettings size={20} stroke={1.8} aria-hidden />
           </Link>
         ) : null}
         <button
           className={`${styles.userPanelGear} ${isDnd ? styles.userPanelGearActive : ''}`}
+          aria-pressed={isDnd}
           onClick={onToggleDnd}
           title={isDnd ? t('sidebarFooter.enableNotifications') : t('sidebarFooter.disableNotifications')}
           aria-label={isDnd ? t('sidebarFooter.enableNotifications') : t('sidebarFooter.disableNotifications')}
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill={isDnd ? '#eab308' : 'none'}
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          </svg>
+          {isDnd ? <IconBellOff size={19} /> : <IconBell size={19} />}
         </button>
       </div>
     </div>

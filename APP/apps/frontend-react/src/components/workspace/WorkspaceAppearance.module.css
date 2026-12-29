@@ -10,6 +10,7 @@
   --bg-surface: var(--bg-main);
   --text-primary: var(--text-strong);
   --bg-main: #161617;
+  --inbox-card: #242426;
   --bg-sidebar: #262628;
   --bg-input: #252527;
   --bg-channel-active: #49494d;
@@ -22,11 +23,13 @@
   --text-muted: #c2c2ca;
   --text-dim: #a4a4ae;
   --ws-card: #37373a;
-  --ws-server-selection: #066bd4;
+  --ws-server-selection: #315780;
   --ws-bubble: #303033;
   --ws-own: #076acb;
   --ws-link: #73baff;
   --receipt-read: #47ce90;
+  --ws-warm: #ffb955;
+  --ws-alert: #ff8178;
   --ws-panel: #303032;
   --accent: #0871d8;
   --line-subtle: #ffffff17;
@@ -38,6 +41,7 @@
   color-scheme: light;
   --ws-raised-edge: inset 0 1px 0 white, 0 2px 8px rgb(0 0 0 / 6%);
   --bg-main: #fff;
+  --inbox-card: #f4f4f6;
   --bg-avatar: #d4deef;
   --ws-control: #f0f1f4;
   --ws-avatar: #d4deef;
@@ -56,6 +60,8 @@
   --ws-own: #0870dc;
   --ws-link: #005fbf;
   --receipt-read: #087d51;
+  --ws-warm: #995000;
+  --ws-alert: #ba2920;
   --ws-panel: #f6f7f9;
   --accent: #086acb;
   --line-subtle: #10152518;
@@ -114,3 +120,51 @@
   color: var(--text-strong);
   background: var(--bg-hover);
 }
+
+.inboxPage {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 0 var(--inbox-inset) 24px;
+  background: var(--bg-main);
+  color: var(--text-strong);
+}
+
+.inboxAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ws-control);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.inboxAction:hover:not(:disabled) { filter: brightness(1.12); }
+.inboxAction:disabled { opacity: .5; cursor: default; }
+.inboxPrimary {
+  composes: inboxAction;
+  background: var(--accent);
+  color: #fff;
+}
+.inboxEmpty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 42px 18px;
+  border-radius: 20px;
+  min-height: 210px;
+  color: var(--text-muted);
+  background: var(--inbox-card);
+  text-align: center;
+  font-size: 14px;
+}
+.inboxEmpty > svg { color: var(--ws-link); margin-bottom: 4px; }

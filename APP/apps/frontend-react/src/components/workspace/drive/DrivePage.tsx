@@ -4,7 +4,9 @@ import {
   IconDownload,
   IconFile,
   IconFolder,
-  IconPlus,
+  IconFolderPlus,
+  IconCloudUpload,
+  IconUpload,
   IconTrash,
   IconPencil,
 } from '@tabler/icons-react';
@@ -253,7 +255,7 @@ export function DrivePage({ accessToken }: DrivePageProps) {
             }}
             disabled={isCreatingFolder}
           >
-            <IconPlus size={15} aria-hidden /> 新建文件夹
+            <IconFolderPlus size={17} aria-hidden /> 新建文件夹
           </button>
           <button
             className={styles.primaryButton}
@@ -261,7 +263,7 @@ export function DrivePage({ accessToken }: DrivePageProps) {
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
           >
-            上传文件
+            <IconUpload size={17} aria-hidden /> 上传文件
           </button>
           <input
             ref={fileInputRef}
@@ -355,6 +357,7 @@ export function DrivePage({ accessToken }: DrivePageProps) {
         </div>
       ) : entries.length === 0 ? (
         <div className={styles.emptyState} data-testid="drive-empty">
+          <IconCloudUpload size={42} stroke={1.5} aria-hidden />
           <p>这里还没有文件</p>
           <p className={styles.hint}>把文件拖到这里，或点击“上传文件”。</p>
         </div>

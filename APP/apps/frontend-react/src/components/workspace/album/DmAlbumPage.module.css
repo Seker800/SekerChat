@@ -1,14 +1,12 @@
 .page {
-  height: 100%;
-  overflow: auto;
-  padding: 18px;
-  background: #0f1115;
+  composes: inboxPage from "../WorkspaceAppearance.module.css";
 }
 .toolbar {
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 0 0 12px;
+  padding: 0 0 14px;
+  flex-wrap: wrap;
 }
 .tags {
   display: flex;
@@ -16,38 +14,18 @@
   gap: 8px;
   overflow: auto;
 }
-.toolbar button {
-  border: 1px solid #30343d;
+.tags button {
+  border: none;
   border-radius: 999px;
   padding: 7px 13px;
-  color: #cfd3dc;
+  color: var(--text-muted);
   white-space: nowrap;
-  background: #191c22;
+  background: var(--ws-control);
+  cursor: pointer;
 }
-.toolbar button.active {
-  border-color: #f1f3f7;
-  color: #111318;
-  background: #f1f3f7;
-}
-.toolbar .uploadEntry {
-  border-color: #3d6b52;
-  color: #c9f0d9;
-  background: #16241d;
-}
-.toolbar .manageEntry {
-  border: 0;
-  border-radius: 0;
-  padding: 2px 0;
-  color: #555a63;
-  font-size: 10px;
-  line-height: 1.2;
-  background: transparent;
-}
-.toolbar .manageEntry:hover,
-.toolbar .manageEntry:focus-visible {
-  color: #777d88;
-  background: transparent;
-}
+.tags button.active { background: var(--text-strong); color: var(--bg-main); }
+.uploadEntry { composes: inboxPrimary from "../WorkspaceAppearance.module.css"; }
+.manageEntry { composes: inboxAction from "../WorkspaceAppearance.module.css"; }
 .uploadStatus {
   color: #aeb4c0;
   font-size: 12px;
@@ -91,7 +69,7 @@
   position: absolute;
   overflow: hidden;
   border: 0;
-  border-radius: 10px;
+  border-radius: 15px;
   padding: 0;
   background: #20242b;
   cursor: zoom-in;
@@ -203,9 +181,6 @@
 }
 
 @media (max-width: 640px) {
-  .page {
-    padding: 10px;
-  }
   .tile {
     border-radius: 7px;
   }

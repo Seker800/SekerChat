@@ -339,8 +339,8 @@ test.describe('review web smoke', () => {
     expect(compactRowMetrics.timeFontSize).toBeLessThanOrEqual(11);
     expect(compactRowMetrics.summaryColor).not.toBe(compactRowMetrics.titleColor);
     expect(compactRowMetrics.summaryFontSize).toBeLessThanOrEqual(12);
-    expect(compactRowMetrics.summaryOpacity).toBeLessThanOrEqual(0.8);
-    expect(articleFeedMetrics.borderWidth).toBeGreaterThanOrEqual(1);
+    expect(compactRowMetrics.summaryOpacity).toBe(1);
+    expect(articleFeedMetrics.borderWidth).toBe(0);
     expect(articleFeedMetrics.borderRadius).toBeGreaterThanOrEqual(12);
     expect(articleFeedMetrics.rowGap).toBe(0);
 
@@ -348,9 +348,9 @@ test.describe('review web smoke', () => {
       color: getComputedStyle(articlePage).backgroundColor,
       image: getComputedStyle(articlePage).backgroundImage,
     }));
-    expect(articleBackground.color).toBe('rgb(43, 45, 49)');
-    expect(articleBackground.image).toContain('radial-gradient');
-    expect(articleBackground.image).toContain('linear-gradient');
+    expect(articleBackground.color).toBe('rgb(22, 22, 23)');
+    expect(articleBackground.image).toBe('none');
+    await expect(page.getByTestId('article-feed')).toHaveCSS('background-color', 'rgb(36, 36, 38)');
 
     const confirmedCard = page.getByTestId('subscription-card-subscription-post-2');
     await expect(confirmedCard.getByText('在这里可以统一查看团队发布的资料与更新。')).toBeVisible();
@@ -756,7 +756,7 @@ test.describe('review web smoke', () => {
     await expect(page).toHaveURL(/\/dm\/__dm_attendance__$/);
     await expect(page.getByTestId('dm-attendance-page')).toBeVisible();
     const sidebar = page.getByTestId('groups-sidebar');
-    await expect(sidebar.getByText('功能', { exact: true })).toBeVisible();
+    await expect(sidebar.getByText('功能', { exact: true })).toHaveCount(0);
     const attendanceLabel = sidebar.getByText('出勤', { exact: true });
     const monthlyReportLabel = sidebar.getByText('月报', { exact: true });
     await expect(attendanceLabel).toBeVisible();
@@ -773,11 +773,10 @@ test.describe('review web smoke', () => {
     expect(attendanceBounds).not.toBeNull();
     expect(monthlyReportBounds).not.toBeNull();
     expect(driveBounds).not.toBeNull();
-    // Feature entries render as a 4-column icon grid: 月报 sits to the right of
-    // 出勤 in the same row, and 网盘 wraps onto the second row.
-    expect(monthlyReportBounds!.y).toBe(attendanceBounds!.y);
-    expect(monthlyReportBounds!.x).toBeGreaterThan(attendanceBounds!.x);
-    expect(driveBounds!.y).toBeGreaterThan(attendanceBounds!.y);
+    expect(monthlyReportBounds!.x).toBe(attendanceBounds!.x);
+    expect(driveBounds!.x).toBe(attendanceBounds!.x);
+    expect(monthlyReportBounds!.y).toBeGreaterThan(attendanceBounds!.y);
+    expect(driveBounds!.y).toBeGreaterThan(monthlyReportBounds!.y);
     await sidebar.screenshot({
       path: testInfo.outputPath('dm-sidebar.png'),
       animations: 'disabled',
@@ -1128,9 +1127,13 @@ test('keeps chat rules visible, consecutive own avatars present and reply beside
     for (const card of await cards.all()) {
       await expect(card.locator('[class*="avatarColumn"] > *').first()).toBeVisible();
       expect((await card.locator('hr').boundingBox())!.width).toBeGreaterThan(80);
+      const timestamp = card.locator('[class*="time"]').first();
+      await page.mouse.move(0, 0);
+      await expect(timestamp).toHaveCSS('opacity', '0');
       await card.hover();
       const reply = card.getByRole('button', { name: '回复', exact: true });
-      const time = await card.locator('[class*="time"]').first().boundingBox();
+      await expect(timestamp).toHaveCSS('opacity', '1');
+      const time = await timestamp.boundingBox();
       const button = await reply.boundingBox();
       expect(Math.abs(button!.y - time!.y)).toBeLessThan(6);
       expect(Math.abs(button!.x - time!.x)).toBeLessThan(112);

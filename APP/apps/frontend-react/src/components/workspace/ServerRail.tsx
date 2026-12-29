@@ -1,4 +1,4 @@
-import { IconDots, IconPlus, IconCheck } from '@tabler/icons-react';
+import { IconDots, IconPlus, IconCheck, IconInbox } from '@tabler/icons-react';
 import { UnreadBadge } from './UnreadBadge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Avatar } from '../shared/Avatar';
@@ -9,6 +9,7 @@ import styles from './ServerRail.module.css';
 import { useTranslation } from 'react-i18next';
 
 interface ServerRailProps {
+  toolbar?: React.ReactNode;
   servers: ServerRailItem[];
   archivedServers: ServerRailItem[];
   unjoinedServers?: ServerRailItem[];
@@ -27,6 +28,7 @@ interface ServerRailProps {
 }
 
 export function ServerRail({
+  toolbar,
   servers,
   archivedServers,
   unjoinedServers = [],
@@ -113,86 +115,90 @@ export function ServerRail({
 
   return (
     <aside className={styles.rail}>
-      <div ref={managementRef}>
-        {showManagement && (
-          <button
-            ref={toggleRef}
-            className={styles.actionsToggle}
-            type="button"
-            data-testid="server-management-toggle"
-            aria-controls="server-rail-actions"
-            aria-expanded={serverActionsExpanded}
-            aria-label={t('serverRail.manageServers')}
-            onClick={() => setServerActionsExpanded((expanded) => !expanded)}
-            title={t('serverRail.manageServers')}
-          >
-            <IconDots size={18} aria-hidden />
-          </button>
-        )}
-        {showManagement && serverActionsExpanded ? (
-          <div id="server-rail-actions" className={styles.managementPanel} role="group" aria-label={t('serverRail.title')}>
+      <div className={styles.brand}>
+        <strong>SekerChat</strong>
+        <div ref={managementRef}>
+          {showManagement && (
             <button
-              className={styles.addButton}
+              ref={toggleRef}
+              className={styles.actionsToggle}
               type="button"
-              aria-label={t('serverRail.create')}
-              title={canCreateServers ? t('serverRail.create') : t('serverRail.noCreatePermission')}
-              disabled={!canCreateServers}
-              onClick={() => {
-                setServerActionsExpanded(false);
-                onOpenCreateServer();
-              }}
+              data-testid="server-management-toggle"
+              aria-controls="server-rail-actions"
+              aria-expanded={serverActionsExpanded}
+              aria-label={t('serverRail.manageServers')}
+              onClick={() => setServerActionsExpanded((expanded) => !expanded)}
+              title={t('serverRail.manageServers')}
             >
-              <IconPlus size={19} aria-hidden />
-              {t('serverRail.create')}
+              <IconDots size={21} aria-hidden />
             </button>
-            {[
-              { items: archivedServers, label: t('serverRail.archived') },
-              { items: unjoinedServers, label: t('serverRail.unjoined') },
-            ].map(({ items, label }) => items.length > 0 ? (
-              <div className={styles.managementGroup} key={label}>
-                <div className={styles.railSectionLabel}>{label}</div>
-                {items.map((server) => (
-                  <button
-                    key={server.id}
-                    aria-current={!isDMMode && server.id === selectedServerId ? 'page' : undefined}
-                    className={`${styles.button} ${!isDMMode && server.id === selectedServerId ? styles.buttonActive : ''}`}
-                    data-testid="server-rail-hidden-item"
-                    onMouseDown={(event) => {
-                      if (!event.ctrlKey || event.button !== 0) return;
-                      event.preventDefault();
-                      markSecondaryClick();
-                      setMenuState({ server, x: event.clientX, y: event.clientY });
-                    }}
-                    onClick={(event) => {
-                      if (shouldSuppressClick()) {
+          )}
+          {showManagement && serverActionsExpanded ? (
+            <div id="server-rail-actions" className={styles.managementPanel} role="group" aria-label={t('serverRail.title')}>
+              <button
+                className={styles.addButton}
+                type="button"
+                aria-label={t('serverRail.create')}
+                title={canCreateServers ? t('serverRail.create') : t('serverRail.noCreatePermission')}
+                disabled={!canCreateServers}
+                onClick={() => {
+                  setServerActionsExpanded(false);
+                  onOpenCreateServer();
+                }}
+              >
+                <IconPlus size={19} aria-hidden />
+                {t('serverRail.create')}
+              </button>
+              {[
+                { items: archivedServers, label: t('serverRail.archived') },
+                { items: unjoinedServers, label: t('serverRail.unjoined') },
+              ].map(({ items, label }) => items.length > 0 ? (
+                <div className={styles.managementGroup} key={label}>
+                  <div className={styles.railSectionLabel}>{label}</div>
+                  {items.map((server) => (
+                    <button
+                      key={server.id}
+                      aria-current={!isDMMode && server.id === selectedServerId ? 'page' : undefined}
+                      className={`${styles.button} ${!isDMMode && server.id === selectedServerId ? styles.buttonActive : ''}`}
+                      data-testid="server-rail-hidden-item"
+                      onMouseDown={(event) => {
+                        if (!event.ctrlKey || event.button !== 0) return;
                         event.preventDefault();
-                        event.stopPropagation();
-                        return;
-                      }
-                      setServerActionsExpanded(false);
-                      onSelect(server.id);
-                    }}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      markSecondaryClick();
-                      setMenuState({ server, x: event.clientX, y: event.clientY });
-                    }}
-                    title={`${server.name} · ${label}`}
-                  >
-                    <Avatar
-                      avatarUrl={server.avatarUrl}
-                      name={server.name}
-                      size={26}
-                      accessToken={accessToken}
-                    />
-                    <span className={styles.title}>{server.name}</span>
-                    {!isDMMode && server.id === selectedServerId && <IconCheck size={16} aria-hidden />}
-                  </button>
-                ))}
-              </div>
-            ) : null)}
-          </div>
-        ) : null}
+                        markSecondaryClick();
+                        setMenuState({ server, x: event.clientX, y: event.clientY });
+                      }}
+                      onClick={(event) => {
+                        if (shouldSuppressClick()) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          return;
+                        }
+                        setServerActionsExpanded(false);
+                        onSelect(server.id);
+                      }}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        markSecondaryClick();
+                        setMenuState({ server, x: event.clientX, y: event.clientY });
+                      }}
+                      title={`${server.name} · ${label}`}
+                    >
+                      <Avatar
+                        avatarUrl={server.avatarUrl}
+                        name={server.name}
+                        size={26}
+                        accessToken={accessToken}
+                      />
+                      <span className={styles.title}>{server.name}</span>
+                      {!isDMMode && server.id === selectedServerId && <IconCheck size={16} aria-hidden />}
+                    </button>
+                  ))}
+                </div>
+              ) : null)}
+            </div>
+          ) : null}
+        </div>
+        {toolbar}
       </div>
       <div className={styles.railMain}>
         <button
@@ -203,18 +209,7 @@ export function ServerRail({
           title={t('navigation.inbox')}
           aria-label={t('navigation.dmInbox')}
         >
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
+          <IconInbox size={20} stroke={2} aria-hidden />
           <span className={styles.title}>{t('navigation.inbox')}</span>
           <UnreadBadge count={dmUnreadCount} className={styles.badge} cap />
         </button>

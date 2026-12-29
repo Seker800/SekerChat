@@ -145,6 +145,10 @@
   flex-direction: row-reverse;
 }
 
+.message:not(:hover, :focus-within) .time {
+  opacity: 0;
+}
+
 .time {
   color: var(--text-dim);
   font-size: 11px;

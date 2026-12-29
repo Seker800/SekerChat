@@ -6,7 +6,7 @@ import {
 import { SubscriptionEditor } from './article-editor/SubscriptionEditor';
 import { formatStatus } from './article-editor/subscriptionFormat';
 import { useEffect, useMemo, useState } from 'react';
-import { IconPaperclip, IconPinFilled } from '@tabler/icons-react';
+import { IconPaperclip, IconPinFilled, IconAdjustmentsHorizontal, IconPencilPlus, IconArrowLeft } from '@tabler/icons-react';
 import {
   useMutation,
   useQuery,
@@ -312,15 +312,16 @@ export function DmSubscriptionPage({
     );
   }
 
+  const [ManageIcon, manageLabel] = showManage ? [IconArrowLeft, '返回'] : [IconAdjustmentsHorizontal, '管理'];
   return (
     <section className={styles.page} data-testid="article-page">
       {canManage ? (
         <div className={styles.adminTextActions}>
-          <button type="button" onClick={() => setShowManage((value) => !value)}>
-            {showManage ? '返回' : '管理'}
+          <button className={styles.manageAction} type="button" onClick={() => setShowManage((value) => !value)}>
+            <ManageIcon size={16} aria-hidden /> {manageLabel}
           </button>
-          <button type="button" onClick={() => openEditor()}>
-            发布
+          <button className={styles.publishAction} type="button" onClick={() => openEditor()}>
+            <IconPencilPlus size={17} aria-hidden /> 发布
           </button>
         </div>
       ) : null}
@@ -411,6 +412,7 @@ export function DmSubscriptionPage({
                   </div>
                   <div className={styles.cardMeta}>
                     <time>{formatDate(post.publishedAt)}</time>
+                    <span className={styles.viewCount}>浏览量 {post.viewCount ?? 0}</span>
                   </div>
                 </div>
                 <p className={styles.summary}>{post.bodyPreview}</p>
@@ -421,7 +423,6 @@ export function DmSubscriptionPage({
                   </span>
                 ) : null}
               </button>
-              <span className={styles.viewCount}>浏览量 {post.viewCount ?? 0}</span>
             </article>
           ))}
           {!postsQuery.isLoading && !postsQuery.error && orderedPosts.length === 0 ? (

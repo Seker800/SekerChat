@@ -1,4 +1,4 @@
-import { IconArrowUp } from '@tabler/icons-react';
+import { IconArrowUp, IconPaperclip, IconPhoto, IconPlus } from '@tabler/icons-react';
 import { useLayoutEffect, useRef, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand/vanilla';
@@ -269,7 +269,7 @@ function ComposerView({
             htmlFor={mediaInputId}
             title={isNarrowViewport ? t('composer.uploadMedia') : t('composer.uploadAttachment')}
           >
-            <span>+</span>
+            {isNarrowViewport ? <IconPhoto size={18} /> : <IconPlus size={22} />}
           </label>
           {isNarrowViewport ? (
             <label
@@ -277,29 +277,7 @@ function ComposerView({
               htmlFor={fileInputId}
               title={t('composer.uploadFile')}
             >
-              <svg viewBox="0 0 16 16" aria-hidden="true" className={styles.fileIcon}>
-                <path
-                  d="M5 2.5h4.25L12.5 5.75V13a1 1 0 0 1-1 1h-6A1.5 1.5 0 0 1 4 12.5v-8A2 2 0 0 1 6 2.5Z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.25"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M9.25 2.5v3h3"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.25"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M6.5 9.25h3.5M6.5 11h3.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.25"
-                  strokeLinecap="round"
-                />
-              </svg>
+              <IconPaperclip size={18} aria-hidden />
             </label>
           ) : null}
           <div className={styles.editor}>

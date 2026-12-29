@@ -97,7 +97,6 @@ function renderSidebar(
           groups={[baseDmGroup]}
           archivedGroups={[]}
           selectedGroupId="dm-1"
-          isMobileSidebarOpen={false}
           currentUser={baseCurrentUser}
           accessToken="token"
           onSelectGroup={() => undefined}
@@ -123,6 +122,7 @@ describe('channel work status labels', () => {
       ...baseDmGroup,
       id: String(index),
       isDM: false,
+      unreadCount: index === 1 ? 12 : 0,
       workState: {
         id: 'work-' + index,
         groupId: String(index),
@@ -132,20 +132,23 @@ describe('channel work status labels', () => {
       },
     }));
     renderSidebar({ mode: 'server', groups });
+    const unread = screen.getByText('12').closest('button')!;
+    expect(unread.querySelector('time')).toBeNull();
+    expect(screen.getByRole('img', { name: '打包' }).closest('button')!.querySelector('time')).toBeVisible();
     expect(screen.queryByText('初始')).not.toBeInTheDocument();
-    for (const label of ['ing', '打包', '待复审']) {
-      expect(screen.getByText(label)).toBeVisible();
+    for (const label of ['进行中', '打包', '待复审']) {
+      expect(screen.getByRole('img', { name: label })).toBeVisible();
     }
   });
 });
 
-describe('dm special page icon grid', () => {
+describe('dm special page navigation', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
   });
 
-  it('renders every special page as an icon tile and routes clicks to the page', () => {
+  it('renders every special page as a navigation row and routes clicks to the page', () => {
     const onSelectSpecialPage = vi.fn();
     renderSidebar({ onSelectSpecialPage });
 
@@ -190,7 +193,6 @@ function renderSidebarTree(
           groups={[baseDmGroup]}
           archivedGroups={[]}
           selectedGroupId="dm-1"
-          isMobileSidebarOpen={false}
           currentUser={baseCurrentUser}
           accessToken="token"
           onSelectGroup={() => undefined}
@@ -228,7 +230,7 @@ describe('ChannelSidebar current user dnd state', () => {
     vi.clearAllMocks();
   });
 
-  it('renders the current user avatar and moon button from the realtime dnd source', () => {
+  it('renders the current user avatar and notification button from the realtime dnd source', () => {
     const queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -243,7 +245,7 @@ describe('ChannelSidebar current user dnd state', () => {
       currentUserIsDnd: false,
     }, queryClient));
 
-    expect(screen.getByLabelText('关闭通知').querySelector('svg')).toHaveAttribute('fill', 'none');
+    expect(screen.getByLabelText('关闭通知')).toHaveAttribute('aria-pressed', 'false');
     expect(document.querySelector('[data-status-kind=\"dnd\"]')).toBeNull();
 
     rerender(renderSidebarTree({
@@ -254,11 +256,11 @@ describe('ChannelSidebar current user dnd state', () => {
       currentUserIsDnd: true,
     }, queryClient));
 
-    expect(screen.getByLabelText('开启通知').querySelector('svg')).toHaveAttribute('fill', '#eab308');
+    expect(screen.getByLabelText('开启通知')).toHaveAttribute('aria-pressed', 'true');
     expect(document.querySelector('[data-status-kind=\"dnd\"]')).not.toBeNull();
   });
 
-  it('keeps the optimistic moon state until realtime state catches up', async () => {
+  it('keeps the optimistic notification state until realtime state catches up', async () => {
     const { updateUserProfile } = await import('../../lib/auth-api');
     vi.mocked(updateUserProfile).mockResolvedValue({
       id: 'user-1',
@@ -276,7 +278,7 @@ describe('ChannelSidebar current user dnd state', () => {
 
     fireEvent.click(screen.getByLabelText('关闭通知'));
 
-    expect(screen.getByLabelText('开启通知').querySelector('svg')).toHaveAttribute('fill', '#eab308');
+    expect(screen.getByLabelText('开启通知')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('routes avatar and identity prompts to the correct profile actions', () => {

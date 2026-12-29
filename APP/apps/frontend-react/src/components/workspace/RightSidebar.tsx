@@ -1,4 +1,4 @@
-import { IconLayoutBottombar, IconUserPlus } from '@tabler/icons-react';
+import { IconListDetails, IconUserPlus } from '@tabler/icons-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
@@ -207,7 +207,7 @@ export function RightSidebar({
           aria-controls="channel-overview"
           onClick={onToggle}
         >
-          <IconLayoutBottombar size={18} stroke={1.7} aria-hidden />
+          <IconListDetails size={18} stroke={1.7} aria-hidden />
           <span>{t('rightSidebar.overviewShort')}</span>
         </button>
       )}
