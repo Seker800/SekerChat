@@ -1,4 +1,4 @@
-import { IconArrowBackUp } from '@tabler/icons-react';
+import { IconArrowBackUp, IconFile } from '@tabler/icons-react';
 import { MessageEditor } from './MessageEditor';
 import type { MentionMember } from './useMentionCompletion';
 import { memo, useMemo, useState, type Ref } from 'react';
@@ -8,7 +8,7 @@ import { userDisplayName } from '../../lib/users-api';
 import { formatTimestamp } from '../../utils/time';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '../shared/Avatar';
-import { FileAttachmentCard } from './FileAttachmentCard';
+import { FileAttachmentActions, FileAttachmentCard } from './FileAttachmentCard';
 import { FileShareDialog } from './FileShareDialog';
 import type { ManagedFileShare } from '../../lib/file-shares-api';
 import {
@@ -76,6 +76,47 @@ function imageSources(attachment: NonNullable<MessageResponse['attachment']>) {
   };
 }
 
+function ReplyQuote({
+  replyTo, accessToken, currentUserId, onJumpToMessage, onPreviewImage,
+}: Pick<MessageItemProps, 'accessToken' | 'currentUserId' | 'onJumpToMessage' | 'onPreviewImage'> & {
+  replyTo: NonNullable<MessageResponse['replyTo']>;
+}) {
+  const { t } = useTranslation();
+  const quotedFile = replyTo.attachment && showAsFile(replyTo.attachment);
+  const quotedImage = quotedFile ? null : replyTo.attachment;
+  const quotedName = userDisplayName(replyTo.sender);
+  const preview = replyTo.attachment?.originalName || replyTo.textPreview;
+  return (
+    <div className={styles.reply} data-testid="message-quote">
+      {quotedImage && (
+        <div className={styles.replyThumb}>
+          <ProtectedImageAttachment
+            accessToken={accessToken}
+            viewerId={currentUserId}
+            {...imageSources(quotedImage)}
+            thumbnailStatus={quotedImage.thumbnailStatus}
+            thumbnailError={quotedImage.thumbnailError}
+            alt={quotedImage.originalName}
+            imageWidth={quotedImage.width}
+            imageHeight={quotedImage.height}
+            onPreview={onPreviewImage}
+          />
+        </div>
+      )}
+      <button
+        className={styles.replyJump}
+        type="button"
+        aria-label={t('messages.replyTo', { name: quotedName })}
+        onClick={() => onJumpToMessage?.(replyTo.id)}
+      >
+        {quotedFile && <IconFile size={16} aria-hidden />}
+        <span className={styles.replyLabel}>{quotedName}</span>
+        {preview && <span className={styles.replyPreview}>{preview}</span>}
+      </button>
+    </div>
+  );
+}
+
 function MessageReadReceipt({
   messageId, receipt, receiptContainerRef, isReceiptActive, onSetActiveReceiptMessageId,
   accessToken, language,
@@ -136,7 +177,7 @@ export const MessageItem = memo(function MessageItem({
   artifactAction,
   editText,
   isEditing,
-  isCompact,
+  isCompact: compactRequested,
   item,
   messageRef,
   receiptContainerRef,
@@ -161,6 +202,8 @@ export const MessageItem = memo(function MessageItem({
   const [shareError, setShareError] = useState('');
   const { attachment, replyTo } = item;
   const replyAttachment = replyTo?.attachment;
+  const quotedFile = replyAttachment && showAsFile(replyAttachment) ? replyAttachment : null;
+  const isCompact = compactRequested && !quotedFile;
   const layoutType = attachment && showAsFile(attachment) ? 'file' : item.type;
   const isCurrentUserMessage = item.senderId === currentUserId;
   const isMentioningCurrentUser = item.mentionedUserIds.includes(currentUserId);
@@ -215,22 +258,27 @@ export const MessageItem = memo(function MessageItem({
     }
   }
 
-  function fileCard(file: Attachment, compact = false) {
+  function fileActions(file: Attachment) {
+    return {
+      filename: file.originalName,
+      isSharing: file.isSharing,
+      canShare: canManageFileShare?.(file) ?? file.uploaderId === currentUserId,
+      onShare: () => void handleShareAttachment(file),
+      onDownload: () => void handleOpenAttachment(file),
+    };
+  }
+
+  function fileCard(file: Attachment) {
     return (
       <FileAttachmentCard
-        compact={compact}
+        {...fileActions(file)}
         icon={
           isPhotoshopDocument(file) ? (
             <PsdThumbnail file={file} accessToken={accessToken} />
           ) : undefined
         }
-        filename={file.originalName}
         size={file.size}
-        isSharing={file.isSharing}
-        canShare={canManageFileShare?.(file) ?? file.uploaderId === currentUserId}
-        onShare={() => void handleShareAttachment(file)}
-        onDownload={() => void handleOpenAttachment(file)}
-        accessory={compact ? undefined : artifactButtonFor(file)}
+        accessory={artifactButtonFor(file)}
       />
     );
   }
@@ -263,8 +311,59 @@ export const MessageItem = memo(function MessageItem({
     );
   }
 
+  const messageBody = item.revokedAt || item.type === 'system' ? null : isEditing ? (
+    <MessageEditor
+      text={editText}
+      members={groupMembers}
+      onChange={onSetEditText}
+      onSave={(text) => {
+        onEditMessage?.(item.id, text);
+        onSetEditingMessageId(null);
+        onSetEditText('');
+      }}
+      onCancel={() => {
+        onSetEditingMessageId(null);
+        onSetEditText('');
+      }}
+    />
+  ) : (
+    <>
+      {renderedText ? (
+        <div
+          className={styles.content}
+          dangerouslySetInnerHTML={{ __html: renderedText }}
+        />
+      ) : null}
+
+      {attachment ? (
+        !showAsFile(attachment) ? (
+          <ProtectedImageAttachment
+            accessToken={accessToken}
+            viewerId={currentUserId}
+            {...imageSources(attachment)}
+            thumbnailStatus={attachment.thumbnailStatus}
+            thumbnailError={attachment.thumbnailError}
+            alt={attachment.originalName}
+            imageWidth={attachment.width}
+            imageHeight={attachment.height}
+            onLoad={onMessageContentResized}
+            onPreview={onPreviewImage}
+            accessory={artifactButtonFor(attachment)}
+          />
+        ) : (
+          fileCard(attachment)
+        )
+      ) : isAttachmentMessageWithoutAttachment(item) ? (
+        <div className={styles.attachmentExpired}>
+          {t('messages.attachmentExpired')}
+        </div>
+      ) : null}
+    </>
+  );
+
   const actions = item.revokedAt || item.type === 'system' ? null : (
     <div className={styles.actions}>
+      {quotedFile && <FileAttachmentActions {...fileActions(quotedFile)} />}
       {!item.isSending ? (
         <button
           className={styles.actionButton}
@@ -339,90 +438,18 @@ export const MessageItem = memo(function MessageItem({
               <div className={styles.revoked}>{t('messages.revoked')}</div>
             ) : (
               <>
-                {replyTo && (
-                  <div className={styles.reply} data-testid="message-quote">
-                    <button
-                      className={styles.replyJump}
-                      type="button"
-                      onClick={() => onJumpToMessage?.(replyTo.id)}
-                    >
-                      <IconArrowBackUp size={16} aria-hidden />
-                      <span className={styles.replyLabel}>
-                        {t('messages.replyTo', { name: userDisplayName(replyTo.sender) })}
-                      </span>
-                      {replyTo.textPreview && (
-                        <span className={styles.replyPreview}>{replyTo.textPreview}</span>
-                      )}
-                    </button>
-                    {replyAttachment && (showAsFile(replyAttachment) ? (
-                      fileCard(replyAttachment, true)
-                    ) : (
-                      <div className={styles.replyThumb}>
-                        <ProtectedImageAttachment
-                          accessToken={accessToken}
-                          viewerId={currentUserId}
-                          {...imageSources(replyAttachment)}
-                          thumbnailStatus={replyAttachment.thumbnailStatus}
-                          thumbnailError={replyAttachment.thumbnailError}
-                          alt={replyAttachment.originalName}
-                          imageWidth={replyAttachment.width}
-                          imageHeight={replyAttachment.height}
-                          onPreview={onPreviewImage}
-                        />
-                      </div>
-                    ))}
+                {replyTo ? (
+                  <div className={styles.replyBubble} data-testid="reply-bubble">
+                    <ReplyQuote
+                      replyTo={replyTo}
+                      accessToken={accessToken}
+                      currentUserId={currentUserId}
+                      onJumpToMessage={onJumpToMessage}
+                      onPreviewImage={onPreviewImage}
+                    />
+                    {messageBody}
                   </div>
-                )}
-
-                {isEditing ? (
-                  <MessageEditor
-                    text={editText}
-                    members={groupMembers}
-                    onChange={onSetEditText}
-                    onSave={(text) => {
-                      onEditMessage?.(item.id, text);
-                      onSetEditingMessageId(null);
-                      onSetEditText('');
-                    }}
-                    onCancel={() => {
-                      onSetEditingMessageId(null);
-                      onSetEditText('');
-                    }}
-                  />
-                ) : (
-                  <>
-                    {renderedText ? (
-                      <div
-                        className={styles.content}
-                        dangerouslySetInnerHTML={{ __html: renderedText }}
-                      />
-                    ) : null}
-
-                    {attachment ? (
-                      !showAsFile(attachment) ? (
-                        <ProtectedImageAttachment
-                          accessToken={accessToken}
-                          viewerId={currentUserId}
-                          {...imageSources(attachment)}
-                          thumbnailStatus={attachment.thumbnailStatus}
-                          thumbnailError={attachment.thumbnailError}
-                          alt={attachment.originalName}
-                          imageWidth={attachment.width}
-                          imageHeight={attachment.height}
-                          onLoad={onMessageContentResized}
-                          onPreview={onPreviewImage}
-                          accessory={artifactButtonFor(attachment)}
-                        />
-                      ) : (
-                        fileCard(attachment)
-                      )
-                    ) : isAttachmentMessageWithoutAttachment(item) ? (
-                      <div className={styles.attachmentExpired}>
-                        {t('messages.attachmentExpired')}
-                      </div>
-                    ) : null}
-                  </>
-                )}
+                ) : messageBody}
 
                 {item.sendError ? (
                   <div className={styles.sendError}>

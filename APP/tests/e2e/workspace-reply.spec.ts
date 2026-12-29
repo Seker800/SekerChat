@@ -29,11 +29,19 @@ test('keeps quoted messages and the reply draft compact in both directions', asy
   const quotes = page.getByTestId('message-quote');
   await expect(quotes).toHaveCount(2);
   await expect(quotes.first()).toContainText(messages[0].text);
+  const bubbles = page.getByTestId('reply-bubble');
+  await expect(bubbles).toHaveCount(2);
+  for (const [i, bubble] of (await bubbles.all()).entries()) {
+    await expect(bubble.getByTestId('message-quote')).toContainText(messages[i].text);
+    await expect(bubble.locator('p')).toHaveText(messages[i + 1].text);
+    await expect(bubble.getByText(messages[i].sender.displayName, { exact: true })).toBeVisible();
+    await expect(bubble.getByTestId('message-quote')).not.toContainText('回复');
+  }
   await page.mouse.move(0, 0);
   for (const width of [1080, 390, 320]) {
     await page.setViewportSize({ width, height: 758 });
     await expect(banner).toBeVisible();
-    for (const el of [banner, quotes.first(), quotes.last()]) {
+    for (const el of [banner, bubbles.first(), bubbles.last(), quotes.first(), quotes.last()]) {
       expect(await el.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     }
   }
