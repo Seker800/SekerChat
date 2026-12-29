@@ -47,10 +47,14 @@ function reconcileMessage(
 
   const receipt =
     options.preserveReceipt && !incoming.revokedAt && !incoming.readReceipt && existing.readReceipt;
-  if (!receipt && !existing.clientKey) return incoming;
+  // A confirmed message cannot change its reply target. A cleared quote stays
+  // hidden even if the revoked original was never loaded in this window.
+  const hiddenQuote = existing.replyTo === null && incoming.replyTo && !isLocal(existing);
+  if (!receipt && !existing.clientKey && !hiddenQuote) return incoming;
   return {
     ...incoming,
     ...(receipt ? { readReceipt: receipt } : {}),
+    ...(hiddenQuote ? { replyTo: null } : {}),
     ...(existing.clientKey ? { clientKey: existing.clientKey } : {}),
   };
 }
@@ -190,6 +194,9 @@ export async function refreshMessageTimeline(
 ): Promise<MessageTimeline> {
   const previous = getCurrent();
   const boundary = previous?.latestReadMessageId;
+  const boundarySequence = boundary
+    ? previous?.items.find((item) => item.id === boundary)?.eventSequence
+    : undefined;
   const knownIds = new Set(
     boundary
       ? [boundary]
@@ -197,12 +204,20 @@ export async function refreshMessageTimeline(
   );
   let page = await fetchPage();
   const groupId = page.groupId;
+  if (previous && previous.groupId !== groupId) throw new Error('消息分页所属频道不一致，请重试。');
   const pages = [page.items];
   const cursors = new Set<string>();
   while (
     knownIds.size &&
     page.nextCursor &&
-    !page.items.some((message) => knownIds.has(message.id))
+    // Retention may have deleted the boundary row. Pages are ordered by sequence.
+    !page.items.some(
+      (message) =>
+        knownIds.has(message.id) ||
+        (boundarySequence &&
+          message.eventSequence &&
+          compareSequences(message.eventSequence, boundarySequence) <= 0),
+    )
   ) {
     if (cursors.has(page.nextCursor)) throw new Error('消息分页游标重复，请重试。');
     cursors.add(page.nextCursor);
@@ -213,5 +228,25 @@ export async function refreshMessageTimeline(
   // Accumulate first: rebuilding and sorting the entire gap on each page is quadratic.
   // The latest page wins equal revisions, just as in an ordinary refresh.
   const items = pages.length === 1 ? page.items : mergeItems([], pages.reverse().flat());
-  return mergeLatestMessagePage(getCurrent(), { groupId, items, nextCursor: page.nextCursor });
+  let current = getCurrent();
+  if (current && previous && boundarySequence && !items.some((item) => item.id === boundary)) {
+    // Reconcile only the covered portion of the previous HTTP snapshot. Preserve
+    // in-flight changes, optimistic sends and events newer than that snapshot.
+    const oldest = page.nextCursor ? items[0]?.eventSequence : undefined;
+    const received = new Set(items.map((item) => item.id));
+    const expired = new Set(
+      previous.items.filter(
+        (item) =>
+          !isLocal(item) &&
+          item.eventSequence &&
+          !received.has(item.id) &&
+          compareSequences(item.eventSequence, boundarySequence) <= 0 &&
+          (!oldest || compareSequences(item.eventSequence, oldest) >= 0),
+      ),
+    );
+    if (expired.size) {
+      current = { ...current, items: current.items.filter((item) => !expired.has(item)) };
+    }
+  }
+  return mergeLatestMessagePage(current, { groupId, items, nextCursor: page.nextCursor });
 }

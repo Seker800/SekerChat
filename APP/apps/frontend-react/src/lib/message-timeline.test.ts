@@ -262,3 +262,78 @@ it('clears quotes outside the loaded window and ignores stale previews of a load
   expect(receiveCreatedMessage(loaded, 'a', reply)?.items[1]?.replyTo).toBeNull();
   expect(mergeLatestMessagePage(loaded, partial).items[1]?.replyTo).toBeNull();
 });
+
+it('does not revive a cleared quote when the original is outside the loaded window', () => {
+  const original = msg('1', '1');
+  const reply = {
+    ...msg('2', '2'),
+    replyTo: { ...original, textPreview: 'private' },
+  } as MessageResponse;
+  const cleared = patchTimelineMessage({ groupId: 'a', items: [reply] }, 'a', {
+    ...original,
+    revokedAt: '2026-12-29T00:00:01Z',
+    text: null,
+  });
+  const stale = { groupId: 'a', items: [reply] };
+  expect(mergeLatestMessagePage(cleared, stale).items[0]?.replyTo).toBeNull();
+  expect(receiveCreatedMessage(cleared, 'a', reply)?.items[0]?.replyTo).toBeNull();
+  expect(confirmTimelineMessage(cleared, 'a', 'local', reply).items[0]?.replyTo).toBeNull();
+  const updated = patchTimelineMessage(cleared, 'a', { ...reply, text: 'edited' });
+  expect(updated?.items[0]).toMatchObject({ text: 'edited', replyTo: null });
+});
+
+it('stops reconnect at a deleted HTTP boundary without dropping live or local messages', async () => {
+  const older = msg('old', '9007199254740990');
+  const removed = msg('removed', '9007199254740993');
+  const live = msg('live', '9007199254740996');
+  const local = { ...msg('local', '1'), isSending: true };
+  const current = {
+    groupId: 'a',
+    items: [older, removed, live, local],
+    latestReadMessageId: removed.id,
+    nextCursor: 'older',
+  };
+  const next = await refreshMessageTimeline(
+    async (cursor) => {
+      if (cursor === undefined) {
+        return { groupId: 'a', items: [msg('new', '9007199254740994')], nextCursor: 'gap' };
+      }
+      if (cursor !== 'gap') throw new Error('read beyond the HTTP boundary');
+      return { groupId: 'a', items: [msg('prior', '9007199254740992')], nextCursor: 'prior' };
+    },
+    () => current,
+  );
+  expect(next.items.map((item) => item.id)).toEqual(['old', 'prior', 'new', 'live', 'local']);
+  expect(next.nextCursor).toBe('older');
+  expect(next.latestReadMessageId).toBe('new');
+});
+
+it('discards expired history when an authoritative empty page follows retention', async () => {
+  const local = { ...msg('pending', '1'), isSending: true };
+  const current = {
+    groupId: 'a',
+    items: [msg('old', '1'), msg('removed', '2'), local],
+    latestReadMessageId: 'removed',
+    nextCursor: '1',
+  };
+  const next = await refreshMessageTimeline(
+    async () => ({ groupId: 'a', items: [], nextCursor: null }),
+    () => current,
+  );
+  expect(next.items).toEqual([local]);
+  expect(next.nextCursor).toBeNull();
+});
+
+it('retains a realtime update received during a refresh that crossed a deleted boundary', async () => {
+  const prior = msg('old', '3');
+  const updated = { ...prior, text: 'updated' };
+  let current = { groupId: 'a', items: [prior, msg('gone', '4')], latestReadMessageId: 'gone' };
+  const next = await refreshMessageTimeline(
+    async () => {
+      current = { ...current, items: [updated, current.items[1]!] };
+      return { groupId: 'a', items: [msg('new', '5')], nextCursor: null };
+    },
+    () => current,
+  );
+  expect(next.items).toEqual([updated, msg('new', '5')]);
+});
