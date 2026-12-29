@@ -1,3 +1,4 @@
+import { actionFeedback } from '../../utils/actionFeedback';
 import { useCallback, useEffect, useState } from 'react';
 import type { CurrentUserResponse } from '../../lib/auth-api';
 
@@ -49,6 +50,7 @@ export function useWorkspaceDialogs({ currentUser }: UseWorkspaceDialogsOptions)
   }, [notice]);
 
   const pushNotice = useCallback((tone: Notice['tone'], text: string) => {
+    if (tone === 'error') actionFeedback('error');
     setNotice({ tone, text });
   }, []);
 

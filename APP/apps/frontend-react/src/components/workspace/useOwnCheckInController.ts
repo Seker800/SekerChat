@@ -1,3 +1,4 @@
+import { actionFeedback } from '../../utils/actionFeedback';
 import { useCallback, useEffect } from 'react';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -71,6 +72,7 @@ export function useOwnCheckInController(
 
   const handleMutationError = useCallback(
     (error: unknown) => {
+      actionFeedback('error');
       options?.onError?.(error);
     },
     [options],
@@ -78,7 +80,10 @@ export function useOwnCheckInController(
 
   const checkInMutation = useMutation({
     mutationFn: () => checkIn(accessToken),
-    onSuccess: handleMutationSuccess,
+    onSuccess: () => {
+      actionFeedback('checkIn');
+      return handleMutationSuccess();
+    },
     onError: handleMutationError,
   });
 

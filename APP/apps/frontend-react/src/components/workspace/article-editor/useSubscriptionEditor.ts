@@ -1,3 +1,4 @@
+import { actionFeedback } from '../../../utils/actionFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { useUploadSignal } from '../../../hooks/useUploadSignal';
 import { uploadFileViaMultipart } from '../../../lib/multipart-upload';
@@ -188,8 +189,10 @@ export function useSubscriptionEditor({
     try {
       const targetId = await persistEditorInput(current.input);
       const attachment = await uploadEditorFile(targetId, file, 'INLINE_IMAGE');
+      actionFeedback('upload');
       return `attachment://${attachment.id}`;
     } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) actionFeedback('error');
       setEditor((latest) =>
         latest
           ? {
@@ -235,15 +238,19 @@ export function useSubscriptionEditor({
     setEditor({ ...editor, isBusy: true, error: '' });
     try {
       const targetId = await persistEditorInput(editor.input);
+      let uploaded = false;
       for (const file of editor.files) {
         if (editor.uploadedFileKeys.has(fileKey(file))) continue;
         await uploadEditorFile(targetId, file, 'DOWNLOADABLE_FILE');
+        uploaded = true;
       }
       if (!editor.post || editor.post.status === 'DRAFT') {
         await publishSubscriptionPost(accessToken, targetId);
       }
       await onSubmitted(editor.post?.status === 'PUBLISHED' ? targetId : undefined);
+      if (uploaded) actionFeedback('upload');
     } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) actionFeedback('error');
       setEditor((current) =>
         current
           ? {

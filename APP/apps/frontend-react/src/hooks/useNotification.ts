@@ -1,6 +1,7 @@
+import { bindActionFeedback } from '../utils/actionFeedback';
 import { useEffect, useRef } from 'react';
 import { desktopBridge } from './useDesktopBridge';
-import { logSoundDebug, playMessageSound, playMentionSound } from '../utils/sound';
+import { logSoundDebug, playSound } from '../utils/sound';
 import type { MessageCreatedEvent } from './useRealtime';
 import type { GroupResponse } from '../lib/groups-api';
 
@@ -28,6 +29,24 @@ export function useNotification(
   const catchupArmedRef = useRef(false);
   const lastCatchupRefreshAtRef = useRef(0);
 
+  const mayPlay = (groupId?: string) =>
+    !isDndRef.current &&
+    !groupsRef.current.find((group) => group.id === groupId)?.notificationsMuted;
+
+  useEffect(() => {
+    let active = true;
+    const unbind = bindActionFeedback((cue, id) => {
+      const groupId = id ?? (cue === 'error' ? selectedGroupIdRef.current : undefined);
+      if (!desktopBridge() && mayPlay(groupId)) {
+        void playSound(cue, () => active && mayPlay(groupId));
+      }
+    });
+    return () => {
+      active = false;
+      unbind();
+    };
+  }, [currentUserId]);
+
   const armCatchupCheck = () => {
     catchupArmedRef.current = true;
     unreadSnapshotRef.current = new Map(
@@ -42,7 +61,8 @@ export function useNotification(
   const handlerRef = useRef((data: MessageCreatedEvent) => {
     const uid = userIdRef.current;
     const isMentioned = data.mentionedUserIds?.includes(uid);
-    if (groupsRef.current.find((group) => group.id === data.groupId)?.notificationsMuted) {
+    const conversation = groupsRef.current.find((group) => group.id === data.groupId);
+    if (conversation?.notificationsMuted) {
       logSoundDebug('skip sound: conversation muted');
       return;
     }
@@ -67,16 +87,15 @@ export function useNotification(
       return;
     }
 
+    if (catchupArmedRef.current) {
+      // A live arrival is already covered even if the refresh returns the same unread bump.
+      const snapshot = unreadSnapshotRef.current;
+      snapshot.set(data.groupId, (snapshot.get(data.groupId) ?? 0) + 1);
+    }
     if (desktopBridge()?.notify(uid, data)) return;
 
-    if (isMentioned) {
-      logSoundDebug('play mention sound');
-      playMentionSound();
-      return;
-    }
-
-    logSoundDebug('play message sound');
-    playMessageSound();
+    const cue = isMentioned ? 'mention' : conversation?.isDM ? 'direct' : 'message';
+    void playSound(cue, () => userIdRef.current === uid && mayPlay(data.groupId));
   });
 
   useEffect(() => {
@@ -86,7 +105,7 @@ export function useNotification(
       return;
     }
 
-    const hasUnreadIncrease = groups.some((group) => {
+    const increased = groups.filter((group) => {
       if (group.notificationsMuted) return false;
       const previousUnread = unreadSnapshotRef.current.get(group.id) ?? 0;
       const nextUnread = group.unreadCount ?? 0;
@@ -99,13 +118,13 @@ export function useNotification(
 
     logSoundDebug('catch-up notification evaluated', {
       armed: catchupArmedRef.current,
-      hasUnreadIncrease,
+      hasUnreadIncrease: increased.length > 0,
       selectedGroupId: selectedGroupIdRef.current,
     });
 
-    if (hasUnreadIncrease && !isDndRef.current && !desktopBridge()) {
-      logSoundDebug('play catch-up message sound');
-      playMessageSound();
+    const latest = increased.find((group) => group.isDM) ?? increased[0];
+    if (latest && !isDndRef.current && !desktopBridge()) {
+      void playSound(latest.isDM ? 'direct' : 'message', () => mayPlay(latest.id));
     }
 
     unreadSnapshotRef.current = nextSnapshot;

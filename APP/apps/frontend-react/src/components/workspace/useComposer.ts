@@ -1,3 +1,4 @@
+import { actionFeedback } from '../../utils/actionFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { chatAttachmentMbToBytes, DEFAULT_CHAT_ATTACHMENT_MAX_MB } from '@sekerchat/shared';
@@ -292,8 +293,10 @@ export function useComposer({
       );
       if (!hadTimeline) void queryClient.invalidateQueries({ queryKey: messageKey });
       updatePendingUploadsForGroup(targetGroupId, (current) => current.filter((item) => item.localId !== entry.localId));
+      return 'upload' as const;
     } catch (error) {
       update({ status: 'error', error: controller.signal.aborted ? '已取消' : error instanceof Error ? error.message : '上传失败' });
+      if (!controller.signal.aborted) return 'error' as const;
     } finally {
       activeUploads.current.delete(entry.localId);
     }
@@ -319,10 +322,12 @@ export function useComposer({
 
       // Match the per-user limit for initiating and finalizing uploads.
       for (const entry of entries) queuedUploads.current.add(entry.localId);
-      await mapWithConcurrency(entries, 2, async (entry) => {
+      const results = await mapWithConcurrency(entries, 2, async (entry) => {
         if (!queuedUploads.current.delete(entry.localId)) return;
-        await runUploadEntry(targetGroupId, entry);
+        return runUploadEntry(targetGroupId, entry);
       });
+      if (results.includes('error')) actionFeedback('error', targetGroupId);
+      else if (results.includes('upload')) actionFeedback('upload', targetGroupId);
     },
     [
       replyToMessageId,
@@ -383,7 +388,9 @@ export function useComposer({
     if (!entry?.file || !selectedGroupId || activeUploads.current.has(localId)) return;
     updatePendingUploadsForGroup(selectedGroupId, (current) => current.map((item) => item.localId === localId
       ? { ...item, error: undefined, status: entry.uploadedFile ? 'creating-message' : 'uploading' } : item));
-    void runUploadEntry(selectedGroupId, entry);
+    void runUploadEntry(selectedGroupId, entry).then((cue) => {
+      if (cue) actionFeedback(cue, selectedGroupId);
+    });
   }, [pendingUploads, runUploadEntry, selectedGroupId, updatePendingUploadsForGroup]);
 
   return {

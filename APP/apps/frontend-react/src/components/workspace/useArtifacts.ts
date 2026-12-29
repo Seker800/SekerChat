@@ -1,3 +1,4 @@
+import { actionFeedback } from '../../utils/actionFeedback';
 import { useUploadSignal } from '../../hooks/useUploadSignal';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -176,6 +177,8 @@ export function useArtifacts({
       }
       await refetchArtifacts();
       await refetchGroup();
+      if (signal.aborted) return;
+      if (!failedNames.length) actionFeedback('upload', selectedGroupId);
       if (failedNames.length > 0) {
         onError(
           failedNames.length === files.length

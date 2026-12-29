@@ -1,16 +1,15 @@
 import { renderHook } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { actionFeedback } from '../utils/actionFeedback';
 import { useNotification } from './useNotification';
 import type { GroupResponse } from '../lib/groups-api';
 
-const playMessageSound = vi.fn();
-const playMentionSound = vi.fn();
+const playSound = vi.fn();
 
 vi.mock('../utils/sound', () => ({
   logSoundDebug: () => {},
-  playMessageSound: () => playMessageSound(),
-  playMentionSound: () => playMentionSound(),
+  playSound: (cue: string) => playSound(cue),
 }));
 
 const groups: GroupResponse[] = [
@@ -42,6 +41,39 @@ const groups: GroupResponse[] = [
 ];
 
 describe('useNotification', () => {
+  it('routes DMs and prioritizes mentions without repeating a live arrival on refresh', () => {
+    const dm = { ...groups[0], isDM: true };
+    const { result, rerender } = renderHook(
+      (group) => useNotification('u', false, [group], '', vi.fn()),
+      { initialProps: dm },
+    );
+    const event = { groupId: dm.id, messageId: 'm', senderId: 'other', messageType: 'text', mentionedUserIds: [] };
+    result.current.handleRealtimeRecovered();
+    result.current.handleMessageCreated(event);
+    rerender({ ...dm, unreadCount: 1 });
+    result.current.handleMessageCreated({ ...event, messageId: 'n', mentionedUserIds: ['u'] });
+    expect(playSound.mock.calls).toEqual([['direct'], ['mention']]);
+    result.current.handleRealtimeRecovered();
+    rerender({ ...dm, unreadCount: 3 });
+    expect(playSound).toHaveBeenLastCalledWith('direct');
+  });
+
+  it('respects DND, channel mute and unmount for action feedback', () => {
+    const { rerender, unmount } = renderHook(
+      (dnd) => useNotification('u', dnd, [{ ...groups[0], notificationsMuted: true }], 'group-1', vi.fn()),
+      { initialProps: true },
+    );
+    actionFeedback('checkIn');
+    rerender(false);
+    actionFeedback('upload', 'group-1');
+    actionFeedback('error');
+    actionFeedback('upload', 'other');
+    actionFeedback('checkIn');
+    unmount();
+    actionFeedback('upload');
+    expect(playSound.mock.calls).toEqual([['upload'], ['checkIn']]);
+  });
+
   it('hands permitted desktop messages to just one sound owner', () => {
     const notify = vi.fn(() => true);
     Object.defineProperty(window, 'sekerDesktop', {
@@ -74,8 +106,8 @@ describe('useNotification', () => {
       rerender({ dnd: false, muted: true });
       result.current.handleMessageCreated(message);
       expect(notify).toHaveBeenCalledTimes(1);
-      expect(playMessageSound).not.toHaveBeenCalled();
-      expect(playMentionSound).not.toHaveBeenCalled();
+      expect(playSound).not.toHaveBeenCalledWith('message');
+      expect(playSound).not.toHaveBeenCalledWith('mention');
     } finally {
       Reflect.deleteProperty(window, 'sekerDesktop');
     }
@@ -102,11 +134,12 @@ describe('useNotification', () => {
     };
     result.current.handleMessageCreated(message);
     result.current.handleMessageCreated({ ...message, mentionedUserIds: [] });
-    expect(playMessageSound).not.toHaveBeenCalled();
-    expect(playMentionSound).not.toHaveBeenCalled();
+    expect(playSound).not.toHaveBeenCalledWith('message');
+    expect(playSound).not.toHaveBeenCalledWith('mention');
     rerender({ muted: false });
     result.current.handleMessageCreated(message);
-    expect(playMentionSound).toHaveBeenCalledTimes(1);
+    expect(playSound).toHaveBeenCalledTimes(1);
+    expect(playSound).toHaveBeenLastCalledWith('mention');
   });
 
   it('catch-up ignores muted groups while preserving notifications for other groups', () => {
@@ -120,7 +153,7 @@ describe('useNotification', () => {
     );
     act(() => result.current.handleRealtimeRecovered());
     rerender({ nextGroups: [{ ...initial[0], unreadCount: 4 }, initial[1]] });
-    expect(playMessageSound).not.toHaveBeenCalled();
+    expect(playSound).not.toHaveBeenCalledWith('message');
     act(() => result.current.handleRealtimeRecovered());
     rerender({
       nextGroups: [
@@ -128,7 +161,8 @@ describe('useNotification', () => {
         { ...initial[1], unreadCount: 1 },
       ],
     });
-    expect(playMessageSound).toHaveBeenCalledTimes(1);
+    expect(playSound).toHaveBeenCalledTimes(1);
+    expect(playSound).toHaveBeenLastCalledWith('message');
     result.current.handleMessageCreated({
       groupId: 'other',
       messageId: 'm',
@@ -136,11 +170,11 @@ describe('useNotification', () => {
       messageType: 'text',
       mentionedUserIds: [],
     });
-    expect(playMessageSound).toHaveBeenCalledTimes(2);
+    expect(playSound).toHaveBeenCalledTimes(2);
+    expect(playSound).toHaveBeenLastCalledWith('message');
   });
   afterEach(() => {
-    playMessageSound.mockReset();
-    playMentionSound.mockReset();
+    playSound.mockReset();
   });
 
   it('skips sound when dnd is enabled', () => {
@@ -156,8 +190,8 @@ describe('useNotification', () => {
       mentionedUserIds: [],
     });
 
-    expect(playMessageSound).not.toHaveBeenCalled();
-    expect(playMentionSound).not.toHaveBeenCalled();
+    expect(playSound).not.toHaveBeenCalledWith('message');
+    expect(playSound).not.toHaveBeenCalledWith('mention');
   });
 
   it('skips sound for own messages', () => {
@@ -173,8 +207,8 @@ describe('useNotification', () => {
       mentionedUserIds: ['user-1'],
     });
 
-    expect(playMessageSound).not.toHaveBeenCalled();
-    expect(playMentionSound).not.toHaveBeenCalled();
+    expect(playSound).not.toHaveBeenCalledWith('message');
+    expect(playSound).not.toHaveBeenCalledWith('mention');
   });
 
   it('plays mention sound for mentions from other users', () => {
@@ -190,8 +224,9 @@ describe('useNotification', () => {
       mentionedUserIds: ['user-1'],
     });
 
-    expect(playMentionSound).toHaveBeenCalledTimes(1);
-    expect(playMessageSound).not.toHaveBeenCalled();
+    expect(playSound).toHaveBeenCalledTimes(1);
+    expect(playSound).toHaveBeenLastCalledWith('mention');
+    expect(playSound).not.toHaveBeenCalledWith('message');
   });
 
   it('plays regular message sound for ordinary incoming messages', () => {
@@ -207,8 +242,9 @@ describe('useNotification', () => {
       mentionedUserIds: [],
     });
 
-    expect(playMessageSound).toHaveBeenCalledTimes(1);
-    expect(playMentionSound).not.toHaveBeenCalled();
+    expect(playSound).toHaveBeenCalledTimes(1);
+    expect(playSound).toHaveBeenLastCalledWith('message');
+    expect(playSound).not.toHaveBeenCalledWith('mention');
   });
 
   it('plays a catch-up sound when unread count increases after reconnect', () => {
@@ -236,8 +272,9 @@ describe('useNotification', () => {
       ],
     });
 
-    expect(playMessageSound).toHaveBeenCalledTimes(1);
-    expect(playMentionSound).not.toHaveBeenCalled();
+    expect(playSound).toHaveBeenCalledTimes(1);
+    expect(playSound).toHaveBeenLastCalledWith('message');
+    expect(playSound).not.toHaveBeenCalledWith('mention');
   });
 
   it('skips catch-up sound when unread count does not increase', () => {
@@ -268,7 +305,7 @@ describe('useNotification', () => {
       ],
     });
 
-    expect(playMessageSound).not.toHaveBeenCalled();
-    expect(playMentionSound).not.toHaveBeenCalled();
+    expect(playSound).not.toHaveBeenCalledWith('message');
+    expect(playSound).not.toHaveBeenCalledWith('mention');
   });
 });

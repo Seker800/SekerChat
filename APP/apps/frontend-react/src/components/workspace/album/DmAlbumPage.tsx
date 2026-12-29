@@ -1,3 +1,4 @@
+import { actionFeedback } from '../../../utils/actionFeedback';
 import { IconPhotoPlus, IconSelect } from '@tabler/icons-react';
 import { useAlbumUpdateStatus } from '../../../hooks/useAlbumUpdateStatus';
 import { useUploadSignal } from '../../../hooks/useUploadSignal';
@@ -320,6 +321,9 @@ export function DmAlbumPage({
       });
       const uploadedCount = mediaFiles.length - duplicateCount - failedFiles.length;
       if (uploadedCount > 0 || duplicateCount > 0) await refreshFromTop();
+      if (signal.aborted) return;
+      if (failedFiles.length) actionFeedback('error');
+      else if (uploadedCount) actionFeedback('upload');
       if (failedFiles.length > 0) {
         const firstFailure = failedFiles[0]!;
         setUploadStatus(
@@ -336,6 +340,7 @@ export function DmAlbumPage({
         window.setTimeout(() => setUploadStatus(null), 1600);
       }
     } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) actionFeedback('error');
       setUploadStatus(error instanceof Error ? `上传失败：${error.message}` : '上传失败，请重试');
     }
   };

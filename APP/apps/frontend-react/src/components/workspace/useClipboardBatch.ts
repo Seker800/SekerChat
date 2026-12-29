@@ -1,3 +1,4 @@
+import { actionFeedback } from '../../utils/actionFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { createMessage, type MessageResponse } from '../../lib/messages-files-api';
 import { uploadFileViaMultipart } from '../../lib/multipart-upload';
@@ -125,11 +126,14 @@ export function useClipboardBatch(options: Options) {
         if (mounted.current) onMessage(message, groupId);
         update();
       }
+      if (batch.uploaded.size) actionFeedback('upload', groupId);
       queue.shift();
       if (!queue.length) queues.current.delete(groupId);
     } catch (error) {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        actionFeedback('error', groupId);
         batch.error = error instanceof Error ? error.message : '图文粘贴发送失败。';
+      }
     } finally {
       batch.running = false;
       update();

@@ -1,3 +1,4 @@
+import { actionFeedback } from '../../../utils/actionFeedback';
 import { useCallback, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -129,6 +130,7 @@ export function DrivePage({ accessToken }: DrivePageProps) {
               ? `已上传 ${succeeded} 个文件`
               : null,
         );
+        actionFeedback(succeeded === files.length ? 'upload' : 'error');
         if (succeeded > 0) invalidateDrive();
       }
     },

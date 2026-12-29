@@ -384,3 +384,68 @@ test('unread timers pause while mobile navigation covers the conversation', asyn
   expect(writes).toEqual([]);
   await expect.poll(() => writes).toEqual(['1']);
 });
+
+test('bubble sounds decode and play once for each message and action type', async ({ page }) => {
+  const { groupSummaries } = await import('./fixtures/app-fixture');
+  const dm = { ...groupSummaries[0], id: 'dm-sound', isDM: true };
+  await installAuthenticatedAppWithOptions(page, { dmsResponse: { status: 200, body: [dm] } });
+  await captureRealtime(page);
+  await page.addInitScript(() => localStorage.setItem('debug:sound', '1'));
+  const cues: string[] = [];
+  page.on('console', async (event) => {
+    if (event.text().startsWith('[sound] playing clip')) {
+      cues.push((await event.args()[1].jsonValue()).cue);
+    }
+  });
+  const today = {
+    workDate: '2026-12-29', status: 'NOT_CHECKED_IN', checkInAt: null,
+    checkOutAt: null, checkInMinutes: 0, onlineMinutes: 0,
+  };
+  await page.route('**/api/attendance/me/checkin/today', (route) => route.fulfill({ json: today }));
+  await page.route('**/api/attendance/me/checkin', (route) => {
+    today.status = 'CHECKED_IN';
+    return route.fulfill({ json: today });
+  });
+  let fail = true;
+  await page.route('**/api/uploads/**', (route) => {
+    if (fail) return route.fulfill({ status: 400, json: { message: '文件过大' } });
+    const path = new URL(route.request().url()).pathname;
+    const json = path.endsWith('/initiate')
+      ? { id: 'sound-upload', partSizeBytes: 33554432 }
+      : path.endsWith('/complete')
+        ? { kind: 'ARTIFACT', artifact: { id: 'done' } }
+        : { uploadSessionId: 'sound-upload', partNumber: 1, etag: 'ok', parts: [] };
+    return route.fulfill({ json });
+  });
+  await page.goto('/groups/group-1');
+  await page.getByRole('button', { name: '提醒动作' }).click();
+  await expect.poll(() => cues).toEqual(['checkIn']);
+  const deliver = (groupId: string, index: number, mention = false) =>
+    page.evaluate((payload) => {
+      const socket = (window as unknown as { __consistencySocket: WebSocket }).__consistencySocket;
+      socket.dispatchEvent(new MessageEvent('message', {
+        data: JSON.stringify({
+          type: 'message.created.v1', groupId: payload.groupId, eventVersion: 1,
+          eventId: 'created:' + payload.id, occurredAt: payload.createdAt, payload,
+        }),
+      }));
+    }, { ...message(index), groupId, mentionedUserIds: mention ? ['user-admin'] : [] });
+  await deliver('group-1', 10);
+  await expect.poll(() => cues.at(-1)).toBe('message');
+  await deliver(dm.id, 11);
+  await expect.poll(() => cues.at(-1)).toBe('direct');
+  await deliver('group-1', 12, true);
+  await expect.poll(() => cues.at(-1)).toBe('mention');
+  const toggle = page.getByTestId('open-info-sidebar-button');
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  const input = page.locator('#channel-overview input[type=file]').first();
+  const file = { name: 'sound.txt', mimeType: 'text/plain', buffer: Buffer.from('test') };
+  await input.setInputFiles(file);
+  await expect.poll(() => cues.at(-1)).toBe('error');
+  fail = false;
+  await input.setInputFiles([file, { ...file, name: 'second.txt' }]);
+  await expect.poll(() => cues).toEqual(['checkIn', 'message', 'direct', 'mention', 'error', 'upload']);
+  await deliver('group-1', 10);
+  await page.waitForTimeout(200);
+  expect(cues).toHaveLength(6);
+});

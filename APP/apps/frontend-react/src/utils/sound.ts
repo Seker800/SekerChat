@@ -1,3 +1,15 @@
+import message from '../assets/bubble/01-Message.mp3';
+import direct from '../assets/bubble/02-Direct.mp3';
+import mention from '../assets/bubble/03-Mention.mp3';
+import upload from '../assets/bubble/04-Upload.mp3';
+import error from '../assets/bubble/05-Error.mp3';
+import checkIn from '../assets/bubble/06-CheckIn.mp3';
+
+const clips = { message, direct, mention, upload, error, checkIn };
+type Cue = keyof typeof clips;
+const decoded = new Map<Cue, Promise<AudioBuffer>>();
+const lastPlayed = new Map<Cue, number>();
+
 let audioContext: AudioContext | null = null;
 
 const AudioCtor: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
@@ -77,6 +89,12 @@ async function warmupAudio(): Promise<void> {
       await audioContext.resume();
       logSoundDebug('audio context resumed during warmup', { state: audioContext.state });
     }
+    if (audioContext.state === 'running' && !preloaded) {
+      preloaded = true;
+      for (const cue of Object.keys(clips) as Cue[]) {
+        void loadClip(audioContext, cue).catch(() => undefined);
+      }
+    }
   } catch (error) {
     logSoundDebug('warmup failed', {
       error: error instanceof Error ? error.message : 'Unknown warmup error',
@@ -144,45 +162,42 @@ async function getAudioContext(): Promise<AudioContext> {
   return audioContext;
 }
 
+let preloaded = false;
 registerWarmupListeners();
 
-async function playTone(frequency: number, durationMs: number, delayMs: number = 0, volume: number = 0.15): Promise<void> {
-  const ctx = await getAudioContext();
-  logSoundDebug('playTone', {
-    frequency,
-    durationMs,
-    delayMs,
-    volume,
-    currentTime: ctx.currentTime,
-    state: ctx.state,
-  });
-  return new Promise((resolve) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = frequency;
-    gain.gain.value = volume;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    const startTime = ctx.currentTime + delayMs / 1000;
-    osc.start(startTime);
-    osc.stop(startTime + durationMs / 1000);
-    osc.addEventListener('ended', () => resolve());
-  });
+function loadClip(context: AudioContext, cue: Cue) {
+  const cached = decoded.get(cue);
+  if (cached) return cached;
+  const pending = fetch(clips[cue])
+    .then((response) => {
+      if (!response.ok) throw new Error('Sound unavailable');
+      return response.arrayBuffer();
+    })
+    .then((bytes) => context.decodeAudioData(bytes))
+    .catch((cause) => {
+      decoded.delete(cue);
+      throw cause;
+    });
+  decoded.set(cue, pending);
+  return pending;
 }
 
-let lastMessageSound = 0;
-
-export function playMessageSound(): void {
+export async function playSound(cue: Cue, allowed: () => boolean = () => true) {
   const now = Date.now();
-  if (now - lastMessageSound < 1000) return;
-  lastMessageSound = now;
-  playTone(800, 150, 0, 0.6).catch(() => {});
-}
-
-export async function playMentionSound(): Promise<void> {
-  await playTone(1000, 80, 0, 1.2);
-  await playTone(1000, 80, 100, 1.2);
-  await playTone(1000, 80, 200, 1.2);
+  const last = lastPlayed.get(cue);
+  if (last !== undefined && now - last < 1000) return;
+  lastPlayed.set(cue, now);
+  try {
+    const context = await getAudioContext();
+    const buffer = await loadClip(context, cue);
+    // Resume may wait for a user gesture. Never replay old or newly muted sounds.
+    if (Date.now() - now > 2000 || lastPlayed.get(cue) !== now || !allowed()) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.start();
+    logSoundDebug('playing clip', { cue });
+  } catch {
+    logSoundDebug('clip unavailable', { cue });
+  }
 }
