@@ -159,10 +159,14 @@ export class QqBridgeConnectorController {
   ) {
     return this.ingest.uploadFile(request.connector.id, dto, file?.buffer);
   }
-  @Post('deliveries/claim') claim(@Req() request: BridgeRequest) {
+  @Post('deliveries/claim')
+  @ApiCreatedResponse({ schema: { type: 'object' } })
+  claim(@Req() request: BridgeRequest) {
     return this.deliveries.claim(request.connector.id);
   }
-  @Post('deliveries/:id/start') start(
+  @Post('deliveries/:id/start')
+  @ApiCreatedResponse({ schema: { type: 'object' } })
+  start(
     @Req() request: BridgeRequest,
     @Param('id') id: string,
     @Body() dto: DeliveryLeaseDto,
