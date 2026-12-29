@@ -1,25 +1,5 @@
 .button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 50%;
-  background: var(--ws-panel);
-  color: var(--text-soft);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.button:hover {
-  background: var(--bg-hover);
-}
-.button[aria-pressed='true'] {
-  color: var(--ws-link);
+  composes: tool from "./ChannelTool.module.css";
 }
 .button:disabled {
   opacity: 0.6;

@@ -159,6 +159,7 @@ export const resources = {
         failed: '修改密码失败。',
       },
       groupNotifications: {
+        muteShort: '静音', mutedShort: '已静音',
         mute: '静音此群',
         unmute: '取消此群静音',
         soundOn: '静音',
@@ -203,7 +204,7 @@ export const resources = {
         receiptEveryoneRead: '所有人都已读',
       },
       rightSidebar: {
-        overview: '频道概览', collapseOverview: '收起概览',
+        overviewShort: '概览', overview: '频道概览', collapseOverview: '收起概览',
         you: '你',
         profile: '查看资料',
         mention: '@ 提及',
@@ -415,6 +416,7 @@ export const resources = {
         failed: 'Could not change the password.',
       },
       groupNotifications: {
+        muteShort: 'Mute', mutedShort: 'Muted',
         mute: 'Mute this group',
         unmute: 'Unmute this group',
         soundOn: 'Mute',
@@ -461,7 +463,7 @@ export const resources = {
         receiptEveryoneRead: 'Everyone has read this',
       },
       rightSidebar: {
-        overview: 'Overview', collapseOverview: 'Hide overview',
+        overviewShort: 'Overview', overview: 'Overview', collapseOverview: 'Hide overview',
         you: 'You',
         profile: 'View profile',
         mention: '@ Mention',

@@ -1,4 +1,4 @@
-import { IconInfoCircle, IconUserPlus } from '@tabler/icons-react';
+import { IconChevronDown, IconUserPlus } from '@tabler/icons-react';
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
@@ -259,7 +259,8 @@ export function RightSidebar({
             aria-controls="channel-overview"
             onClick={onToggle}
           >
-            <IconInfoCircle size={21} stroke={1.7} aria-hidden />
+            <IconChevronDown size={20} stroke={1.8} aria-hidden />
+            {t('rightSidebar.overviewShort')}
           </button>
           <div className={styles.overview} id="channel-overview" hidden={!isOpen}>
             {currentUserRole === 'SUPER_ADMIN' && isMember ? (

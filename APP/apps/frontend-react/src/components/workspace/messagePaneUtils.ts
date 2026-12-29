@@ -10,7 +10,8 @@ const SELF_MENTION_HIGHLIGHT_VALUE = 'self';
 const EXCLUDED_MENTION_HIGHLIGHT_ANCESTORS = new Set(['CODE', 'PRE']);
 
 export const markdown = new MarkdownIt({ linkify: true, breaks: true, html: false });
-markdown.disable(['html_block', 'html_inline']);
+// In chat a dash line separates messages within a bubble. Use # for explicit headings.
+markdown.disable(['html_block', 'html_inline', 'lheading']);
 
 const defaultLinkOpen =
   markdown.renderer.rules.link_open ??

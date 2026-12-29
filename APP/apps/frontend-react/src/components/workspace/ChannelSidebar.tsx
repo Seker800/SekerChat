@@ -1,6 +1,6 @@
 import { UnreadBadge } from './UnreadBadge';
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
-import { IconChartBar, IconClock, IconCloud, IconNews, IconPhoto } from '@tabler/icons-react';
+import { IconChartBar, IconClock, IconCloud, IconNews, IconPhoto, IconPlus } from '@tabler/icons-react';
 import type { IconProps } from '@tabler/icons-react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import type { GroupResponse } from '../../lib/groups-api';
@@ -330,32 +330,31 @@ export function ChannelSidebar({
   }
 
   return (
-    <aside className={styles.sidebar} data-testid="channel-sidebar">
+    <aside className={styles.sidebar} data-testid="channel-sidebar" aria-label={isDMMode ? t('navigation.inbox') : serverName}>
       <div className={styles.header}>
-        <span className={styles.headerTitle} title={serverName}>
-          {isDMMode ? t('navigation.inbox') : serverName}
-        </span>
         <div className={styles.headerActions}>
           {isDMMode && onStartNewDM ? (
             <button
-              className={styles.headerAddButton}
+              className={styles.newChannel}
               type="button"
               onClick={onStartNewDM}
               title={t('navigation.newDm')}
               aria-label={t('navigation.newDm')}
             >
-              +
+              <IconPlus size={16} aria-hidden />
+              {t('navigation.newDm')}
             </button>
           ) : null}
           {!isDMMode && onCreateNewChannel && canCreateChannel ? (
             <button
-              className={styles.headerAddButton}
+              className={styles.newChannel}
               type="button"
               onClick={onCreateNewChannel}
               title={t('navigation.newChannel')}
               aria-label={t('navigation.newChannel')}
             >
-              +
+              <IconPlus size={16} aria-hidden />
+              {t('navigation.newChannel')}
             </button>
           ) : null}
           <button

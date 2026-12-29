@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { IconCloudUpload, IconRefresh, IconPlus, IconFile, IconX } from '@tabler/icons-react';
 import type { GroupArtifactResponse } from '../../lib/messages-files-api';
 import { apiBaseUrl, downloadFile } from '../../lib/api-core';
@@ -43,6 +44,7 @@ function ArtifactActions({
   fileInputId,
   busy,
   uploadDisabled,
+  isNarrowViewport,
 }: {
   artifacts: ArtifactsPanelModel;
   isMember: boolean;
@@ -50,9 +52,9 @@ function ArtifactActions({
   fileInputId: string;
   busy: boolean;
   uploadDisabled: boolean;
+  isNarrowViewport: boolean;
 }) {
   const { t } = useTranslation();
-  const isNarrowViewport = useMediaQuery('(max-width: 880px)');
   return (
     <div className={styles.sectionHead}>
       <span className={styles.sectionLabel}>{t('rightSidebar.artifacts')}</span>
@@ -72,7 +74,7 @@ function ArtifactActions({
         </button>
         <label
           className={styles.addBtn}
-          style={{ display: isMember ? undefined : 'none' }}
+          style={{ display: isMember && (isNarrowViewport || artifacts.items.length > 0) ? undefined : 'none' }}
           aria-disabled={uploadDisabled}
           data-disabled={uploadDisabled}
           htmlFor={uploadDisabled ? undefined : mediaInputId}
@@ -131,6 +133,7 @@ export function ChannelArtifacts({
   onArtifactDropHandled,
 }: Props) {
   const { t } = useTranslation();
+  const uploadInput = useRef<HTMLInputElement>(null);
   const busy = artifacts.isUploading || Boolean(artifacts.pendingDeleteArtifactId);
   const uploadDisabled = artifacts.isLocked || busy;
   const isNarrowViewport = useMediaQuery('(max-width: 880px)');
@@ -177,6 +180,7 @@ export function ChannelArtifacts({
         fileInputId={fileInputId}
         busy={busy}
         uploadDisabled={uploadDisabled}
+        isNarrowViewport={isNarrowViewport}
       />
       {artifacts.isLocked ? (
         <p className={styles.confirmMeta}>
@@ -189,6 +193,7 @@ export function ChannelArtifacts({
         </p>
       ) : null}
       <input
+        ref={isNarrowViewport ? undefined : uploadInput}
         id={mediaInputId}
         type="file"
         multiple
@@ -199,6 +204,7 @@ export function ChannelArtifacts({
         onChange={pickFiles}
       />
       <input
+        ref={isNarrowViewport ? uploadInput : undefined}
         id={fileInputId}
         type="file"
         multiple={fileInputMultiple}
@@ -209,7 +215,7 @@ export function ChannelArtifacts({
         onChange={pickFiles}
       />
       <div
-        className={`${styles.artifactDropZone} ${isArtifactDropActive ? styles.artifactDropZoneActive : ''} ${artifacts.isLocked ? styles.artifactDropZoneDisabled : ''}`}
+        className={`${styles.artifactDropZone} ${isArtifactDropActive ? styles.artifactDropZoneActive : ''}`}
         hidden={
           !isMember || artifacts.isLocked || (artifacts.items.length > 0 && !isArtifactDropActive)
         }
@@ -228,11 +234,9 @@ export function ChannelArtifacts({
           className={styles.uploadSurface}
           type="button"
           disabled={uploadDisabled}
-          onClick={() =>
-            document.getElementById(isNarrowViewport ? fileInputId : mediaInputId)?.click()
-          }
+          onClick={() => uploadInput.current?.click()}
         >
-          <IconCloudUpload size={23} stroke={1.6} aria-hidden />
+          <IconCloudUpload size={19} stroke={1.6} aria-hidden />
           {isArtifactDropActive ? t('rightSidebar.drop') : t('rightSidebar.uploadArtifact')}
         </button>
       </div>

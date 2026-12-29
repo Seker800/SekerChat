@@ -293,7 +293,10 @@ export function MessageList({
           <span>{formatDayDivider(messageDisplayTime(item), language)}</span>
         </div>
       );
-    const isCompact = unreadDivider?.id !== item.id && isCompactWithPrevious(messages[row.index - 1], item);
+    const isCompact =
+      item.senderId !== currentUserId &&
+      unreadDivider?.id !== item.id &&
+      isCompactWithPrevious(messages[row.index - 1], item);
     return (
       <MessageItem
         accessToken={accessToken}

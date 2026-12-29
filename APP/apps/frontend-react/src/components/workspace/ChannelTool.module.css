@@ -1,0 +1,19 @@
+.tool {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  grid-template-rows: 32px 15px;
+  gap: 4px;
+  min-width: 50px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 15px;
+  cursor: pointer;
+}
+.tool:hover { background: var(--bg-hover); }
+.tool:is([aria-expanded='true'], [aria-pressed='true']) { color: var(--ws-link); }

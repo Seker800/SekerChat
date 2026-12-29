@@ -1093,3 +1093,40 @@ test('aligns avatars with sender names and confines Markdown to both bubbles', a
     }
   }
 });
+
+
+test('keeps chat rules visible, consecutive own avatars present and reply beside the timestamp', async ({ page }) => {
+  const items = ['普通正文\n---\n# 明确标题', '---', '正文\n\n---\n接续'].map((text, index) => {
+    const id = index === 0 ? 'user-member' : 'user-admin';
+    return {
+      id: 'rule-' + index, groupId: 'group-1', type: 'text', senderId: id, text,
+      mentionedUserIds: [], replyTo: null, attachment: null,
+      createdAt: '2026-04-03T08:20:0' + index + '.000Z',
+      sender: { id, email: id + '@local.invalid', displayName: index ? '管理员' : '值班同学' },
+    };
+  });
+  await installAuthenticatedAppWithOptions(page, {
+    messagesResponse: { status: 200, body: { groupId: 'group-1', items } },
+  });
+  await page.goto('/groups/group-1');
+  const cards = page.getByTestId('message-card');
+  await expect(cards.locator('hr')).toHaveCount(3);
+  await expect(cards.locator('h1')).toHaveText('明确标题');
+  await expect(cards.locator('h2')).toHaveCount(0);
+  await expect(cards.first().locator('p')).toHaveText('普通正文');
+  for (const width of [1360, 390]) {
+    await page.setViewportSize({ width, height: 830 });
+    for (const card of await cards.all()) {
+      await expect(card.locator('[class*="avatarColumn"] > *').first()).toBeVisible();
+      expect((await card.locator('hr').boundingBox())!.width).toBeGreaterThan(80);
+      await card.hover();
+      const reply = card.getByRole('button', { name: '回复', exact: true });
+      const time = await card.locator('[class*="time"]').first().boundingBox();
+      const button = await reply.boundingBox();
+      expect(Math.abs(button!.y - time!.y)).toBeLessThan(6);
+      expect(Math.abs(button!.x - time!.x)).toBeLessThan(112);
+    }
+  }
+  await cards.last().getByRole('button', { name: '回复', exact: true }).click();
+  await expect(page.getByTestId('reply-banner')).toBeVisible();
+});

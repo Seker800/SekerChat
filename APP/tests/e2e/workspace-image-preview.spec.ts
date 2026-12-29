@@ -453,102 +453,110 @@ test('reserves image attachment shell height from metadata before the image fini
   expect(shellBox.width).toBeLessThan(140);
 });
 
-test('loads stable thumbnails from the newest visible messages first and reuses them after channel switches', async ({
-  page,
-}) => {
-  const imageMessages = Array.from({ length: 12 }, (_, index) => ({
-    id: `message-image-${index}`,
-    groupId: 'group-1',
-    senderId: 'user-admin',
-    type: 'image',
-    text: null,
-    mentionedUserIds: [],
-    replyTo: null,
-    attachment: {
-      id: `attachment-image-${index}`,
-      fileId: `file-image-${index}`,
+// Each consecutive outgoing image now has its own sender row.
+for (const { height, newest } of [
+  { height: 720, newest: ['11', '10', '9'] },
+  { height: 960, newest: ['11', '10', '9', '8'] },
+]) {
+  test(`loads stable thumbnails newest first and reuses them at ${height}px height`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height });
+    const imageMessages = Array.from({ length: 12 }, (_, index) => ({
+      id: `message-image-${index}`,
       groupId: 'group-1',
-      originalName: `image-${index}.png`,
-      mimeType: 'image/png',
-      size: 68,
-      width: 900,
-      height: 2400,
+      senderId: 'user-admin',
+      type: 'image',
+      text: null,
+      mentionedUserIds: [],
+      replyTo: null,
+      attachment: {
+        id: `attachment-image-${index}`,
+        fileId: `file-image-${index}`,
+        groupId: 'group-1',
+        originalName: `image-${index}.png`,
+        mimeType: 'image/png',
+        size: 68,
+        width: 900,
+        height: 2400,
+        createdAt: `2026-04-10T12:00:${String(index).padStart(2, '0')}.000Z`,
+        contentUrl: `http://127.0.0.1:4173/api/groups/group-1/files/file-image-${index}/content`,
+        thumbnailUrl: `http://127.0.0.1:4173/api/groups/group-1/files/file-image-${index}/thumbnail`,
+        metadataUrl: `http://127.0.0.1:4173/api/groups/group-1/files/file-image-${index}/metadata`,
+        uploaderId: 'user-admin',
+        kind: 'image',
+      },
       createdAt: `2026-04-10T12:00:${String(index).padStart(2, '0')}.000Z`,
-      contentUrl: `http://127.0.0.1:4173/api/groups/group-1/files/file-image-${index}/content`,
-      thumbnailUrl: `http://127.0.0.1:4173/api/groups/group-1/files/file-image-${index}/thumbnail`,
-      metadataUrl: `http://127.0.0.1:4173/api/groups/group-1/files/file-image-${index}/metadata`,
-      uploaderId: 'user-admin',
-      kind: 'image',
-    },
-    createdAt: `2026-04-10T12:00:${String(index).padStart(2, '0')}.000Z`,
-    sender: {
-      id: 'user-admin',
-      email: 'admin@local.invalid',
-      displayName: '管理员',
-    },
-  }));
-  const thumbnailRequests: string[] = [];
-  const allFileRequests: string[] = [];
+      sender: {
+        id: 'user-admin',
+        email: 'admin@local.invalid',
+        displayName: '管理员',
+      },
+    }));
+    const thumbnailRequests: string[] = [];
+    const allFileRequests: string[] = [];
 
-  await installAuthenticatedAppWithOptions(page, {
-    messagesResponse: {
-      status: 200,
-      body: { groupId: 'group-1', items: imageMessages },
-    },
-  });
-
-  page.on('request', (request) => {
-    if (request.url().includes('/files/')) allFileRequests.push(request.url());
-  });
-  await page.route('**/api/groups/group-1/files/*/thumbnail', async (route) => {
-    thumbnailRequests.push(route.request().url());
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await route.fulfill({
-      status: 200,
-      contentType: 'image/svg+xml',
-      body: oversizedSvg,
+    await installAuthenticatedAppWithOptions(page, {
+      messagesResponse: {
+        status: 200,
+        body: { groupId: 'group-1', items: imageMessages },
+      },
     });
+
+    page.on('request', (request) => {
+      if (request.url().includes('/files/')) allFileRequests.push(request.url());
+    });
+    await page.route('**/api/groups/group-1/files/*/thumbnail', async (route) => {
+      thumbnailRequests.push(route.request().url());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/svg+xml',
+        body: oversizedSvg,
+      });
+    });
+
+    await page.goto('/groups/group-1');
+    await expect(page.locator('img[alt^="image-"]')).toHaveCount(newest.length);
+
+    expect(
+      await page
+        .locator('img[alt^="image-"]')
+        .evaluateAll((images) => images.map((image) => image.getAttribute('alt'))),
+    ).toEqual(newest.slice().reverse().map((id) => `image-${id}.png`));
+    // IntersectionObserver callbacks and StrictMode retries can produce more
+    // than one request for the same image, and their order is not stable. The
+    // contract is the *set*: exactly the newest thumbnails for this viewport, never the older
+    // offscreen image.
+    const requestedImageIds = () =>
+      [...new Set(
+        thumbnailRequests.map((url) => /file-image-(\d+)\/thumbnail/.exec(url)?.[1] ?? ''),
+      )].sort((left, right) => Number(right) - Number(left));
+    expect(requestedImageIds()).toEqual(newest);
+    expect(allFileRequests.some((url) => url.includes('/download-url'))).toBe(false);
+
+    await page.evaluate(() => {
+      window.history.pushState({}, '', '/dm/__dm_subscription__');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page).toHaveURL(/\/dm\/__dm_subscription__$/);
+    await expect(page.getByText('SekerChat Desktop 1.0')).toBeVisible();
+    await page.evaluate(() => {
+      window.history.pushState({}, '', '/groups/group-1');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page).toHaveURL(/\/groups\/group-1$/);
+    // The virtualizer may keep a slightly different offscreen window after
+    // returning. The contract is that the newest image is restored and the
+    // thumbnails are reused, not that the exact offscreen row count matches.
+    for (const id of newest.slice(0, -1)) {
+      await expect(page.locator(`img[alt="image-${id}.png"]`)).toBeVisible();
+    }
+
+    // Reuse means no distinct image is requested again after the round trip.
+    expect(requestedImageIds()).toEqual(newest);
   });
-
-  await page.goto('/groups/group-1');
-  await expect(page.locator('img[alt^="image-"]')).toHaveCount(4);
-
-  expect(
-    await page
-      .locator('img[alt^="image-"]')
-      .evaluateAll((images) => images.map((image) => image.getAttribute('alt'))),
-  ).toEqual(['image-8.png', 'image-9.png', 'image-10.png', 'image-11.png']);
-  // IntersectionObserver callbacks and StrictMode retries can produce more
-  // than one request for the same image, and their order is not stable. The
-  // contract is the *set*: exactly the four newest thumbnails, never the older
-  // offscreen image.
-  const requestedImageIds = () =>
-    [...new Set(
-      thumbnailRequests.map((url) => /file-image-(\d+)\/thumbnail/.exec(url)?.[1] ?? ''),
-    )].sort((left, right) => Number(right) - Number(left));
-  expect(requestedImageIds()).toEqual(['11', '10', '9', '8']);
-  expect(allFileRequests.some((url) => url.includes('/download-url'))).toBe(false);
-
-  await page.evaluate(() => {
-    window.history.pushState({}, '', '/dm/__dm_subscription__');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  });
-  await expect(page).toHaveURL(/\/dm\/__dm_subscription__$/);
-  await expect(page.getByText('SekerChat Desktop 1.0')).toBeVisible();
-  await page.evaluate(() => {
-    window.history.pushState({}, '', '/groups/group-1');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  });
-  await expect(page).toHaveURL(/\/groups\/group-1$/);
-  // The virtualizer may keep a slightly different offscreen window after
-  // returning. The contract is that the newest image is restored and the
-  // thumbnails are reused, not that the exact offscreen row count matches.
-  await expect(page.locator('img[alt="image-11.png"]')).toBeVisible();
-  expect(await page.locator('img[alt^="image-"]').count()).toBeGreaterThanOrEqual(3);
-
-  // Reuse means no distinct image is requested again after the round trip.
-  expect(requestedImageIds()).toEqual(['11', '10', '9', '8']);
-});
+}
 
 test('failed large-image previews stay explicit, retry durably, and never silently download originals', async ({
   page,

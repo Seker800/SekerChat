@@ -46,50 +46,6 @@ export function ChannelSidebarFooter({
   const { t } = useTranslation();
   return (
     <div className={styles.userPanel}>
-      {isAttendancePanelMounted ? (
-        <div
-          className={styles.attendanceCard}
-          data-testid="attendance-popover"
-          data-state={attendancePanelVisualState}
-        >
-          <button
-            type="button"
-            className={`${styles.attendanceCardAction} ${
-              attendanceActionPhase === 'running' ? styles.attendanceCardActionRunning : ''
-            } ${attendanceActionPhase === 'success' ? styles.attendanceCardActionSuccess : ''}`}
-            aria-label={t('sidebarFooter.attendanceAction')}
-            onClick={onPerformAttendanceAction}
-            disabled={attendanceActionDisabled || attendanceActionPhase !== 'idle'}
-          >
-            <span
-              className={styles.attendanceCardActionFill}
-              style={{
-                width: `${attendanceActionPhase === 'idle' ? 0 : attendanceActionProgress}%`,
-              }}
-            />
-            <span className={styles.attendanceCardActionLabel}>
-              <IconClock size={17} aria-hidden />
-              {attendanceActionPhase === 'running'
-                ? `${Math.round(attendanceActionProgress)}%`
-                : attendanceActionPhase === 'success'
-                  ? attendanceActionKind === 'checkout'
-                    ? t('sidebarFooter.checkOutSuccess')
-                    : t('sidebarFooter.checkInSuccess')
-                  : attendanceActionKind === 'checkout'
-                    ? t('sidebarFooter.checkOut')
-                    : t('sidebarFooter.checkIn')}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={styles.attendanceCardClose}
-            onClick={onCloseAttendancePanel}
-            aria-label={t('sidebarFooter.closeAttendance')}
-          >
-            <IconX size={14} aria-hidden />
-          </button>
-        </div>
-      ) : null}
       <div className={styles.userPanelMainRow}>
         <button
           className={styles.userPanelAccount}
@@ -121,6 +77,50 @@ export function ChannelSidebarFooter({
           <span className={styles.userPanelEmail}>{currentUser.email}</span>
           <span className={styles.tooltipBubble}>{t('account.changeDisplayName')}</span>
         </button>
+        {isAttendancePanelMounted ? (
+          <div
+            className={styles.attendanceCard}
+            data-testid="attendance-popover"
+            data-state={attendancePanelVisualState}
+          >
+            <button
+              type="button"
+              className={`${styles.attendanceCardAction} ${
+                attendanceActionPhase === 'running' ? styles.attendanceCardActionRunning : ''
+              } ${attendanceActionPhase === 'success' ? styles.attendanceCardActionSuccess : ''}`}
+              aria-label={t('sidebarFooter.attendanceAction')}
+              onClick={onPerformAttendanceAction}
+              disabled={attendanceActionDisabled || attendanceActionPhase !== 'idle'}
+            >
+              <span
+                className={styles.attendanceCardActionFill}
+                style={{
+                  width: `${attendanceActionPhase === 'idle' ? 0 : attendanceActionProgress}%`,
+                }}
+              />
+              <span className={styles.attendanceCardActionLabel}>
+                <IconClock size={17} aria-hidden />
+                {attendanceActionPhase === 'running'
+                  ? `${Math.round(attendanceActionProgress)}%`
+                  : attendanceActionPhase === 'success'
+                    ? attendanceActionKind === 'checkout'
+                      ? t('sidebarFooter.checkOutSuccess')
+                      : t('sidebarFooter.checkInSuccess')
+                    : attendanceActionKind === 'checkout'
+                      ? t('sidebarFooter.checkOut')
+                      : t('sidebarFooter.checkIn')}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={styles.attendanceCardClose}
+              onClick={onCloseAttendancePanel}
+              aria-label={t('sidebarFooter.closeAttendance')}
+            >
+              <IconX size={14} aria-hidden />
+            </button>
+          </div>
+        ) : null}
         {canAccessAdmin ? (
           <Link to="/admin" className={styles.userPanelGear} title={t('sidebarFooter.admin')} aria-label={t('sidebarFooter.admin')}>
             <svg

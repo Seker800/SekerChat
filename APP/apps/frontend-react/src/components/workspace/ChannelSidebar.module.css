@@ -7,30 +7,27 @@
   overflow: hidden;
 }
 
-.header {
-  min-height: 43px;
-  padding: 0 14px;
+.header { min-width: 0; }
+.headerActions {
   display: flex;
   align-items: center;
-  gap: 9px;
-  color: var(--text-strong);
-  font-weight: 700;
+  padding: 8px 16px 0;
 }
-
-.headerTitle {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-}
-
-.headerActions {
-  margin-left: auto;
-  display: flex;
+.headerActions:not(:has(button:not([hidden]))) { padding: 0; }
+.headerActions .closeButton { margin-left: auto; }
+.newChannel {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+  cursor: pointer;
 }
+.newChannel:hover { color: var(--ws-link); background: var(--bg-hover); }
 
 .headerButton {
   border: 0;
@@ -39,25 +36,6 @@
   cursor: pointer;
   font-size: 11px;
   padding: 0;
-}
-
-.headerAddButton {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-  font-size: 18px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-}
-
-.headerAddButton:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-strong);
 }
 
 .closeButton {
@@ -360,15 +338,16 @@
   display: flex;
   position: relative;
   align-items: center;
-  padding: 0 3px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--ws-link) 12%, transparent);
+  border-radius: 18px;
 }
 .attendanceCard:not([data-state='open']) {
   display: none;
 }
 .attendanceCardClose {
-  position: absolute;
-  right: 10px;
-  width: 26px;
+  width: 24px;
+  padding: 0 6px 0 0;
   height: 26px;
   border: none;
   border-radius: 50%;
@@ -383,16 +362,18 @@
 }
 .attendanceCardAction {
   flex: 1;
-  height: 40px;
+  height: 32px;
+  padding: 0 4px 0 10px;
   border: none;
-  border-radius: 14px;
-  background: var(--ws-card);
+  border-radius: 18px;
+  background: transparent;
   color: var(--ws-link);
   cursor: pointer;
   position: relative;
   overflow: hidden;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .attendanceCardAction:hover:not(:disabled) {
   background: var(--bg-channel-hover);
@@ -421,7 +402,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background: linear-gradient(90deg, #6b7280 0%, #f2f3f5 100%);
+  background: color-mix(in srgb, var(--ws-link) 24%, transparent);
   transition: width 80ms linear;
 }
 
@@ -439,7 +420,7 @@
 .userPanelMainRow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -560,6 +541,6 @@
 
   .headerActions {
     flex-wrap: wrap;
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
 }
