@@ -46,7 +46,7 @@ export function GroupMuteButton({
       disabled={mutation.isPending}
       onClick={() => mutation.mutate(!muted)}
     >
-      <Icon size={16} aria-hidden="true" />
+      <Icon size={19} stroke={1.7} aria-hidden="true" />
     </button>
   );
 }

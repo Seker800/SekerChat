@@ -59,6 +59,9 @@ describe('GroupActivityCalendar', () => {
         element.getAttribute('data-month'),
       ),
     ).toEqual(['2026-9', '2026-10', '2026-11']);
+    for (const month of container.querySelectorAll('[data-month]')) {
+      expect(month.querySelector('[aria-hidden="true"]')?.textContent).toBe('一二三四五六日');
+    }
     expect(screen.queryByRole('button', { name: /更早的/ })).not.toBeInTheDocument();
   });
 

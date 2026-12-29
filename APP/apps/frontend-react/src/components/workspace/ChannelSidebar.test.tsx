@@ -314,7 +314,7 @@ describe('ChannelSidebar current user dnd state', () => {
     renderSidebar();
 
     const popover = await screen.findByTestId('attendance-popover');
-    expect(popover).toHaveTextContent('提醒');
+    expect(popover).not.toHaveTextContent('提醒');
     expect(popover).toHaveTextContent('签到');
     expect(screen.getByLabelText('提醒动作')).toBeInTheDocument();
   });
@@ -347,7 +347,7 @@ describe('ChannelSidebar current user dnd state', () => {
 
     const popover = await screen.findByTestId('attendance-popover');
     await waitFor(() => {
-      expect(popover).toHaveTextContent('提醒');
+      expect(popover).not.toHaveTextContent('提醒');
       expect(popover).toHaveTextContent('签退');
     });
     expect(screen.getByLabelText('提醒动作')).toBeInTheDocument();

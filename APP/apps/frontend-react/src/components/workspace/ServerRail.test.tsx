@@ -107,7 +107,7 @@ describe('ServerRail', () => {
       onSelect,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '展开 Server 操作' }));
+    fireEvent.click(screen.getByTestId('server-archive-toggle'));
     fireEvent.click(screen.getByTitle('旧项目 · 已归档'));
 
     expect(onSelect).toHaveBeenCalledWith('server-archived');
@@ -155,7 +155,7 @@ describe('ServerRail', () => {
     };
     renderServerRail({ archivedServers: [archivedServer], onOpenCategorySettings, onSelect });
 
-    fireEvent.click(screen.getByRole('button', { name: '展开 Server 操作' }));
+    fireEvent.click(screen.getByTestId('server-archive-toggle'));
     const archivedButton = screen.getByTitle('旧项目 · 已归档');
     fireEvent.mouseDown(archivedButton, { button: 0, ctrlKey: true, clientX: 20, clientY: 30 });
     fireEvent.click(archivedButton);
@@ -263,6 +263,7 @@ describe('ServerRail', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '隐藏 Server' }));
     expect(onHideServer).toHaveBeenCalledWith(expect.objectContaining({ id: 'server-unjoined' }));
 
+    fireEvent.click(screen.getByTestId('server-archive-toggle'));
     fireEvent.contextMenu(screen.getByTitle('旧项目 · 已归档'));
     fireEvent.click(screen.getByRole('menuitem', { name: '隐藏 Server' }));
     expect(onHideServer).toHaveBeenCalledWith(expect.objectContaining({ id: 'server-archived' }));

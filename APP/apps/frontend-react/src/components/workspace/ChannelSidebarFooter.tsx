@@ -1,3 +1,4 @@
+import { IconClock, IconX } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
 import type { CurrentUserResponse } from '../../lib/auth-api';
 import { Avatar } from '../shared/Avatar';
@@ -51,17 +52,6 @@ export function ChannelSidebarFooter({
           data-testid="attendance-popover"
           data-state={attendancePanelVisualState}
         >
-          <div className={styles.attendanceCardHeader}>
-            <span className={styles.attendanceCardLabel}>{t('sidebarFooter.reminder')}</span>
-            <button
-              type="button"
-              className={styles.attendanceCardClose}
-              onClick={onCloseAttendancePanel}
-              aria-label={t('sidebarFooter.closeAttendance')}
-            >
-              ×
-            </button>
-          </div>
           <button
             type="button"
             className={`${styles.attendanceCardAction} ${
@@ -78,6 +68,7 @@ export function ChannelSidebarFooter({
               }}
             />
             <span className={styles.attendanceCardActionLabel}>
+              <IconClock size={17} aria-hidden />
               {attendanceActionPhase === 'running'
                 ? `${Math.round(attendanceActionProgress)}%`
                 : attendanceActionPhase === 'success'
@@ -88,6 +79,14 @@ export function ChannelSidebarFooter({
                     ? t('sidebarFooter.checkOut')
                     : t('sidebarFooter.checkIn')}
             </span>
+          </button>
+          <button
+            type="button"
+            className={styles.attendanceCardClose}
+            onClick={onCloseAttendancePanel}
+            aria-label={t('sidebarFooter.closeAttendance')}
+          >
+            <IconX size={14} aria-hidden />
           </button>
         </div>
       ) : null}

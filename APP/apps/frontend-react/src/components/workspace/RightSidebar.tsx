@@ -1,4 +1,4 @@
-import { IconChevronDown } from '@tabler/icons-react';
+import { IconInfoCircle, IconUserPlus } from '@tabler/icons-react';
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
@@ -228,7 +228,7 @@ export function RightSidebar({
         </div>
         {!group.isDM && isMember && hasSystemPermission(rp, currentUserRole, 'invite_members') ? (
           <button
-            className={styles.addBtn}
+            className={styles.invite}
             data-testid="invite-members-button"
             type="button"
             onClick={(e) => {
@@ -242,7 +242,8 @@ export function RightSidebar({
                 : t('rightSidebar.invite')
             }
           >
-            {isInvitableUsersRefreshing ? '…' : '+'}
+            <span>{isInvitableUsersRefreshing ? '…' : <IconUserPlus size={17} aria-hidden />}</span>
+            {t('rightSidebar.inviteShort')}
           </button>
         ) : null}
       </div>
@@ -252,12 +253,13 @@ export function RightSidebar({
             className={styles.overviewToggle}
             data-testid="open-info-sidebar-button"
             type="button"
+            aria-label={t(isOpen ? 'rightSidebar.collapseOverview' : 'rightSidebar.overview')}
+            title={t(isOpen ? 'rightSidebar.collapseOverview' : 'rightSidebar.overview')}
             aria-expanded={isOpen}
             aria-controls="channel-overview"
             onClick={onToggle}
           >
-            {t(isOpen ? 'rightSidebar.collapseOverview' : 'rightSidebar.overview')}
-            <IconChevronDown size={14} aria-hidden />
+            <IconInfoCircle size={21} stroke={1.7} aria-hidden />
           </button>
           <div className={styles.overview} id="channel-overview" hidden={!isOpen}>
             {currentUserRole === 'SUPER_ADMIN' && isMember ? (

@@ -2,10 +2,9 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 0 12px 12px;
+  padding: 3px 12px 10px;
   border-bottom: 1px solid var(--line-subtle);
 }
-.heading,
 .railSectionLabel {
   display: flex;
   align-items: center;
@@ -83,10 +82,36 @@
   top: 2px;
   right: 2px;
 }
+.actionsToggle {
+  position: absolute;
+  top: 10px;
+  right: 54px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: var(--ws-card);
+  color: var(--text-muted);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.actionsToggle:hover,
+.actionsToggle[aria-expanded='true'] {
+  background: var(--bg-channel-hover);
+}
+.archiveList[hidden] {
+  display: none;
+}
+.archiveToggle[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
 .archiveToggle {
+  grid-column: 1 / -1;
   background: transparent;
-  height: 24px;
-  padding: 0 4px;
+  height: 30px;
+  font-size: 12px;
+  padding: 0 9px;
   color: var(--text-muted);
 }
 .archiveToggle:hover {

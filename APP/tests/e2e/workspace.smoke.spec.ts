@@ -1041,3 +1041,55 @@ test.describe('review web smoke', () => {
     await page.screenshot({ path: 'test-results/attendance-narrow-records.png', animations: 'disabled' });
   });
 });
+
+test('aligns avatars with sender names and confines Markdown to both bubbles', async ({ page }) => {
+  const text = [
+    '## 交付清单',
+    '- **模型**',
+    '- 贴图',
+    '',
+    '> 保留原始工程',
+    '',
+    '| 文件 | 说明 |',
+    '| --- | --- |',
+    '| 模型 | ' + '长文件名'.repeat(32) + ' |',
+    '',
+    '```js',
+    'const asset = "' + 'sample'.repeat(50) + '";',
+    '```',
+    '[说明](https://example.org/)',
+  ].join('\n');
+  const items = ['user-member', 'user-admin'].map((id, index) => ({
+    id: 'markdown-' + index,
+    groupId: 'group-1',
+    senderId: id,
+    type: 'text',
+    text,
+    mentionedUserIds: [],
+    replyTo: null,
+    attachment: null,
+    createdAt: '2026-04-03T08:2' + index + ':00.000Z',
+    sender: { id, email: id + '@local.invalid', displayName: index ? '管理员' : '值班同学' },
+  }));
+  await installAuthenticatedAppWithOptions(page, {
+    messagesResponse: { status: 200, body: { groupId: 'group-1', items } },
+  });
+  await page.goto('/groups/group-1');
+  const cards = page.getByTestId('message-card');
+  await expect(cards).toHaveCount(2);
+  for (const selector of ['h2', 'li strong', 'blockquote', 'table', 'pre code', 'a']) {
+    await expect(cards.locator(selector)).toHaveCount(2);
+  }
+  for (const width of [1360, 390]) {
+    await page.setViewportSize({ width, height: 840 });
+    for (const [i, card] of (await cards.all()).entries()) {
+      const avatar = card.locator('[class*="avatarColumn"]');
+      await expect(avatar).toBeVisible();
+      const icon = await avatar.boundingBox();
+      const sender = await card.locator('[class*="sender"]').boundingBox();
+      expect(Math.abs(icon!.y - sender!.y)).toBeLessThan(3);
+      expect(icon!.x > sender!.x).toBe(i === 1);
+      expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+    }
+  }
+});

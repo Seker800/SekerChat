@@ -335,11 +335,6 @@ export function ChannelSidebar({
         <span className={styles.headerTitle} title={serverName}>
           {isDMMode ? t('navigation.inbox') : serverName}
         </span>
-        {!isDMMode && (
-          <span className={styles.channelCount}>
-            {t('navigation.channels')} · {sortedGroups.length}
-          </span>
-        )}
         <div className={styles.headerActions}>
           {isDMMode && onStartNewDM ? (
             <button

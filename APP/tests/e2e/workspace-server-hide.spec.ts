@@ -100,6 +100,7 @@ test('SUPER_ADMIN can hide an unjoined Server from the rail', async ({ page }) =
   await dialog.getByRole('button', { name: '隐藏', exact: true }).click();
 
   await expect(page.getByTitle('外部项目 · 未加入')).toHaveCount(0);
+  await page.getByTestId('server-archive-toggle').click();
   await expect(page.getByTitle('归档项目 · 已归档')).toBeVisible();
   expect(hideCalls).toEqual([{ serverId: unjoinedServer.id, payload: { hidden: true } }]);
 });

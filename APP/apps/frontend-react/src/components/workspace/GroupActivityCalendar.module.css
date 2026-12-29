@@ -4,25 +4,25 @@
 
 .label {
   margin: 0;
-  color: var(--text-dim);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-strong);
+  font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .body {
-  max-width: 296px;
+  min-width: 0;
   padding-top: 6px;
 }
 
 .weekdays {
   display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
-  margin-bottom: 4px;
+  margin-bottom: 0;
   color: var(--text-dim);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .weekdays span {
@@ -31,13 +31,21 @@
 }
 
 .months {
-  display: grid;
-  gap: 10px;
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  align-items: start;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  padding: 2px 2px 5px;
 }
 
 .month {
   display: grid;
-  gap: 5px;
+  flex: 1 0 112px;
+  max-width: 182px;
+  gap: 3px;
+  scroll-snap-align: start;
 }
 
 .monthLabel {
@@ -48,21 +56,22 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
 }
 
 .dot,
 .spacer {
-  width: 100%;
-  aspect-ratio: 1;
+  width: 13px;
+  height: 13px;
+  justify-self: center;
 }
 
 .dot {
   position: relative;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 4px;
   background: var(--line-subtle);
   cursor: pointer;
   overflow: hidden;

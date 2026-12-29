@@ -47,6 +47,19 @@ interface WorkspaceShellProps {
   mode?: WorkspaceMode;
 }
 
+function WorkspaceHeading({ model }: { model: ReturnType<typeof useWorkspaceShellModel> }) {
+  const { channelName, channelMeta } = model.header;
+  const showDetails = model.isDmSpecialPage || model.selectedGroup?.isDM;
+  return (
+    <div className={styles.headerTitle}>
+      <div className={styles.channelName} title={showDetails ? channelName : channelMeta}>
+        {channelName}
+      </div>
+      {showDetails && <div className={styles.channelMeta}>{channelMeta}</div>}
+    </div>
+  );
+}
+
 function messageReadingState(model: ReturnType<typeof useWorkspaceShellModel>) {
   // Realtime updates the list count even while the channel detail is still loading.
   const group = model.groups.find((item) => item.id === model.selectedGroupId);
@@ -450,10 +463,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                   频道栏
                 </button>
               ) : null}
-              <div className={styles.headerTitle}>
-                <div className={styles.channelName}>{model.header.channelName}</div>
-                <div className={styles.channelMeta}>{model.header.channelMeta}</div>
-              </div>
+              <WorkspaceHeading model={model} />
               <div className={styles.headerActions}>
                 {model.isDmAttendancePage ? devHeaderControls : null}
                 <div className={styles.headerStatus}>{model.header.userLabel}</div>
@@ -483,10 +493,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                   频道栏
                 </button>
               ) : null}
-              <div className={styles.headerTitle}>
-                <div className={styles.channelName}>{model.header.channelName}</div>
-                <div className={styles.channelMeta}>{model.header.channelMeta}</div>
-              </div>
+              <WorkspaceHeading model={model} />
               <div className={styles.headerActions}>
                 <div className={styles.headerStatus}>{model.header.userLabel}</div>
               </div>
@@ -511,10 +518,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                   频道栏
                 </button>
               ) : null}
-              <div className={styles.headerTitle}>
-                <div className={styles.channelName}>{model.header.channelName}</div>
-                <div className={styles.channelMeta}>{model.header.channelMeta}</div>
-              </div>
+              <WorkspaceHeading model={model} />
               <div className={styles.headerActions}>
                 <div className={styles.headerStatus}>{model.header.userLabel}</div>
               </div>
@@ -534,10 +538,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                   频道栏
                 </button>
               ) : null}
-              <div className={styles.headerTitle}>
-                <div className={styles.channelName}>{model.header.channelName}</div>
-                <div className={styles.channelMeta}>{model.header.channelMeta}</div>
-              </div>
+              <WorkspaceHeading model={model} />
               <div className={styles.headerActions}>
                 <div className={styles.headerStatus}>{model.header.userLabel}</div>
               </div>
@@ -561,10 +562,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                   频道栏
                 </button>
               ) : null}
-              <div className={styles.headerTitle}>
-                <div className={styles.channelName}>{model.header.channelName}</div>
-                <div className={styles.channelMeta}>{model.header.channelMeta}</div>
-              </div>
+              <WorkspaceHeading model={model} />
               {model.selectedGroup ? (
                 <RightSidebar
                   group={model.selectedGroup}

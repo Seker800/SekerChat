@@ -8,7 +8,7 @@
   flex-shrink: 0;
   border: none;
   border-radius: 50%;
-  background: var(--ws-control);
+  background: var(--ws-panel);
   color: var(--text-soft);
   font: inherit;
   font-size: 12px;
@@ -19,7 +19,7 @@
   background: var(--bg-hover);
 }
 .button[aria-pressed='true'] {
-  color: var(--text-muted);
+  color: var(--ws-link);
 }
 .button:disabled {
   opacity: 0.6;

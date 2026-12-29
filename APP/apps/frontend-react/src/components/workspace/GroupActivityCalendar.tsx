@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +7,6 @@ import styles from './GroupActivityCalendar.module.css';
 
 const DISPLAY_TIMEZONE = 'Asia/Shanghai';
 const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
-const DOUBLE_WEEKDAY_LABELS = [...WEEKDAY_LABELS, ...WEEKDAY_LABELS];
 const VISIBLE_MONTH_LIMIT = 3;
 
 interface MonthInfo {
@@ -114,6 +113,11 @@ export function GroupActivityCalendar({
   const olderMonths = months.slice(0, Math.max(0, months.length - VISIBLE_MONTH_LIMIT));
   const visible = olderOpen ? months : recentMonths;
   const olderCount = olderMonths.length;
+  const monthsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = monthsRef.current;
+    if (isActive && row) row.scrollLeft = olderOpen ? 0 : row.scrollWidth;
+  }, [isActive, olderOpen, visible.length, groupId]);
   const errorMessage = activityQuery.error instanceof Error
     ? activityQuery.error.message
     : t('rightSidebar.activityLoadFailed');
@@ -191,6 +195,9 @@ export function GroupActivityCalendar({
         <div className={styles.monthLabel}>
           {showYear ? `${monthInfo.year}年${monthInfo.month + 1}月` : `${monthInfo.month + 1}月`}
         </div>
+        <div className={styles.weekdays} aria-hidden="true">
+          {WEEKDAY_LABELS.map(label => <span key={label}>{label}</span>)}
+        </div>
         <div className={styles.grid} data-grid="">{cells}</div>
       </div>
     );
@@ -215,12 +222,7 @@ export function GroupActivityCalendar({
           <p className={styles.status}>{t('rightSidebar.activityEmpty')}</p>
         ) : (
           <>
-            <div className={styles.weekdays} aria-hidden="true">
-              {DOUBLE_WEEKDAY_LABELS.map((label, index) => (
-                <span key={`${label}-${index}`}>{label}</span>
-              ))}
-            </div>
-            <div className={styles.months}>
+            <div ref={monthsRef} className={styles.months}>
               {visible.map((monthInfo, index) => renderMonth(monthInfo, visible[index - 1]))}
             </div>
             {olderCount > 0 ? (
