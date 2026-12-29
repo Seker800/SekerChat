@@ -9,6 +9,11 @@
 3. [Local Dev Runbook](./local-dev-runbook.md) — 本机启动、数据库、排障
 4. [Production Deployment](./synology-deployment.md) — 生产部署与回滚（应用在 2080，数据在群晖 DS920+）
 
+## 界面设计与验收
+
+- [SekerChat 视觉规范](./visual-design.md) — Web UI 设计、实现与评审必读，含主题变量、布局规则和截图验收清单。
+- [工作区侧栏保护规则](./workspace-sidebar-agent-notes.md) — 涉及侧栏或共享布局时同时遵守。
+
 ## 术语
 
 先读 [ADR 0008 词汇与命名](./adr/0008-vocabulary-and-naming.md)。一句话版本：

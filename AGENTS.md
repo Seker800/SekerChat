@@ -47,6 +47,7 @@ QQ 桥接已退役。日常检查、优化、修复和验收不再包含桥接�
 - 研究阶段要控制时长，保持务实，不要因为不必要的浏览而拖慢简单的本地修复。
 - 当前工程入口是 `APP/`。实现、构建、测试和本地开发命令默认在 `APP/` 下执行。
 - 默认优先阅读 `APP/docs/environment-model.md`、`APP/docs/local-dev-runbook.md` 和 `APP/docs/synology-deployment.md`，再进入实现文件。
+- 设计、修改或评审 Web UI 前，必读 [SekerChat 视觉规范](APP/docs/visual-design.md)。先确认受影响区域、可复用组件和主题变量，再按文末清单验证并报告可见结果。不要从苹果示例或历史截图自行推导全局改版要求。
 - 修改群组工作区侧边栏或共享 `cli-*` 布局时，先读 `APP/docs/workspace-sidebar-agent-notes.md`。
 - 修改群组工作区的数据加载逻辑时，不要把加载失败和“没有群组 / 没有 session”的空状态合并成同一种状态。如果 `GET /api/groups` 失败，工作区必须展示明确的错误状态、后端错误文本，以及重试操作。
 - 在认定群组工作区“缺少 UI 元素”之前，先验证数据平面：`cd APP/apps/backend && npx prisma migrate status --schema prisma/schema.prisma`，以及 `cd APP && npm run smoke:groups`。
