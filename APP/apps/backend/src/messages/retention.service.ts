@@ -1,12 +1,13 @@
 import { errorCategory } from '../common/error-category';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { MessageType } from '@prisma/client';
+import { MessageType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { FileRetirementService } from '../files/file-retirement.service';
 import { RetentionConfigService } from '../system-config/retention-config.service';
 
 type FileKind = 'image' | 'file';
+const BATCH_SIZE = 500;
 
 @Injectable()
 export class RetentionService {
@@ -65,50 +66,47 @@ export class RetentionService {
   }
 
   private async purgeOrphanedFiles() {
-    const orphans = await this.prisma.$queryRaw<
-      Array<{ id: string; storageKey: string; thumbnailStorageKey: string | null }>
-    >`
-      SELECT f.id, f."storageKey", f."thumbnailStorageKey"
-      FROM "FileObject" f
-      LEFT JOIN "Message" m ON m."attachmentFileId" = f.id
-      LEFT JOIN "FileShare" fs ON fs."fileId" = f.id
-      LEFT JOIN "Group" g ON g.id = f."groupId"
-      WHERE m.id IS NULL
-        AND NOT EXISTS (SELECT 1 FROM "Message" avatar WHERE avatar."externalAvatarFileId" = f.id)
-        AND (f."attachedAt" IS NOT NULL OR f."createdAt" < NOW() - INTERVAL '1 day')
-        AND NOT (
-          fs.id IS NOT NULL
-          AND fs."revokedAt" IS NULL
-          AND fs."expiresAt" > NOW()
-          AND g."archivedAt" IS NULL
-        )
-    `;
-
-    if (orphans.length === 0) return;
-
-    this.logger.log(`Found ${orphans.length} orphaned FileObjects to purge`);
-
+    let cursor: string | undefined;
     let retired = 0;
-    for (const file of orphans) {
-      try {
-        const external = /^external-(images|files)\//.test(file.storageKey ?? '');
-        if (
-          await (external
-            ? this.fileRetirement.retireExternal(file.id)
-            : this.fileRetirement.retire(file.id))
-        )
-          retired++;
-      } catch (error) {
-        this.logger.warn(
-          'file_retirement_failed',
-          JSON.stringify({
-            fileId: file.id,
-            errorType: errorCategory(error),
-          }),
-        );
+    while (true) {
+      // Advance past rejected candidates too. The retirement service rechecks under lock.
+      const orphans: Array<{ id: string; storageKey: string }> = await this.prisma.$queryRaw`
+        SELECT f.id, f."storageKey"
+        FROM "FileObject" f
+        WHERE (f."attachedAt" IS NOT NULL OR f."createdAt" < NOW() - INTERVAL '1 day')
+          ${cursor ? Prisma.sql`AND f.id > ${cursor}` : Prisma.empty}
+          AND NOT EXISTS (SELECT 1 FROM "Message" m WHERE m."attachmentFileId" = f.id)
+          AND NOT EXISTS (SELECT 1 FROM "Message" avatar WHERE avatar."externalAvatarFileId" = f.id)
+          AND NOT EXISTS (SELECT 1 FROM "GroupArtifact" a WHERE a."sourceFileId" = f.id)
+          AND NOT EXISTS (
+            SELECT 1 FROM "FileShare" fs
+            WHERE fs."fileId" = f.id AND fs."revokedAt" IS NULL AND fs."expiresAt" > NOW()
+          )
+        ORDER BY f.id
+        LIMIT ${BATCH_SIZE}
+      `;
+      for (const file of orphans) {
+        try {
+          const external = /^external-(images|files)\//.test(file.storageKey);
+          const removed = external
+            ? await this.fileRetirement.retireExternal(file.id)
+            : await this.fileRetirement.retire(file.id);
+          if (removed) retired++;
+        } catch (error) {
+          this.logger.warn(
+            'file_retirement_failed',
+            JSON.stringify({ fileId: file.id, errorType: errorCategory(error) }),
+          );
+        }
       }
+      if (orphans.length < BATCH_SIZE) break;
+      cursor = orphans.at(-1)!.id;
     }
-    this.logger.log(`Retired ${retired} unreferenced file records; object deletion is retryable.`);
+    if (retired) {
+      this.logger.log(
+        `Retired ${retired} unreferenced file records; object deletion is retryable.`,
+      );
+    }
   }
 
   private async enforceTextRetention(days: number) {
@@ -137,88 +135,86 @@ export class RetentionService {
     let cursor: string | undefined;
     let detached = 0;
     while (true) {
-    const messages = await this.prisma.message.findMany({
-      where: {
-        createdAt: { lt: cutoff },
-        type: targetType,
-        attachmentFileId: { not: null },
+      const messages = await this.prisma.message.findMany({
+        where: {
+          createdAt: { lt: cutoff },
+          type: targetType,
+          attachmentFileId: { not: null },
           ...(cursor ? { id: { gt: cursor } } : {}),
-      },
+        },
         select: { id: true, attachmentFileId: true },
         orderBy: [{ id: 'asc' }],
-        take: 500,
-    });
+        take: BATCH_SIZE,
+      });
       if (!messages.length) break;
 
-    await this.detachAttachments(
-      messages.map((message) => message.id),
-      messages.flatMap((message) => (message.attachmentFileId ? [message.attachmentFileId] : [])),
-    );
-      detached += messages.length;
+      detached += await this.detachAttachments(
+        { id: { in: messages.map((message) => message.id) } },
+        messages.flatMap((message) => (message.attachmentFileId ? [message.attachmentFileId] : [])),
+      );
       cursor = messages[messages.length - 1]!.id;
-      if (messages.length < 500) break;
+      if (messages.length < BATCH_SIZE) break;
     }
 
     if (detached > 0) {
-    this.logger.log(
+      this.logger.log(
         `Retention (${kind} days=${days}): detached ${detached} attachments older than ${cutoff.toISOString()}`,
-    );
-  }
+      );
+    }
   }
 
   private async enforceAttachmentSizeRetention(kind: FileKind, sizeGB: number) {
     const maxBytes = BigInt(sizeGB) * 1024n * 1024n * 1024n;
     const targetType = this.getMessageTypeForKind(kind);
 
+    // EXISTS counts each file once, even when many messages reference it.
+    const attached = Prisma.sql`
+      FROM "FileObject" f
+      WHERE EXISTS (
+        SELECT 1 FROM "Message" m
+        WHERE m."attachmentFileId" = f.id AND m.type = ${targetType}::"MessageType"
+      )
+    `;
+    const bytes = Prisma.sql`f.size + COALESCE(f."thumbnailSize", 0)`;
+    // PostgreSQL promotes SUM(bigint) to numeric. Keep the Prisma result a bigint.
     const [totalRow] = await this.prisma.$queryRaw<Array<{ total: bigint }>>`
-      SELECT COALESCE(SUM(COALESCE(f."size", 0) + COALESCE(f."thumbnailSize", 0)), 0) AS total
-      FROM "FileObject" f
-      WHERE f.id IN (
-        SELECT DISTINCT m."attachmentFileId"
-        FROM "Message" m
-        WHERE m."type" = ${targetType}
-          AND m."attachmentFileId" IS NOT NULL
-      )
+      SELECT COALESCE(SUM(${bytes}), 0)::bigint AS total ${attached}
     `;
+    const excess = (totalRow?.total ?? 0n) - maxBytes;
+    if (excess <= 0n) return;
 
-    const totalBytes = totalRow?.total ?? 0n;
-    if (totalBytes <= maxBytes) return;
-
-    const files = await this.prisma.$queryRaw<Array<{ file_id: string; file_bytes: bigint }>>`
-      SELECT f.id AS file_id,
-             COALESCE(f."size", 0) + COALESCE(f."thumbnailSize", 0) AS file_bytes
-      FROM "FileObject" f
-      WHERE f.id IN (
-        SELECT DISTINCT m."attachmentFileId"
-        FROM "Message" m
-        WHERE m."type" = ${targetType}
-          AND m."attachmentFileId" IS NOT NULL
-      )
-      ORDER BY f."attachedAt" ASC NULLS FIRST, f.id ASC
-    `;
-
-    const fileIdsToDetach: string[] = [];
     let freed = 0n;
-    const excessBytes = totalBytes - maxBytes;
-
-    for (const file of files) {
-      fileIdsToDetach.push(file.file_id);
-      freed += file.file_bytes;
-      if (freed >= excessBytes) break;
-    }
-
-    if (!fileIdsToDetach.length) return;
-
     let detachedMessages = 0;
-    for (let index = 0; index < fileIdsToDetach.length; index += 500) {
-      const fileChunk = fileIdsToDetach.slice(index, index + 500);
-      const messageIds = await this.listMessageIdsByAttachmentFileIds(fileChunk, targetType);
-      await this.detachAttachments(messageIds, fileChunk);
-      detachedMessages += messageIds.length;
+    let detachedFiles = 0;
+    // Each committed batch ceases to match EXISTS, so the next read starts at the oldest
+    // remaining file. No offset or unbounded list of message IDs is needed.
+    while (freed < excess) {
+      const files = await this.prisma.$queryRaw<Array<{ file_id: string; file_bytes: bigint }>>`
+        SELECT f.id AS file_id, ${bytes} AS file_bytes ${attached}
+        ORDER BY f."attachedAt" ASC NULLS FIRST, f.id ASC
+        LIMIT ${BATCH_SIZE}
+      `;
+      if (!files.length) break;
+      const ids: string[] = [];
+      let batchBytes = 0n;
+      for (const file of files) {
+        ids.push(file.file_id);
+        batchBytes += file.file_bytes;
+        if (freed + batchBytes >= excess) break;
+      }
+      const count = await this.detachAttachments(
+        { type: targetType, attachmentFileId: { in: ids } },
+        ids,
+      );
+      if (!count) break;
+      freed += batchBytes;
+      detachedFiles += ids.length;
+      detachedMessages += count;
+      if (files.length < BATCH_SIZE) break;
     }
 
     this.logger.log(
-      `Retention (${kind} sizeGB=${sizeGB}): detached ${fileIdsToDetach.length} file objects across ${detachedMessages} messages, freed ~${Number(freed / 1024n / 1024n)} MB`,
+      `Retention (${kind} sizeGB=${sizeGB}): detached ${detachedFiles} file objects across ${detachedMessages} messages, freed ~${Number(freed / 1024n / 1024n)} MB`,
     );
   }
 
@@ -226,29 +222,10 @@ export class RetentionService {
     return kind === 'image' ? MessageType.IMAGE : MessageType.FILE;
   }
 
-  private async listMessageIdsByAttachmentFileIds(fileIds: string[], type: MessageType) {
-    if (!fileIds.length) return [];
-
-    const messages = await this.prisma.message.findMany({
-      where: {
-        type,
-        attachmentFileId: { in: fileIds },
-      },
-      select: {
-        id: true,
-      },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-
-    return messages.map((message) => message.id);
-  }
-
-  private async detachAttachments(messageIds: string[], fileIds: string[]) {
-    if (!messageIds.length) return;
-
-    await this.prisma.$transaction(async (transaction) => {
-      await transaction.message.updateMany({
-        where: { id: { in: messageIds } },
+  private async detachAttachments(where: Prisma.MessageWhereInput, fileIds: string[]) {
+    return this.prisma.$transaction(async (transaction) => {
+      const result = await transaction.message.updateMany({
+        where,
         data: {
           attachmentFileId: null,
           text: '该附件已过期回收',
@@ -263,6 +240,7 @@ export class RetentionService {
           },
         });
       }
+      return result.count;
     });
   }
 }

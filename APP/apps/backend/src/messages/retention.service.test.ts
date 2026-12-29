@@ -235,8 +235,7 @@ test('attachment retention removes the public share when the last chat attachmen
 
 test('size-based attachment retention counts shared file objects once and detaches all referencing messages together', async () => {
   let queryIndex = 0;
-  const detachedPayloads: Array<{ id: { in: string[] } }> = [];
-  const findManyCalls: Array<{ type: MessageType; attachmentFileId?: { in: string[] } }> = [];
+  const detachedPayloads: unknown[] = [];
 
   const prismaService: Record<string, any> = {
     $queryRaw: async () => {
@@ -260,20 +259,9 @@ test('size-based attachment retention counts shared file objects once and detach
     },
     message: {
       deleteMany: async () => ({ count: 0 }),
-      findMany: async ({
-        where,
-      }: {
-        where: { type: MessageType; attachmentFileId?: { in: string[] } };
-      }) => {
-        findManyCalls.push(where);
-        if (where.attachmentFileId) {
-          return [{ id: 'message-a' }, { id: 'message-b' }, { id: 'message-c' }];
-        }
-        return [];
-      },
-      updateMany: async ({ where }: { where: { id: { in: string[] } } }) => {
+      updateMany: async ({ where }: { where: unknown }) => {
         detachedPayloads.push(where);
-        return { count: where.id.in.length };
+        return { count: 3 };
       },
     },
   };
@@ -302,11 +290,10 @@ test('size-based attachment retention counts shared file objects once and detach
 
   await service.enforceRetention();
 
-  assert.deepEqual(findManyCalls, [
+  assert.deepEqual(detachedPayloads, [
     {
       type: MessageType.FILE,
       attachmentFileId: { in: ['shared-file'] },
     },
   ]);
-  assert.deepEqual(detachedPayloads, [{ id: { in: ['message-a', 'message-b', 'message-c'] } }]);
 });
