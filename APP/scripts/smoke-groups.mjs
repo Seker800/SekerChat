@@ -32,78 +32,41 @@ function getFlag(flags, key, fallback) {
   return (flags.get(key) ?? fallback).trim();
 }
 
-function withTimeout(promise, timeoutMs, label) {
-  let timer = null;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms.`)), timeoutMs);
-    }),
-  ]).finally(() => {
-    if (timer) {
-      clearTimeout(timer);
-    }
+async function requestJson(apiBaseUrl, pathname, timeoutMs, options) {
+  const response = await fetch(`${apiBaseUrl}${pathname}`, {
+    ...options,
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`${options.method} ${pathname} failed with status ${response.status}.`);
+  }
+  return response.json();
+}
+
+function getJson(apiBaseUrl, pathname, accessToken, timeoutMs) {
+  return requestJson(apiBaseUrl, pathname, timeoutMs, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${accessToken}` },
   });
 }
 
-async function parseJsonResponse(response) {
-  let payload = null;
-
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
+async function login(apiBaseUrl, email, emailCode, timeoutMs) {
+  const password = process.env.SMOKE_GROUPS_PASSWORD;
+  if (!emailCode && !password) {
+    throw new Error('Set SMOKE_GROUPS_PASSWORD or supply an existing SMOKE_EMAIL_CODE.');
   }
-
-  if (!response.ok) {
-    const message =
-      payload && typeof payload === 'object' && 'message' in payload ? payload.message : null;
-    throw new Error(message ?? `Request failed with status ${response.status}.`);
-  }
-
-  return payload;
-}
-
-async function postJson(apiBaseUrl, pathname, body, timeoutMs) {
-  const response = await withTimeout(
-    fetch(`${apiBaseUrl}${pathname}`, {
+  // Requesting another code would invalidate the one provided for this run.
+  const session = await requestJson(
+    apiBaseUrl,
+    emailCode ? '/auth/token/verify-code' : '/auth/token/login',
+    timeoutMs,
+    {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
-    timeoutMs,
-    `POST ${pathname}`,
-  );
-
-  return parseJsonResponse(response);
-}
-
-async function getJson(apiBaseUrl, pathname, accessToken, timeoutMs) {
-  const response = await withTimeout(
-    fetch(`${apiBaseUrl}${pathname}`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    }),
-    timeoutMs,
-    `GET ${pathname}`,
-  );
-
-  return parseJsonResponse(response);
-}
-
-async function login(apiBaseUrl, email, emailCode, timeoutMs) {
-  const codeResponse = await postJson(apiBaseUrl, '/auth/token/request-code', { email }, timeoutMs);
-  const code = codeResponse?.code ?? emailCode;
-  if (!code) {
-    throw new Error(`Auth code request for ${email} did not return a code. Set SMOKE_EMAIL_CODE to a real verification code.`);
-  }
-
-  const session = await postJson(
-    apiBaseUrl,
-    '/auth/token/verify-code',
-    { email, code },
-    timeoutMs,
+      body: JSON.stringify(emailCode ? { email, code: emailCode } : { email, password }),
+    },
   );
 
   if (!session?.accessToken || !session?.user?.id) {
@@ -130,7 +93,15 @@ async function main() {
   const firstAccessibleGroup = groups.find((group) => !group.archivedAt) ?? groups[0] ?? null;
 
   if (firstAccessibleGroup) {
-    await getJson(apiBaseUrl, `/groups/${firstAccessibleGroup.id}`, session.accessToken, timeoutMs);
+    const detail = await getJson(
+      apiBaseUrl,
+      `/groups/${encodeURIComponent(firstAccessibleGroup.id)}`,
+      session.accessToken,
+      timeoutMs,
+    );
+    if (!firstAccessibleGroup.id || detail?.id !== firstAccessibleGroup.id) {
+      throw new Error('Group detail did not match the list.');
+    }
   }
 
   process.stdout.write(

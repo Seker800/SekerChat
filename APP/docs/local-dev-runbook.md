@@ -312,5 +312,9 @@ fixture executed 11 SELECTs for the former pair of historical panel refreshes an
 6 SELECTs for the current-day snapshot, with no transaction or mutation statements
 in either measurement. This excludes HTTP authentication and is not a production
 latency or large-data benchmark. Do not extrapolate the local duration to Synology.
-The generic `smoke:groups` script also requires a working local login-code path;
-a missing returned verification code is an incomplete smoke, not a passed check.
+
+For `npm run smoke:groups`, set `SMOKE_API_BASE_URL` to the local API including
+`/api`, `SMOKE_GROUPS_EMAIL` to the local fixture account, and
+`SMOKE_GROUPS_PASSWORD` in the environment. An existing `SMOKE_EMAIL_CODE`
+takes precedence. The script never requests a replacement code. Use a fixture
+account with at least one channel to exercise both the list and detail requests.
