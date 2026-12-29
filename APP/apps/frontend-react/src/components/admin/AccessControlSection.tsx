@@ -1,3 +1,4 @@
+import { AdminSection, SaveBar } from './AdminSection';
 import { useEffect, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import { fetchSystemConfig, updateSystemConfig } from '../../lib/system-config-api';
@@ -52,13 +53,18 @@ export function AccessControlSection({ accessToken: providedAccessToken }: Acces
   if (!loaded) return null;
 
   return (
-    <section>
-      <h3 className={styles.sectionTitle}>访问控制</h3>
-
+    <AdminSection
+      title="访问控制"
+      description="控制新用户注册及允许注册的邮箱范围。"
+      layout="settings"
+    >
       <div className={styles.inlineField}>
-        <label>开放注册</label>
+        <label htmlFor="registration-open">开放注册</label>
         <button
           type="button"
+          id="registration-open"
+          role="switch"
+          aria-checked={registrationOpen}
           className={registrationOpen ? styles.toggleOn : styles.toggleOff}
           onClick={toggleRegistration}
         >
@@ -68,9 +74,10 @@ export function AccessControlSection({ accessToken: providedAccessToken }: Acces
       </div>
 
       <div className={styles.inlineFieldTop}>
-        <label>邮箱白名单</label>
+        <label htmlFor="registration-whitelist">邮箱白名单</label>
         <div className={styles.fieldStack}>
           <textarea
+            id="registration-whitelist"
             className={styles.textarea}
             rows={4}
             placeholder="每行一个邮箱，或用逗号分隔&#10;例如：&#10;admin@example.com&#10;user@example.com"
@@ -81,16 +88,7 @@ export function AccessControlSection({ accessToken: providedAccessToken }: Acces
         </div>
       </div>
 
-      <div className={styles.buttonRow}>
-        <button className={styles.button} type="button" disabled={isSaving} onClick={save}>
-          {isSaving ? '保存中...' : '保存'}
-        </button>
-      </div>
-      {notice ? (
-        <div className={notice.type === 'success' ? styles.noticeSuccess : styles.noticeError}>
-          {notice.message}
-        </div>
-      ) : null}
-    </section>
+      <SaveBar saving={isSaving} onSave={save} notice={notice} />
+    </AdminSection>
   );
 }

@@ -1,3 +1,4 @@
+import { AdminSection } from './AdminSection';
 import { useEffect, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import { apiBaseUrl, downloadFile } from '../../lib/api-core';
@@ -136,14 +137,15 @@ export function ArtifactsAdminSection({ accessToken: providedAccessToken, canDel
   }
 
   return (
-    <section>
-      <div className={styles.sectionHeader}>
-        <h3 className={styles.sectionTitle}>产出文件</h3>
-        {!loading && !error ? (
+    <AdminSection
+      title="产出文件"
+      description="按频道浏览产出文件，或按文件名和上传人搜索。"
+      actions={
+        !loading && !error ? (
           <span className={styles.sectionSummary}>总大小 {formatBytes(totalSize)}</span>
-        ) : null}
-      </div>
-
+        ) : null
+      }
+    >
       <div className={styles.artifactQueryBar}>
         <input
           className={styles.textInput}
@@ -311,7 +313,7 @@ export function ArtifactsAdminSection({ accessToken: providedAccessToken, canDel
           )}
         </div>
       </div>
-    </section>
+    </AdminSection>
   );
 }
 

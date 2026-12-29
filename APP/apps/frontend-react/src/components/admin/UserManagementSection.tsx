@@ -1,3 +1,4 @@
+import { AdminSection } from './AdminSection';
 import { useEffect, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import type { CurrentUserResponse } from '../../lib/auth-api';
@@ -168,9 +169,10 @@ export function UserManagementSection({ accessToken: providedAccessToken, curren
   if (!loaded) return null;
 
   return (
-    <section>
-      <h3 className={styles.sectionTitle}>用户</h3>
-
+    <AdminSection
+      title="用户"
+      description="查看账号、角色和注册时间，管理用户访问权限。"
+    >
       <AdminNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       {passwordTarget ? (
@@ -234,7 +236,7 @@ export function UserManagementSection({ accessToken: providedAccessToken, curren
         </div>
       ) : null}
 
-      <table className={styles.table}>
+      <table className={styles.userTable}>
         <thead>
           <tr>
             <th>用户</th>
@@ -265,6 +267,7 @@ export function UserManagementSection({ accessToken: providedAccessToken, curren
                 </span>
               </td>
               <td className={styles.mono}>
+                <span className={styles.mobileLabel}>创建时间 </span>
                 {new Date(user.createdAt).toLocaleDateString('zh-CN')}
               </td>
               <td>
@@ -340,6 +343,6 @@ export function UserManagementSection({ accessToken: providedAccessToken, curren
           ) : null}
         </tbody>
       </table>
-    </section>
+    </AdminSection>
   );
 }

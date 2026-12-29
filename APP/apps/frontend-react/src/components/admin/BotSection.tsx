@@ -1,3 +1,4 @@
+import { AdminSection } from './AdminSection';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import {
@@ -174,18 +175,19 @@ export function BotSection({ accessToken: providedAccessToken }: BotSectionProps
   if (!loaded) return null;
 
   return (
-    <section>
-      <div className={styles.sectionHeader}>
-        <h3 className={styles.sectionTitle}>Bot</h3>
+    <AdminSection
+      title="Bot"
+      description="配置 Agent Bot 的连接信息和访问范围。"
+      actions={(
         <button
-          className={styles.buttonSecondary}
+          className={styles.button}
           type="button"
           onClick={() => { setShowCreate(true); setNotice(null); }}
         >
           创建 Agent Bot
         </button>
-      </div>
-
+      )}
+    >
       <AdminNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       {showCreate ? (
@@ -304,7 +306,7 @@ export function BotSection({ accessToken: providedAccessToken }: BotSectionProps
           onCancel={() => { setCropFile(null); setCropBotId(null); }}
         />
       ) : null}
-    </section>
+    </AdminSection>
   );
 }
 

@@ -1,3 +1,4 @@
+import { AdminSection } from './AdminSection';
 import { useEffect, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import { fetchBlacklist, unbanLoginRisk, type BanEntry } from '../../lib/bans-api';
@@ -96,9 +97,10 @@ export function BanManagementSection({ accessToken: providedAccessToken }: BanMa
   }
 
   return (
-    <section>
-      <h3 className={styles.sectionTitle}>封禁</h3>
-
+    <AdminSection
+      title="封禁"
+      description="查看登录失败记录和账号锁定情况。"
+    >
       <AdminNotice notice={notice} onDismiss={() => setNotice(null)} />
 
       <div className={styles.toolbar}>
@@ -163,6 +165,6 @@ export function BanManagementSection({ accessToken: providedAccessToken }: BanMa
           </div>
         </div>
       ) : null}
-    </section>
+    </AdminSection>
   );
 }

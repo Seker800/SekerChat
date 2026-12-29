@@ -1,3 +1,4 @@
+import { AdminSection, SaveBar } from './AdminSection';
 import { useEffect, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import { fetchSystemConfig, updateSystemConfig } from '../../lib/system-config-api';
@@ -66,15 +67,18 @@ export function QuietHoursSection({ accessToken: providedAccessToken }: QuietHou
   }
 
   return (
-    <section>
-      <h3 className={styles.sectionTitle}>通知时段</h3>
-
+    <AdminSection
+      title="通知时段"
+      description="选择每周重复的日期，设置两段通知时间。"
+      layout="settings"
+    >
       <div className={styles.inlineFieldSpaced}>
         <label>重复</label>
         <div className={styles.dayToggleGroup}>
           {DAY_LABELS.map((label, i) => (
             <button
               key={i}
+              aria-pressed={activeDays.has(i)}
               type="button"
               className={activeDays.has(i) ? styles.dayToggleActive : styles.dayToggle}
               onClick={() => toggleDay(i)}
@@ -86,52 +90,47 @@ export function QuietHoursSection({ accessToken: providedAccessToken }: QuietHou
       </div>
 
       <div className={styles.inlineField}>
-        <label>开启通知一</label>
+        <label htmlFor="notice-on-1">开启通知一</label>
         <input
           className={styles.timeInput}
           type="time"
+          id="notice-on-1"
           value={dndOn1}
           onChange={(e) => setDndOn1(e.target.value)}
         />
       </div>
       <div className={styles.inlineField}>
-        <label>关闭通知一</label>
+        <label htmlFor="notice-off-1">关闭通知一</label>
         <input
           className={styles.timeInput}
           type="time"
+          id="notice-off-1"
           value={dndOff1}
           onChange={(e) => setDndOff1(e.target.value)}
         />
       </div>
       <div className={styles.inlineField}>
-        <label>开启通知二</label>
+        <label htmlFor="notice-on-2">开启通知二</label>
         <input
           className={styles.timeInput}
           type="time"
+          id="notice-on-2"
           value={dndOn2}
           onChange={(e) => setDndOn2(e.target.value)}
         />
       </div>
       <div className={styles.inlineField}>
-        <label>关闭通知二</label>
+        <label htmlFor="notice-off-2">关闭通知二</label>
         <input
           className={styles.timeInput}
           type="time"
+          id="notice-off-2"
           value={dndOff2}
           onChange={(e) => setDndOff2(e.target.value)}
         />
       </div>
 
-      <div className={styles.buttonRow}>
-        <button className={styles.button} type="button" disabled={isSaving} onClick={save}>
-          {isSaving ? '保存中...' : '保存'}
-        </button>
-      </div>
-      {notice ? (
-        <div className={notice.type === 'success' ? styles.noticeSuccess : styles.noticeError}>
-          {notice.message}
-        </div>
-      ) : null}
-    </section>
+      <SaveBar saving={isSaving} onSave={save} notice={notice} />
+    </AdminSection>
   );
 }

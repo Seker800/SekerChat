@@ -1,3 +1,4 @@
+import { AdminSection, SaveBar } from './AdminSection';
 import { useEffect, useState } from 'react';
 import {
   PERMISSION_GROUPS,
@@ -66,55 +67,44 @@ export function PermissionSection({ accessToken: providedAccessToken }: { access
   if (!loaded) return null;
 
   return (
-    <section>
-      <h3 className={styles.sectionTitle}>权限矩阵</h3>
-
-      <p className={styles.fieldHint} style={{ marginTop: -4, marginBottom: 8 }}>
-        超级管理员拥有全部权限，无需配置。
-      </p>
-
-      {PERMISSION_GROUPS.map((group) => (
-        <div key={group.label} className={styles.permGroup}>
-          <h4 className={styles.permGroupTitle}>{group.label}</h4>
-          {group.permissions.map((perm) => (
-            <div key={perm} className={styles.permRow}>
-              <span className={styles.permLabel} title={perm}>
-                {PERMISSION_LABELS[perm]}
-              </span>
-              <div className={styles.permChecks}>
-                {ROLES.map((role) => {
-                  const checked = (permissions[role] ?? []).includes(perm);
-                  return (
-                    <label key={role} className={styles.permCheck}>
+    <AdminSection
+      title="权限矩阵"
+      description="按角色分配系统权限。超级管理员拥有全部权限，无需配置。"
+      layout="editor"
+    >
+      <table className={styles.matrix} aria-label="权限矩阵">
+        <thead>
+          <tr>
+            <th scope="col">权限</th>
+            {ROLES.map((role) => <th key={role} scope="col">{ROLE_LABELS[role]}</th>)}
+          </tr>
+        </thead>
+        {PERMISSION_GROUPS.map((group) => (
+          <tbody key={group.label}>
+            <tr><th scope="rowgroup" colSpan={ROLES.length + 1}>{group.label}</th></tr>
+            {group.permissions.map((perm) => (
+              <tr key={perm}>
+                <th scope="row" title={perm}>{PERMISSION_LABELS[perm]}</th>
+                {ROLES.map((role) => (
+                  <td key={role}>
+                    <label>
                       <input
                         type="checkbox"
-                        checked={checked}
+                        aria-label={ROLE_LABELS[role] + ' · ' + PERMISSION_LABELS[perm]}
+                        checked={(permissions[role] ?? []).includes(perm)}
                         onChange={() => togglePermission(role, perm)}
                         disabled={isSaving}
                       />
-                      <span>{ROLE_LABELS[role]}</span>
                     </label>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      ))}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
 
-      <div className={styles.separator} />
-
-      <div className={styles.inlineField}>
-        <label />
-        <button className={styles.button} type="button" disabled={isSaving} onClick={save}>
-          {isSaving ? '保存中…' : '保存'}
-        </button>
-        {notice ? (
-          <span className={notice.type === 'success' ? styles.fieldHint : styles.noticeError} style={notice.type === 'error' ? { marginTop: 0 } : undefined}>
-            {notice.message}
-          </span>
-        ) : null}
-      </div>
-    </section>
+      <SaveBar saving={isSaving} onSave={save} notice={notice} />
+    </AdminSection>
   );
 }

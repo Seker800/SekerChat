@@ -1,3 +1,4 @@
+import { AdminSection, SaveBar } from './AdminSection';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { WorkStatusDef } from '@sekerchat/shared';
@@ -135,9 +136,11 @@ export function WorkStatusSection({ accessToken: providedAccessToken }: WorkStat
   }
 
   return (
-    <section>
-      <h3 className={styles.sectionTitle}>工作状态</h3>
-
+    <AdminSection
+      title="工作状态"
+      description="调整状态的顺序、名称和颜色，指定打包与归档能力。"
+      layout="editor"
+    >
       <div className={styles.statusList}>
         {defs.map((d, idx) => (
           <div key={d._key} className={styles.statusRow} data-testid="work-status-row">
@@ -169,20 +172,24 @@ export function WorkStatusSection({ accessToken: providedAccessToken }: WorkStat
               placeholder="名称"
               onChange={(e) => edit(d._key, { name: e.target.value })}
             />
-            <span className={styles.colorLabel}>BG</span>
-            <input
-              className={styles.colorInput}
-              type="color"
-              value={d.tone}
-              onChange={(e) => edit(d._key, { tone: e.target.value })}
-            />
-            <span className={styles.colorLabel}>T</span>
-            <input
-              className={styles.colorInput}
-              type="color"
-              value={d.textTone}
-              onChange={(e) => edit(d._key, { textTone: e.target.value })}
-            />
+            <label className={styles.colorLabel}>
+              背景
+              <input
+                className={styles.colorInput}
+                type="color"
+                value={d.tone}
+                onChange={(e) => edit(d._key, { tone: e.target.value })}
+              />
+            </label>
+            <label className={styles.colorLabel}>
+              文字
+              <input
+                className={styles.colorInput}
+                type="color"
+                value={d.textTone}
+                onChange={(e) => edit(d._key, { textTone: e.target.value })}
+              />
+            </label>
             <label className={styles.capabilityToggle} title="在此状态下允许将消息附件添加到产出">
               <input
                 type="checkbox"
@@ -221,20 +228,11 @@ export function WorkStatusSection({ accessToken: providedAccessToken }: WorkStat
         ))}
       </div>
 
-      <div className={styles.buttonRow}>
+      <SaveBar saving={isSaving} onSave={save} notice={notice}>
         <button className={styles.buttonSecondary} type="button" onClick={add}>
           新增状态
         </button>
-        <button className={styles.button} type="button" disabled={isSaving} onClick={save}>
-          {isSaving ? '保存中...' : '保存'}
-        </button>
-      </div>
-
-      {notice ? (
-        <div className={notice.type === 'success' ? styles.noticeSuccess : styles.noticeError}>
-          {notice.message}
-        </div>
-      ) : null}
-    </section>
+      </SaveBar>
+    </AdminSection>
   );
 }

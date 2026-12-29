@@ -1,3 +1,4 @@
+import { AdminSection } from './AdminSection';
 import { useEffect, useMemo, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import {
@@ -157,14 +158,10 @@ export function AttendanceSection({ accessToken: providedAccessToken }: Props = 
   }
 
   return (
-    <section>
-      <div className={styles.activityHeader}>
-        <div>
-          <h3 className={styles.activityTitle}>出勤</h3>
-          <p className={styles.activityCopy}>查看所有成员签到与在线时长统计。在线时长以"在线且未开启消息免打扰"为准。</p>
-        </div>
-      </div>
-
+    <AdminSection
+      title="出勤"
+      description="查看成员签到与在线时长。在线时长仅统计在线且未开启消息免打扰的时间。"
+    >
       {averagesError ? <p className={styles.errorText}>{averagesError}</p> : null}
       {recomputeRunning ? (
         <p className={styles.subtle} role="status">
@@ -189,7 +186,7 @@ export function AttendanceSection({ accessToken: providedAccessToken }: Props = 
           setOnlineSortDir(key === 'name' || key === 'role' ? 'asc' : 'desc');
         }
       })}
-    </section>
+    </AdminSection>
   );
 }
 

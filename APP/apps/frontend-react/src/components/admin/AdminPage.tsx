@@ -1,3 +1,7 @@
+import {
+  IconArrowLeft, IconSettings, IconUsers, IconCalendarTime, IconFolders, IconTable, IconShield,
+  IconBan, IconBell, IconListCheck, IconDatabase, IconRobot, IconPuzzle,
+} from '@tabler/icons-react';
 import { RetryNotice } from '../shared/RetryNotice';
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, Link } from 'react-router-dom';
@@ -37,6 +41,7 @@ type Tab =
 
 type AdminNavItem = {
   key: Tab;
+  icon: typeof IconUsers;
   label: string;
   permission: boolean;
 };
@@ -124,27 +129,27 @@ export function AdminPage() {
       {
         label: '运营',
         items: [
-          { key: 'users', label: '用户', permission: canViewUsers },
-          { key: 'attendance', label: '出勤', permission: canViewAttendance },
-          { key: 'artifacts', label: '产出文件', permission: canViewArtifacts },
+          { key: 'users', label: '用户', icon: IconUsers, permission: canViewUsers },
+          { key: 'attendance', label: '出勤', icon: IconCalendarTime, permission: canViewAttendance },
+          { key: 'artifacts', label: '产出文件', icon: IconFolders, permission: canViewArtifacts },
         ],
       },
       {
         label: '权限',
         items: [
-          { key: 'permissions', label: '权限矩阵', permission: canManageSystemConfig },
-          { key: 'access-control', label: '访问控制', permission: canManageSystemConfig },
-          { key: 'bans', label: '封禁', permission: canManageBans },
+          { key: 'permissions', label: '权限矩阵', icon: IconTable, permission: canManageSystemConfig },
+          { key: 'access-control', label: '访问控制', icon: IconShield, permission: canManageSystemConfig },
+          { key: 'bans', label: '封禁', icon: IconBan, permission: canManageBans },
         ],
       },
       {
         label: '系统',
         items: [
-          { key: 'quiet-hours', label: '通知时段', permission: canManageSystemConfig },
-          { key: 'work-statuses', label: '工作状态', permission: canManageSystemConfig },
-          { key: 'message-storage', label: '消息与附件', permission: canManageSystemConfig },
-          { key: 'bots', label: 'Bot', permission: canManageSystemConfig },
-          { key: 'extensions', label: '扩展', permission: canManageSystemConfig },
+          { key: 'quiet-hours', label: '通知时段', icon: IconBell, permission: canManageSystemConfig },
+          { key: 'work-statuses', label: '工作状态', icon: IconListCheck, permission: canManageSystemConfig },
+          { key: 'message-storage', label: '消息与附件', icon: IconDatabase, permission: canManageSystemConfig },
+          { key: 'bots', label: 'Bot', icon: IconRobot, permission: canManageSystemConfig },
+          { key: 'extensions', label: '扩展', icon: IconPuzzle, permission: canManageSystemConfig },
         ],
       },
     ];
@@ -212,9 +217,9 @@ export function AdminPage() {
   return (
     <div className={styles.adminPage}>
       <header className={styles.header}>
-        <h2 className={styles.headerTitle}>管理</h2>
+        <h2 className={styles.headerTitle}><IconSettings size={19} aria-hidden />管理</h2>
         <Link to="/groups" className={styles.backLink}>
-          返回频道
+          <IconArrowLeft size={16} aria-hidden />返回频道
         </Link>
       </header>
       <div className={styles.adminBody}>
@@ -223,7 +228,7 @@ export function AdminPage() {
             <div key={group.label} className={styles.navGroup}>
               <div className={styles.navGroupLabel}>{group.label}</div>
               <div className={styles.navItems}>
-                {group.items.map((item) => (
+                {group.items.map(({ icon: Icon, ...item }) => (
                   <button
                     key={item.key}
                     className={tab === item.key ? styles.navItemActive : styles.navItem}
@@ -231,6 +236,7 @@ export function AdminPage() {
                     aria-current={tab === item.key ? 'page' : undefined}
                     onClick={() => setTab(item.key)}
                   >
+                    <Icon size={17} stroke={1.7} aria-hidden />
                     {item.label}
                   </button>
                 ))}
@@ -238,7 +244,7 @@ export function AdminPage() {
             </div>
           ))}
         </nav>
-        <main className={styles.content}>{renderActiveSection()}</main>
+        <main key={tab} className={styles.content}>{renderActiveSection()}</main>
       </div>
     </div>
   );

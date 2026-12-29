@@ -1,3 +1,4 @@
+import { AdminSection, SaveBar } from './AdminSection';
 import { useEffect, useState } from 'react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import { fetchStorageStats, fetchSystemConfig, updateSystemConfig, type StorageStats } from '../../lib/system-config-api';
@@ -141,9 +142,11 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
   const driveGB = bytesGB(stats?.driveStorageBytes);
 
   return (
-    <section>
-      <h3 className={styles.sectionTitle}>消息与附件</h3>
-
+    <AdminSection
+      title="消息与附件"
+      description="查看存储用量，设置文件大小限制和自动清理规则。"
+      layout="settings"
+    >
       {/* ── loading / error ── */}
       {isLoading ? <div className={styles.fieldHint}>读取中…</div> : null}
       {!isLoading && loadError ? (
@@ -159,16 +162,16 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
       {/* ── 当前用量 ── */}
       {stats && !isLoading ? (
         <div className={styles.storageStatsRow}>
-          <span>文字 <strong style={{ color: 'var(--text-strong)' }}>{stats.textMessageCount.toLocaleString()}</strong> 条</span>
-          <span>图片 <strong style={{ color: 'var(--text-strong)' }}>{stats.imageCount.toLocaleString()}</strong> 个 / {imageGB.toFixed(2)} GB</span>
-          <span>文件 <strong style={{ color: 'var(--text-strong)' }}>{stats.fileCount.toLocaleString()}</strong> 个 / {fileGB.toFixed(2)} GB</span>
-          <span>产出文件 <strong style={{ color: 'var(--text-strong)' }}>{stats.artifactCount.toLocaleString()}</strong> 个 / {artifactGB.toFixed(2)} GB</span>
-          <span>网盘 <strong style={{ color: 'var(--text-strong)' }}>{(stats.driveFileCount ?? 0).toLocaleString()}</strong> 个 / {driveGB.toFixed(2)} GB</span>
+          <span>文字 <strong>{stats.textMessageCount.toLocaleString()}</strong> 条</span>
+          <span>图片 <strong>{stats.imageCount.toLocaleString()}</strong> 个 / {imageGB.toFixed(2)} GB</span>
+          <span>文件 <strong>{stats.fileCount.toLocaleString()}</strong> 个 / {fileGB.toFixed(2)} GB</span>
+          <span>产出文件 <strong>{stats.artifactCount.toLocaleString()}</strong> 个 / {artifactGB.toFixed(2)} GB</span>
+          <span>网盘 <strong>{(stats.driveFileCount ?? 0).toLocaleString()}</strong> 个 / {driveGB.toFixed(2)} GB</span>
           <span>合计 {bytesGB(stats.totalStorageBytes).toFixed(2)} GB</span>
         </div>
       ) : null}
 
-      <div className={styles.separator} />
+      <h4 className={styles.subsectionTitle}>容量限制</h4>
 
       {/* ── 上传限制 ── */}
       <div className={styles.inlineField}>
@@ -228,7 +231,7 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
         <span className={styles.fieldHint}>1–1024，作为未单独设置的用户默认值</span>
       </div>
 
-      <div className={styles.separator} />
+      <h4 className={styles.subsectionTitle}>自动清理</h4>
 
       {/* ── 清理规则 ── */}
       <div className={styles.inlineField}>
@@ -282,20 +285,7 @@ export function MessageRetentionSection({ accessToken: providedAccessToken }: { 
         ) : null}
       </div>
 
-      <div className={styles.separator} />
-
-      {/* ── action ── */}
-      <div className={styles.inlineField}>
-        <label />
-        <button className={styles.button} type="button" disabled={isSaving || disabled} onClick={save}>
-          {isSaving ? '保存中…' : '保存'}
-        </button>
-        {notice ? (
-          <span className={notice.type === 'success' ? styles.fieldHint : styles.noticeError} style={notice.type === 'error' ? { marginTop: 0 } : undefined}>
-            {notice.message}
-          </span>
-        ) : null}
-      </div>
-    </section>
+      <SaveBar saving={isSaving} disabled={disabled} onSave={save} notice={notice} />
+    </AdminSection>
   );
 }
