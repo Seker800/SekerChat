@@ -8,6 +8,11 @@ import { RetentionConfigService } from '../system-config/retention-config.servic
 
 type FileKind = 'image' | 'file';
 const BATCH_SIZE = 500;
+const RETENTION_TIME_ZONE = 'Asia/Shanghai';
+const retentionWeekday = new Intl.DateTimeFormat('en-US', {
+  timeZone: RETENTION_TIME_ZONE,
+  weekday: 'short',
+});
 
 @Injectable()
 export class RetentionService {
@@ -21,7 +26,7 @@ export class RetentionService {
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM, {
     name: 'message-retention',
-    timeZone: 'Asia/Shanghai',
+    timeZone: RETENTION_TIME_ZONE,
     waitForCompletion: true,
   })
   async enforceRetention() {
@@ -33,8 +38,8 @@ export class RetentionService {
     }
 
     if (config.schedule === 'weekly') {
-      const dayOfWeek = new Date().getDay();
-      if (dayOfWeek !== 0) {
+      const dayOfWeek = retentionWeekday.format(new Date());
+      if (dayOfWeek !== 'Sun') {
         this.logger.log(`Retention schedule is weekly, skipping (today is day ${dayOfWeek})`);
         return;
       }
@@ -112,16 +117,19 @@ export class RetentionService {
   private async enforceTextRetention(days: number) {
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-    const deleted = await this.prisma.message.deleteMany({
-      where: {
-        createdAt: { lt: cutoff },
-        type: MessageType.TEXT,
-      },
-    });
+    let deleted = 0;
+    while (true) {
+      const { count } = await this.prisma.message.deleteMany({
+        where: { createdAt: { lt: cutoff }, type: MessageType.TEXT },
+        limit: BATCH_SIZE,
+      });
+      deleted += count;
+      if (count < BATCH_SIZE) break;
+    }
 
-    if (deleted.count > 0) {
+    if (deleted > 0) {
       this.logger.log(
-        `Retention (text days=${days}): deleted ${deleted.count} messages older than ${cutoff.toISOString()}`,
+        `Retention (text days=${days}): deleted ${deleted} messages older than ${cutoff.toISOString()}`,
       );
     }
   }

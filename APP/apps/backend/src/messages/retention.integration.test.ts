@@ -104,12 +104,24 @@ test(
           expiresAt: new Date(Date.now() + 60000),
         },
       });
+      await db.message.createMany({
+        data: Array.from({ length: 501 }, () => ({
+          senderId: user.id,
+          groupId: group.id,
+          type: 'TEXT' as const,
+          createdAt: new Date(1),
+        })),
+      });
       const candidates = new Set<string>();
       let capacity = 2;
       const service = new RetentionService(
         db as never,
         {
-          getPolicy: async () => ({ fileRetentionSizeGB: capacity, imageRetentionSizeGB: 1 }),
+          getPolicy: async () => ({
+            textRetentionDays: 30,
+            fileRetentionSizeGB: capacity,
+            imageRetentionSizeGB: 1,
+          }),
         } as never,
         {
           retire: async (id: string) => {
@@ -120,6 +132,7 @@ test(
       );
       await service.enforceRetention();
       assert.equal(candidates.size, 0);
+      assert.equal(await db.message.count({ where: { type: 'TEXT' } }), 1);
       assert.equal(await db.message.count({ where: { type: 'FILE', attachmentFileId: null } }), 0);
 
       capacity = 1;

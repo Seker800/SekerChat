@@ -297,3 +297,44 @@ test('size-based attachment retention counts shared file objects once and detach
     },
   ]);
 });
+
+test('weekly retention runs on Sunday in Shanghai regardless of the server timezone', async (t) => {
+  const earlySunday = Date.parse('2026-12-26T19:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: earlySunday });
+  let scans = 0;
+  const service = new RetentionService(
+    { $queryRaw: async () => { scans++; return []; } } as never,
+    { getPolicy: async () => ({ schedule: 'weekly' }) } as never,
+    {} as never,
+  );
+  await service.enforceRetention();
+  assert.equal(scans, 1);
+  t.mock.timers.setTime(earlySunday + 86_400_000);
+  await service.enforceRetention();
+  assert.equal(scans, 1);
+});
+
+test('text retention limits each deletion and keeps one cutoff across batches', async () => {
+  const cutoffs: number[] = [];
+  const service = new RetentionService(
+    {
+      message: {
+        deleteMany: async ({ where, limit }: {
+          where: { type: MessageType; createdAt: { lt: Date } };
+          limit: number;
+        }) => {
+          assert.equal(where.type, MessageType.TEXT);
+          assert.equal(limit, 500);
+          cutoffs.push(where.createdAt.lt.getTime());
+          return { count: cutoffs.length === 1 ? limit : 1 };
+        },
+      },
+      $queryRaw: async () => [],
+    } as never,
+    { getPolicy: async () => ({ textRetentionDays: 30 }) } as never,
+    {} as never,
+  );
+  await service.enforceRetention();
+  assert.equal(cutoffs.length, 2);
+  assert.equal(cutoffs[0], cutoffs[1]);
+});
