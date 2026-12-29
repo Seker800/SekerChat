@@ -336,6 +336,7 @@
   text-align: left;
 }
 
+.statusIcon[data-state]::after,
 .tooltipBubble {
   position: absolute;
   left: 50%;
@@ -358,6 +359,34 @@
     opacity 120ms ease,
     transform 120ms ease;
   white-space: nowrap;
+}
+
+.statusIcon[data-state]::after {
+  content: attr(aria-label);
+  left: 0;
+  bottom: calc(100% + 4px);
+  transform: none;
+  width: max-content;
+  background: var(--text-strong);
+  color: var(--bg-main);
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  visibility: hidden;
+  transition: opacity 100ms ease;
+}
+
+.statusIcon[data-below='true']::after {
+  bottom: auto;
+  top: calc(100% + 4px);
+}
+
+@media (hover: hover) {
+  .statusIcon[data-state]:hover::after {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 140ms;
+  }
 }
 
 .userPanelAccount:hover .tooltipBubble,

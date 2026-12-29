@@ -328,7 +328,17 @@ export function ChannelSidebar({
       confirmed && t('navigation.packaged'),
     ].filter(Boolean).join(' · ');
     return (
-      <span className={styles.statusIcon} data-state={kind} role="img" aria-label={label} title={label}>
+      <span
+        className={styles.statusIcon}
+        data-state={kind}
+        role="img"
+        aria-label={label}
+        title=""
+        onMouseEnter={({ currentTarget }) => {
+          const top = currentTarget.closest('aside')?.getBoundingClientRect().top ?? 0;
+          currentTarget.dataset.below = String(currentTarget.getBoundingClientRect().top - top < 48);
+        }}
+      >
         <Glyph size={kind === 'ing' || kind === '暂停' || kind === '初始' ? 14 : 17} stroke={2} aria-hidden />
       </span>
     );

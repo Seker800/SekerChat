@@ -2,6 +2,25 @@ import { expect, test } from '@playwright/test';
 import { installAuthenticatedApp } from './fixtures/app-fixture';
 
 test.describe('workspace sidebar responsive behavior', () => {
+  test('only hovering the status icon reveals its label without moving the channel', async ({ page }) => {
+    await installAuthenticatedApp(page);
+    await page.goto('/groups/group-1');
+    const row = page.locator('[data-group-id="group-1"]').first();
+    const icon = row.getByRole('img');
+    const bubble = (property: string) =>
+      icon.evaluate((el, prop) => getComputedStyle(el, '::after').getPropertyValue(prop), property);
+    await expect(icon).toHaveAttribute('title', '');
+    const before = await row.boundingBox();
+    await row.hover();
+    expect(await bubble('visibility')).toBe('hidden');
+    await icon.hover();
+    await expect.poll(() => bubble('opacity')).toBe('1');
+    expect(await bubble('content')).toBe(JSON.stringify(await icon.getAttribute('aria-label')));
+    expect(await row.boundingBox()).toEqual(before);
+    await row.hover();
+    await expect.poll(() => bubble('visibility')).toBe('hidden');
+  });
+
   test('collapses the sidebar on narrow screens and allows manual reopen', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await installAuthenticatedApp(page);
