@@ -64,6 +64,7 @@ export function useMessageList({
 }: UseMessageListInput): UseMessageListOutput {
   const queryClient = useQueryClient();
   const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
+  const olderRequest = useRef<AbortController | null>(null);
   const accessTokenRef = useRef(accessToken);
   accessTokenRef.current = accessToken;
   const readCursorCoordinatorRef = useRef<ReadCursorCoordinator | null>(null);
@@ -95,7 +96,7 @@ export function useMessageList({
     queryFn: ({ signal }) => refreshMessageTimeline(
       async (cursor) => {
         signal.throwIfAborted();
-        const page = await listMessages(accessToken, selectedGroupId, { cursor, limit: 50 });
+        const page = await listMessages(accessToken, selectedGroupId, { cursor, limit: 50, signal });
         signal.throwIfAborted();
         return page;
       },
@@ -118,6 +119,10 @@ export function useMessageList({
 
   useEffect(() => {
     setIsLoadingOlderMessages(false);
+    return () => {
+      olderRequest.current?.abort();
+      olderRequest.current = null;
+    };
   }, [selectedGroupId]);
 
   const markSelectedGroupRead = useCallback(() => {
@@ -141,14 +146,19 @@ export function useMessageList({
   );
 
   const loadOlderMessages = useCallback(async () => {
-    if (!selectedGroupId || !olderMessagesCursor || isLoadingOlderMessages) return false;
+    if (!selectedGroupId || !olderMessagesCursor || olderRequest.current) return false;
+
+    const request = new AbortController();
+    olderRequest.current = request;
 
     setIsLoadingOlderMessages(true);
     try {
       const olderPage = await listMessages(accessToken, selectedGroupId, {
         cursor: olderMessagesCursor,
         limit: 50,
+        signal: request.signal,
       });
+      if (request.signal.aborted) return false;
 
       const key = ['messages', selectedGroupId];
       const previous = queryClient.getQueryData<MessageTimeline>(key);
@@ -156,13 +166,17 @@ export function useMessageList({
       queryClient.setQueryData(key, merged);
       return merged.items[0]?.id !== previous?.items[0]?.id;
     } catch (error) {
+      if (request.signal.aborted) return false;
       console.error('loadOlderMessages failed:', error);
       onError(error instanceof Error ? error.message : '加载更早消息失败。');
       return false;
     } finally {
-      setIsLoadingOlderMessages(false);
+      if (olderRequest.current === request) {
+        olderRequest.current = null;
+        setIsLoadingOlderMessages(false);
+      }
     }
-  }, [accessToken, isLoadingOlderMessages, olderMessagesCursor, queryClient, selectedGroupId]);
+  }, [accessToken, olderMessagesCursor, queryClient, selectedGroupId]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;

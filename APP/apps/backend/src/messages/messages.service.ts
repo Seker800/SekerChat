@@ -17,7 +17,7 @@ import { RealtimePullResponse } from '../realtime/realtime.types';
 import { CreateMessageDto, CreateMessageType } from './dto/create-message.dto';
 import { assertReadableGroupMembership } from '../groups/group-access';
 import { MessageApplicationService } from './message-application.service';
-import { MessageReadReceiptService } from './message-read-receipt.service';
+import { isInReadReceiptWindow, MessageReadReceiptService } from './message-read-receipt.service';
 import { MessageSerializerService } from './message-serializer.service';
 import { SystemMessageService } from './system-message.service';
 import { MessageDeliveryIntents } from './message-delivery-intents';
@@ -63,48 +63,29 @@ export class MessagesService {
 
     const limit = this.normalizePullLimit(options?.limit ?? 50);
     const cursor = options?.cursor?.trim() ? this.parseCursor(options.cursor) : undefined;
-    // Older pages can never contain the viewer's latest message, so the receipt
-    // probe only belongs on the newest page.
-    const isNewestPage = cursor === undefined;
-    const [messagesDesc, latestOwnMessage] = await Promise.all([
-      this.prismaService.message.findMany({
-        where: {
-          groupId,
-          ...(cursor === undefined ? {} : { eventSequence: { lt: cursor } }),
-        },
-        orderBy: { eventSequence: 'desc' },
-        take: limit + 1,
-        select: messageSelect,
-      }),
-      isNewestPage
-        ? this.prismaService.message.findFirst({
-            where: {
-              groupId,
-              senderId: userId,
-              type: { not: MessageType.SYSTEM },
-            },
-            orderBy: { eventSequence: 'desc' },
-            select: { eventSequence: true },
-          })
-        : Promise.resolve(null),
-    ]);
+    const messagesDesc = await this.prismaService.message.findMany({
+      where: {
+        groupId,
+        ...(cursor === undefined ? {} : { eventSequence: { lt: cursor } }),
+      },
+      orderBy: { eventSequence: 'desc' },
+      take: limit + 1,
+      select: messageSelect,
+    });
     const hasMore = messagesDesc.length > limit;
     const page = hasMore ? messagesDesc.slice(0, limit) : messagesDesc;
-    const messages = [...page].reverse();
-    const latestOwnSequence = latestOwnMessage?.eventSequence ?? null;
-    const needsReceipt = messages.some(
-      (message) =>
-        message.senderId === userId &&
-        !message.revokedAt &&
-        message.type !== MessageType.SYSTEM &&
-        message.eventSequence === latestOwnSequence,
-    );
-    // Receipts are only rendered for the viewer's own latest message. Other senders'
-    // receipt payloads were never displayed by the client, but forced every page to
-    // load all group members and aggregate the whole group history.
-    const receiptMembers = needsReceipt
+    // The first own non-system row on the newest page is already the latest.
+    // Do not consider the lookahead row or fall back to an earlier send after a recall.
+    const latestOwn = cursor === undefined
+      ? page.find((message) => message.senderId === userId && message.type !== MessageType.SYSTEM)
+      : undefined;
+    const receiptTarget = latestOwn && !latestOwn.revokedAt && isInReadReceiptWindow(latestOwn.createdAt)
+      ? latestOwn
+      : undefined;
+    const receiptMembers = receiptTarget
       ? await this.readReceiptService.listMessageReceiptMembers(groupId)
       : [];
+    const messages = page.reverse();
 
     return {
       groupId,
@@ -114,9 +95,7 @@ export class MessagesService {
           this.serializerService.serializeMessage(
             message,
             receiptMembers,
-            needsReceipt &&
-              message.senderId === userId &&
-              message.eventSequence === latestOwnSequence,
+            message === receiptTarget,
           ),
         ),
       ),

@@ -95,7 +95,7 @@ export interface CreateMessageInput {
 export async function listMessages(
   accessToken: string,
   groupId: string,
-  options?: { cursor?: string; limit?: number },
+  options?: { cursor?: string; limit?: number; signal?: AbortSignal },
 ): Promise<MessageListResponse> {
   const params = new URLSearchParams();
   if (options?.cursor) params.set('cursor', options.cursor);
@@ -105,6 +105,7 @@ export async function listMessages(
   const response = await fetchApi(
     `${apiBaseUrl}/groups/${groupId}/messages${query ? `?${query}` : ''}`,
     {
+      signal: options?.signal,
       headers: bearerHeader(accessToken),
     },
   );

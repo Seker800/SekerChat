@@ -842,3 +842,44 @@ test('getMessageActivity returns daily counts and excludes system or revoked mes
   assert.match(sql, /"revokedAt" IS NULL/);
   assert.match(sql, /"type"::text <> 'SYSTEM'/);
 });
+
+test('latest-page receipts reuse the loaded rows and avoid unnecessary member reads', async (t) => {
+  const now = Date.parse('2026-12-29T00:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  let memberReads = 0;
+  const row = (sequence: bigint, senderId = 'me') => ({
+    id: String(sequence), senderId, eventSequence: sequence, groupId: 'g',
+    type: MessageType.TEXT, createdAt: new Date(now), attachmentFile: null,
+    sender: { id: senderId }, revokedAt: null as Date | null,
+  });
+  const latest = row(3n);
+  const rows = [row(4n, 'other'), latest, row(2n), row(1n)];
+  const service = createService({
+    prismaService: {
+      group: { findFirst: async () => ({ id: 'g' }) },
+      // A separate sender lookup is unnecessary, including on empty receipt pages.
+      message: { findMany: async ({ take }: { take: number }) => rows.slice(0, take) },
+      groupMember: { findMany: async () => { memberReads++; return defaultReceiptMembers(); } },
+    },
+    filesService: {},
+    avatarsService: { buildUserAvatarUrl: () => null },
+    realtimeService: {},
+  });
+  const read = (limit: number, cursor?: string) =>
+    service.listMessages('me', 'g', { limit, cursor }, 'MEMBER');
+
+  assert.equal((await read(1)).nextCursor, '4');
+  assert.equal((await read(3, '5')).items.some((item) => item.readReceipt), false);
+  latest.revokedAt = new Date(now);
+  assert.equal((await read(3)).items.some((item) => item.readReceipt), false);
+  latest.revokedAt = null;
+  latest.createdAt = new Date(now - 48 * 3600000 - 1);
+  assert.equal((await read(3)).items.some((item) => item.readReceipt), false);
+  assert.equal(memberReads, 0);
+
+  latest.createdAt = new Date(now - 48 * 3600000);
+  const page = await read(3);
+  assert.deepEqual(page.items.map((item) => Boolean(item.readReceipt)), [false, true, false]);
+  assert.equal(memberReads, 1);
+  assert.equal(page.nextCursor, '2');
+});

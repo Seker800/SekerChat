@@ -536,3 +536,48 @@ it('does not submit protected changes without group management permission', () =
   for (const fn of [mocks.updateGroup, mocks.setWorkState, mocks.remove, mocks.archive])
     expect(fn).not.toHaveBeenCalled();
 });
+
+it('aborts an in-flight initial message request on navigation', async () => {
+  const { client, wrapper } = setup();
+  client.setQueryData(['messages', 'b'], { groupId: 'b', items: [] });
+  mocks.listMessages.mockReturnValueOnce(new Promise(() => {}));
+  const { rerender } = renderHook(
+    ({ id }) => useMessageList({ accessToken: 'token', selectedGroupId: id, onError: vi.fn() }),
+    { wrapper, initialProps: { id: 'a' } },
+  );
+  await waitFor(() => expect(mocks.listMessages).toHaveBeenCalled());
+  const signal = mocks.listMessages.mock.calls[0]![2].signal;
+  rerender({ id: 'b' });
+  expect(signal.aborted).toBe(true);
+});
+
+it('deduplicates history reads and isolates late completion after switching channels', async () => {
+  const { client, wrapper } = setup();
+  for (const id of ['a', 'b']) {
+    client.setQueryData(['messages', id], { groupId: id, items: [], nextCursor: 'older' });
+  }
+  let finish!: (page: MessageListResponse) => void;
+  mocks.listMessages.mockReturnValueOnce(
+    new Promise<MessageListResponse>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const onError = vi.fn();
+  const { result, rerender } = renderHook(
+    ({ id }) => useMessageList({ accessToken: 'token', selectedGroupId: id, onError }),
+    { wrapper, initialProps: { id: 'a' } },
+  );
+  let first!: Promise<boolean>;
+  act(() => {
+    first = result.current.loadOlderMessages();
+    void result.current.loadOlderMessages();
+  });
+  expect(mocks.listMessages).toHaveBeenCalledTimes(1);
+  const signal = mocks.listMessages.mock.calls[0]![2].signal;
+  rerender({ id: 'b' });
+  expect(signal.aborted).toBe(true);
+  finish({ groupId: 'a', items: [message('old')] });
+  expect(await first).toBe(false);
+  expect(onError).not.toHaveBeenCalled();
+  expect(client.getQueryData(['messages', 'a'])).toMatchObject({ items: [] });
+});

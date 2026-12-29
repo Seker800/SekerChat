@@ -8,6 +8,10 @@ import {
 } from './message-record.types';
 import { PrismaService } from '../prisma/prisma.service';
 
+export function isInReadReceiptWindow(createdAt: Date): boolean {
+  return Date.now() - createdAt.getTime() <= READ_RECEIPT_WINDOW_MS;
+}
+
 @Injectable()
 export class MessageReadReceiptService {
   constructor(
@@ -86,15 +90,15 @@ export class MessageReadReceiptService {
     message: Pick<SerializedMessage, 'senderId' | 'eventSequence' | 'createdAt'>,
     receiptMembers: MessageReceiptMember[],
   ) {
-    if (Date.now() - message.createdAt.getTime() > READ_RECEIPT_WINDOW_MS) {
+    if (!isInReadReceiptWindow(message.createdAt)) {
       return null;
     }
 
-    const recipients = receiptMembers.filter((member) => member.userId !== message.senderId && !member.isBot);
     const readBy: SerializedReadReceiptMember[] = [];
     const unreadBy: SerializedReadReceiptMember[] = [];
 
-    for (const member of recipients) {
+    for (const member of receiptMembers) {
+      if (member.userId === message.senderId || member.isBot) continue;
       const target = member.lastReadEventSequence !== null && member.lastReadEventSequence >= message.eventSequence
         ? readBy
         : unreadBy;
@@ -102,7 +106,7 @@ export class MessageReadReceiptService {
     }
 
     return {
-      totalRecipients: recipients.length,
+      totalRecipients: readBy.length + unreadBy.length,
       readCount: readBy.length,
       unreadCount: unreadBy.length,
       readBy,
