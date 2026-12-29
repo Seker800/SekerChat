@@ -103,10 +103,6 @@
   background: rgba(255, 255, 255, 0.04);
 }
 
-.taskCompleted {
-  opacity: 0.5;
-}
-
 .checkbox {
   width: 18px;
   height: 18px;
@@ -150,13 +146,6 @@
   margin-left: 8px;
   color: var(--text-dim);
   font-weight: 400;
-}
-
-.completed summary {
-  padding: 12px 0;
-  color: var(--text-dim);
-  font-size: 13px;
-  cursor: pointer;
 }
 
 .taskCompleted .checkbox {

@@ -79,9 +79,9 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
     [handleCreate],
   );
 
-  const tasks = tasksQuery.data ?? [];
-  const pending = tasks.filter(task => !task.completed);
-  const completed = tasks.filter(task => task.completed);
+  // The API groups completed notes last. Keep each note in place when toggled.
+  const tasks = [...(tasksQuery.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const pendingCount = tasks.filter(task => !task.completed).length;
 
   const renderNote = (task: TaskResponse) => (
     <div
@@ -121,7 +121,7 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
   return (
     <div className={styles.section}>
       <div className={styles.sectionHead}>
-        <span className={styles.sectionLabel}>备注{pending.length > 0 && <small>{pending.length}</small>}</span>
+        <span className={styles.sectionLabel}>备注{pendingCount > 0 && <small>{pendingCount}</small>}</span>
         {!group.archivedAt ? (
           <button
             className={styles.addBtn}
@@ -171,13 +171,7 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
         <p className={styles.subtle}>暂无备注</p>
       ) : (
         <div className={styles.taskList}>
-          {pending.map(renderNote)}
-          {completed.length > 0 && (
-            <details className={styles.completed}>
-              <summary>已完成 {completed.length}</summary>
-              {completed.map(renderNote)}
-            </details>
-          )}
+          {tasks.map(renderNote)}
         </div>
       )}
     </div>
