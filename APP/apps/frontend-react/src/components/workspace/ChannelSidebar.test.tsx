@@ -117,6 +117,30 @@ function renderSidebar(
 describe('channel work status labels', () => {
   afterEach(cleanup);
 
+  it('keeps work icons independent of archive rules, actual archival and delivery confirmation', () => {
+    const states = ['暂停', '完成', '取消', '打包', '资料'];
+    const groups = states.map((status) => ({
+      ...baseDmGroup, id: status, name: status, isDM: false,
+      archivedAt: status === '暂停' ? null : baseDmGroup.updatedAt,
+      workState: { id: status, groupId: status, status, reason: '', updatedAt: baseDmGroup.updatedAt },
+      artifactConfirmation: { ...baseDmGroup.artifactConfirmation, isConfirmed: status === '打包' },
+    }));
+    renderSidebar({
+      mode: 'server',
+      groups: groups.slice(0, 1),
+      archivedGroups: groups.slice(1),
+      workStatusDefs: states.map((name) => ({
+        name, tone: '#444444', textTone: '#ffffff', isArchive: ['暂停', '完成', '取消'].includes(name),
+      })),
+    });
+    expect(screen.getByRole('img', { name: '暂停' })).toHaveAttribute('data-state', '暂停');
+    fireEvent.click(screen.getByRole('button', { name: /已归档/ }));
+    for (const status of states.slice(1)) {
+      const label = '已归档 · ' + status + (status === '打包' ? ' · 已打包' : '');
+      expect(screen.getByRole('img', { name: label })).toHaveAttribute('data-state', status);
+    }
+  });
+
   it('keeps initialization quiet and preserves active, packaging and custom labels', () => {
     const groups = ['DISCOVERY', 'IN_PROGRESS', '打包', '待复审'].map((status, index) => ({
       ...baseDmGroup,

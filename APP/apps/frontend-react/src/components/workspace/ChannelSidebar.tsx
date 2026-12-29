@@ -319,10 +319,9 @@ export function ChannelSidebar({
 
   function renderWorkStatus(value?: string | null, archived = false, confirmed = false) {
     const status = normalizeGroupWorkStatus(value, workStatusDefs) || '初始';
-    const definition = workStatusDefs?.find((def) => def.name === status);
     const packaged = isPackagingWorkStatus(status, workStatusDefs);
-    const kind = archived || definition?.isArchive ? 'archived' : confirmed ? '完成' : packaged ? '打包' : status;
-    const Glyph = kind === 'archived' ? IconArchive : STATUS_ICONS[kind] ?? IconTag;
+    const kind = packaged ? '打包' : status;
+    const Glyph = STATUS_ICONS[kind] ?? IconTag;
     const label = [
       archived && t('serverRail.archived'),
       status === 'ing' ? t('navigation.inProgress') : status,
@@ -349,7 +348,12 @@ export function ChannelSidebar({
         onContextMenu={(event) => handleGroupContextMenu(group, event)}
       >
         {renderWorkStatus(group.workState?.status, Boolean(group.archivedAt), group.artifactConfirmation.isConfirmed)}
-        <span className={styles.channelLabel}>{group.name}</span>
+        <span className={styles.channelLabel}>
+          {group.artifactConfirmation.isConfirmed && (
+            <IconCheck className={styles.confirmed} size={14} stroke={2.5} aria-hidden />
+          )}
+          {group.name}
+        </span>
         {group.unreadCount > 0 ? (
           <span className={styles.channelCount} data-unread={group.unreadCount}
             aria-label={t('serverRail.unread', { count: group.unreadCount })}>
