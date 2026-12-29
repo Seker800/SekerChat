@@ -42,6 +42,45 @@ const groups: GroupResponse[] = [
 ];
 
 describe('useNotification', () => {
+  it('hands permitted desktop messages to just one sound owner', () => {
+    const notify = vi.fn(() => true);
+    Object.defineProperty(window, 'sekerDesktop', {
+      configurable: true,
+      value: { version: 1, notify },
+    });
+    try {
+      const { result, rerender } = renderHook(
+        ({ dnd, muted }) =>
+          useNotification(
+            'user-1',
+            dnd,
+            [{ ...groups[0], notificationsMuted: muted }],
+            '',
+            vi.fn(),
+          ),
+        { initialProps: { dnd: false, muted: false } },
+      );
+      const message = {
+        groupId: 'group-1',
+        messageId: 'new',
+        senderId: 'user-2',
+        messageType: 'text',
+        mentionedUserIds: ['user-1'],
+      };
+      result.current.handleMessageCreated(message);
+      result.current.handleMessageCreated({ ...message, senderId: 'user-1' });
+      rerender({ dnd: true, muted: false });
+      result.current.handleMessageCreated(message);
+      rerender({ dnd: false, muted: true });
+      result.current.handleMessageCreated(message);
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(playMessageSound).not.toHaveBeenCalled();
+      expect(playMentionSound).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(window, 'sekerDesktop');
+    }
+  });
+
   it('muting suppresses ordinary and mention sounds, and unmuting immediately restores sound', () => {
     const { result, rerender } = renderHook(
       ({ muted }) =>

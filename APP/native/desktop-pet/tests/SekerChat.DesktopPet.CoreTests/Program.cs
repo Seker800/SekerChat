@@ -13,7 +13,7 @@ Check(
 
 Check(
     MessagePolicy.IsImportant(
-        new MessagePayload { ReplyTo = new MessageReply { SenderId = "user-1" } },
+        new MessagePayload { ReplySenderId = "user-1" },
         "user-1"),
     "reply should be important");
 
@@ -222,9 +222,6 @@ using (var menu = new DesktopPetMenu(
            new AppState(new LocalStorage()),
            () => Task.CompletedTask,
            () => { },
-           () => true,
-           () => { },
-           () => { },
            () => { },
            () => { },
            () => Task.CompletedTask,
@@ -247,7 +244,7 @@ using (var menu = new DesktopPetMenu(
 }
 
 Check(
-    AppVersion.Current == "0.5.12",
+    AppVersion.Current == "0.6.0",
     "desktop-pet should expose its release version");
 
 Check(

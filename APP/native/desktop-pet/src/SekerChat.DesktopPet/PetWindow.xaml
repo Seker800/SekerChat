@@ -4,7 +4,7 @@
         Width="220" Height="250"
         Title="SekerChat 桌宠"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="NoResize" ShowInTaskbar="False">
+        ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False">
   <Viewbox Stretch="Fill">
     <Grid x:Name="PetRoot" Width="220" Height="250">
       <Border x:Name="StatusBubble" MinWidth="150" MaxWidth="210"

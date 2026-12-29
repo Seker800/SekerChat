@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { desktopBridge } from './useDesktopBridge';
 import { logSoundDebug, playMessageSound, playMentionSound } from '../utils/sound';
 import type { MessageCreatedEvent } from './useRealtime';
 import type { GroupResponse } from '../lib/groups-api';
@@ -66,6 +67,8 @@ export function useNotification(
       return;
     }
 
+    if (desktopBridge()?.notify(uid, data)) return;
+
     if (isMentioned) {
       logSoundDebug('play mention sound');
       playMentionSound();
@@ -100,7 +103,7 @@ export function useNotification(
       selectedGroupId: selectedGroupIdRef.current,
     });
 
-    if (hasUnreadIncrease && !isDndRef.current) {
+    if (hasUnreadIncrease && !isDndRef.current && !desktopBridge()) {
       logSoundDebug('play catch-up message sound');
       playMessageSound();
     }

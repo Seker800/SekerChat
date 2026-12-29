@@ -65,6 +65,8 @@ public static class PetAssetCatalog
 
     public static PetRestFrame RestFor(PetState state) => PrivateSkin?.RestFor(state) ?? RestFrames[state];
 
+    public static PetRestFrame PublicRestFor(PetState state) => RestFrames[state];
+
     private static PetSkin? LoadPrivateSkin()
     {
         using var bundled = typeof(PetAssetCatalog).Assembly.GetManifestResourceStream(BundledPetSkin.ResourceName);

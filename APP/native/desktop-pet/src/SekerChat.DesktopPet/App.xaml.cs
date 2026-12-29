@@ -18,6 +18,9 @@ public partial class App : System.Windows.Application
     private SettingsWindow? _settingsWindow;
     private WebClientWindow? _webClient;
 
+    // A single process-wide mode must be selected before WPF or the tray creates an HWND.
+    static App() => Forms.Application.SetHighDpiMode(Forms.HighDpiMode.PerMonitorV2);
+
     public LocalStorage Storage { get; } = new();
     public AppState State { get; private set; } = null!;
 
@@ -36,29 +39,18 @@ public partial class App : System.Windows.Application
 
         _petWindow = new PetWindow(State);
         _webClient = new WebClientWindow(State, Storage);
-        _webClient.Error += message =>
-            Dispatcher.BeginInvoke(() =>
-            {
-                _tray?.ShowBalloonTip(
-                    4000,
-                    "SekerChat 软件版",
-                    message,
-                    Forms.ToolTipIcon.Warning);
-            });
+        _webClient.Error += ReportError;
         _desktopPetMenu = new DesktopPetMenu(
             State,
             ShowWebClientAsync,
             OpenWebsiteInDefaultBrowser,
-            () => _petWindow?.IsVisible == true,
-            () => _petWindow?.Show(),
-            () => _petWindow?.Hide(),
             ShowSettings,
             OpenDataDirectory,
             LogoutAsync,
             ExitAsync);
         CreateTray();
         WireEvents();
-        _petWindow.Show();
+        _petWindow.SyncVisibility();
 
         await _webClient.InitializeAsync(State.Settings.WebBaseUrl);
         var shouldShowWebClient = DesktopStartupPolicy.ShouldShowWebClient(hadWebViewData);
@@ -68,7 +60,7 @@ public partial class App : System.Windows.Application
 #endif
         if (shouldShowWebClient)
         {
-            await ShowWebClientAsync();
+            _webClient.ShowClient();
         }
     }
 
@@ -96,12 +88,17 @@ public partial class App : System.Windows.Application
         OpenUriInDefaultBrowser(uri);
     }
 
-    private static void OpenUriInDefaultBrowser(Uri uri)
+    internal static void OpenUriInDefaultBrowser(Uri uri)
     {
-        Process.Start(new ProcessStartInfo(uri.AbsoluteUri)
+        if (uri.Scheme is not ("http" or "https")) return;
+        try
         {
-            UseShellExecute = true,
-        });
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            ((App)Current).ReportError($"无法打开系统浏览器：{ex.Message}");
+        }
     }
 
     public void ShowSettings()
@@ -185,8 +182,7 @@ public partial class App : System.Windows.Application
             _activationEvent,
             (_, _) => Dispatcher.BeginInvoke(() =>
             {
-                _petWindow?.Show();
-                _petWindow?.Activate();
+                _ = ShowWebClientAsync();
             }),
             null,
             Timeout.Infinite,
@@ -194,34 +190,19 @@ public partial class App : System.Windows.Application
         return true;
     }
 
+    private void ReportError(string message) =>
+        _tray?.ShowBalloonTip(4000, "SekerChat 软件版", message, Forms.ToolTipIcon.Warning);
+
     private void WireEvents()
     {
+        State.StartupChanged += StartupManager.SetEnabled;
+        State.SaveFailed += ReportError;
         State.ConversationOpenRequested += conversation =>
-            Dispatcher.BeginInvoke(() => _webClient?.ShowConversation(conversation));
-        State.NotificationRequested += (conversation, important) =>
-            Dispatcher.BeginInvoke(() =>
-            {
-                if (_tray is null)
-                {
-                    return;
-                }
-                _tray.BalloonTipClicked -= OpenLatestConversation;
-                _tray.BalloonTipClicked += OpenLatestConversation;
-                _tray.Tag = conversation;
-                _tray.ShowBalloonTip(
-                    important ? 6000 : 3000,
-                    important ? $"重要消息 · {conversation.GroupName}" : conversation.GroupName,
-                    $"{conversation.SenderName}：{conversation.Preview}",
-                    important ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
-            });
-    }
-
-    private async void OpenLatestConversation(object? sender, EventArgs e)
-    {
-        if (_tray?.Tag is ConversationItem conversation)
         {
-            await State.OpenConversationAsync(conversation);
-        }
+            if (State.Settings.OpenInBrowser) OpenConversationInDefaultBrowser(conversation);
+            else _webClient?.ShowConversation(conversation);
+        };
+        _ = new DesktopNotifications(State, ReportError);
     }
 
     private void CreateTray()
@@ -234,7 +215,11 @@ public partial class App : System.Windows.Application
             Visible = true,
             ContextMenuStrip = _desktopPetMenu?.Menu,
         };
-        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(OpenWebsiteInDefaultBrowser);
+        _tray.DoubleClick += async (_, _) =>
+        {
+            if (State.Settings.OpenInBrowser) OpenWebsiteInDefaultBrowser();
+            else await ShowWebClientAsync();
+        };
     }
 
     private static System.Drawing.Icon LoadApplicationIcon()

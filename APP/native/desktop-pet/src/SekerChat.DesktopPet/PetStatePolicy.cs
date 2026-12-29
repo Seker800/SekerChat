@@ -30,6 +30,7 @@ public static class PetStatePolicy
     public static bool ShouldShowPet(
         bool messageWakeMode,
         PetState state,
-        bool doNotDisturb) =>
-        !messageWakeMode || (state == PetState.Message && !doNotDisturb);
+        bool doNotDisturb,
+        bool hidden = false) =>
+        !hidden && (!messageWakeMode || (state == PetState.Message && !doNotDisturb));
 }

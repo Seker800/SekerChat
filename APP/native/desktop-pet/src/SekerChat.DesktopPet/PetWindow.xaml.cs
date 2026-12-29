@@ -38,7 +38,9 @@ public partial class PetWindow : Window
     private int _frameIndex;
     private bool _loopAnimation;
     private bool _dragging;
-    private bool _messageWakeModeWasEnabled;
+    private readonly Dictionary<string, BitmapFrame> _cache = [];
+    private long _cacheBytes;
+    private bool _positioned;
     private double _appliedScale = 1.0;
     private System.Windows.Point _dragStart;
     private double _startLeft;
@@ -51,7 +53,7 @@ public partial class PetWindow : Window
         ShowInTaskbar = true;
 #endif
         _state = state;
-        _messageWakeModeWasEnabled = state.Settings.MessageWakeMode;
+
         Topmost = state.Settings.AlwaysOnTop;
         Loaded += OnLoaded;
         SourceInitialized += (_, _) => ApplyClickThrough();
@@ -74,13 +76,20 @@ public partial class PetWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         ApplyPetScale(anchorToBottomRight: false);
-        var workArea = SystemParameters.WorkArea;
-        Left = _state.Settings.Left is null
-            ? workArea.Right - Width - 24
-            : Math.Clamp(_state.Settings.Left.Value, workArea.Left, workArea.Right - Width);
-        Top = _state.Settings.Top is null
-            ? workArea.Bottom - Height - 24
-            : Math.Clamp(_state.Settings.Top.Value, workArea.Top, workArea.Bottom - Height);
+        if (!_positioned)
+        {
+            _positioned = true;
+            var settings = _state.Settings;
+            if (settings.PetPlacement is null && settings.Left is double x && settings.Top is double y)
+            {
+                Left = x;
+                Top = y;
+                SnapToWorkArea();
+            }
+            else ScreenPlacement.Restore(this, settings.PetPlacement, pet: true);
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) =>
+                Dispatcher.BeginInvoke(() => { if (IsVisible) SnapToWorkArea(); });
+        }
         UpdateVisualState();
         ScheduleNextVariation(playSoon: true);
         _variationTimer.Start();
@@ -94,8 +103,9 @@ public partial class PetWindow : Window
         }
 
         _dragStart = PointToScreen(e.GetPosition(this));
-        _startLeft = Left;
-        _startTop = Top;
+        var position = PointToScreen(default);
+        _startLeft = position.X;
+        _startTop = position.Y;
         _dragging = false;
         CaptureMouse();
         e.Handled = true;
@@ -120,8 +130,8 @@ public partial class PetWindow : Window
 
         if (_dragging)
         {
-            Left = _startLeft + deltaX;
-            Top = _startTop + deltaY;
+            ScreenPlacement.Move(this, _startLeft + current.X - _dragStart.X,
+                _startTop + current.Y - _dragStart.Y);
         }
     }
 
@@ -136,18 +146,20 @@ public partial class PetWindow : Window
         if (_dragging)
         {
             SnapToWorkArea();
-            await _state.SaveSettingsAsync(_state.Settings with { Left = Left, Top = Top });
+            await _state.SaveSettingsAsync(_state.Settings with
+            {
+                Left = Left, Top = Top, PetPlacement = ScreenPlacement.Capture(this),
+            });
             RestoreBaseState();
         }
         else
         {
-            var latestUnread = _state.Conversations.FirstOrDefault();
+            var latestUnread = _state.Alerts.FirstOrDefault();
             if (PetStatePolicy.ShouldOpenConversationOnClick(
                     _state.PetState,
                     latestUnread is not null))
             {
-                ((App)System.Windows.Application.Current)
-                    .OpenConversationInDefaultBrowser(latestUnread!);
+                _state.OpenConversation(latestUnread!);
             }
             else
             {
@@ -167,20 +179,16 @@ public partial class PetWindow : Window
 
     private void UpdateVisualState()
     {
+        SyncVisibility();
+        if (!IsVisible || !IsLoaded) return;
         Topmost = _state.Settings.AlwaysOnTop;
         ApplyPetScale(anchorToBottomRight: true);
         ApplyClickThrough();
-        UpdateMessageWakeVisibility();
-        if (_state.Settings.MessageWakeMode && !IsVisible)
-        {
-            _frameTimer.Stop();
-            return;
-        }
-
         switch (_state.PetState)
         {
             case PetState.Message:
-                BubbleText.Text = "有新消息";
+                BubbleText.Text = _state.Alerts.Any(item => item.IsImportant)
+                    ? "提及或回复" : $"{Math.Min(999, _state.AlertUnread)} 条新消息";
                 StatusBubble.Visibility = Visibility.Visible;
                 break;
             case PetState.NotLoggedIn:
@@ -245,7 +253,9 @@ public partial class PetWindow : Window
         catch
         {
             _frameTimer.Stop();
-            PetImage.Source = null;
+            _frames = [];
+            _animationCompleted = null;
+            RestoreBaseState();
         }
     }
 
@@ -284,8 +294,9 @@ public partial class PetWindow : Window
             ?? throw new InvalidOperationException($"桌宠动画清单无效：{assetPath}");
     }
 
-    private static BitmapFrame LoadFrame(string path)
+    private BitmapFrame LoadFrame(string path)
     {
+        if (_cache.TryGetValue(path, out var cached)) return cached;
         using var stream = OpenResource(path);
         var image = new BitmapImage();
         image.BeginInit();
@@ -293,7 +304,21 @@ public partial class PetWindow : Window
         image.StreamSource = stream;
         image.EndInit();
         image.Freeze();
-        return BitmapFrame.Create(image);
+        var frame = BitmapFrame.Create(image);
+        frame.Freeze();
+        const long limit = 32 * 1024 * 1024;
+        var bytes = (long)image.PixelWidth * image.PixelHeight * Math.Max(4, image.Format.BitsPerPixel / 8);
+        if (bytes <= limit)
+        {
+            if (_cacheBytes + bytes > limit)
+            {
+                _cache.Clear();
+                _cacheBytes = 0;
+            }
+            _cache[path] = frame;
+            _cacheBytes += bytes;
+        }
+        return frame;
     }
 
     private static Stream OpenResource(string path)
@@ -325,9 +350,19 @@ public partial class PetWindow : Window
         _frameTimer.Stop();
         _animationCompleted = null;
         _renderedState = state;
-        var rest = PetAssetCatalog.RestFor(state);
-        PetImage.Source = LoadFrame(
-            $"{rest.AssetPath}/frame-{rest.FrameIndex:D3}.png");
+        _frames = [];
+        foreach (var rest in new[] { PetAssetCatalog.RestFor(state), PetAssetCatalog.PublicRestFor(state) })
+        {
+            try
+            {
+                PetImage.Source = LoadFrame($"{rest.AssetPath}/frame-{rest.FrameIndex:D3}.png");
+                return;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("桌宠休息帧无法解码：{0}", ex.Message);
+            }
+        }
     }
 
     private void ScheduleNextVariation(bool playSoon = false)
@@ -336,31 +371,29 @@ public partial class PetWindow : Window
             playSoon ? Random.Shared.Next(3, 7) : Random.Shared.Next(18, 36));
     }
 
-    private void UpdateMessageWakeVisibility()
+    public void SyncVisibility()
     {
-        var enabled = _state.Settings.MessageWakeMode;
-        var shouldShow = PetStatePolicy.ShouldShowPet(
-            enabled,
-            _state.PetState,
-            _state.IsDoNotDisturb);
-
-        if (enabled)
+        var settings = _state.Settings;
+        if (PetStatePolicy.ShouldShowPet(settings.MessageWakeMode, _state.PetState,
+                _state.IsDoNotDisturb, settings.PetHidden))
         {
-            if (shouldShow && !IsVisible)
+            if (!IsVisible)
             {
                 Show();
+                if (_positioned) SnapToWorkArea();
+                ScheduleNextVariation(playSoon: true);
+                _variationTimer.Start();
             }
-            else if (!shouldShow && IsVisible)
-            {
-                Hide();
-            }
+            return;
         }
-        else if (_messageWakeModeWasEnabled && !IsVisible)
-        {
-            Show();
-        }
-
-        _messageWakeModeWasEnabled = enabled;
+        if (IsVisible) Hide();
+        _variationTimer.Stop();
+        _frameTimer.Stop();
+        _frames = [];
+        _animationCompleted = null;
+        _interaction = PetInteraction.None;
+        _renderedState = null;
+        _dragging = false;
     }
 
     private void ApplyPetScale(bool anchorToBottomRight)
@@ -385,17 +418,7 @@ public partial class PetWindow : Window
         }
     }
 
-    private void SnapToWorkArea()
-    {
-        var area = SystemParameters.WorkArea;
-        Left = Math.Clamp(Left, area.Left, area.Right - Width);
-        Top = Math.Clamp(Top, area.Top, area.Bottom - Height);
-        const double snap = 24;
-        if (Math.Abs(Left - area.Left) < snap) Left = area.Left;
-        if (Math.Abs((Left + Width) - area.Right) < snap) Left = area.Right - Width;
-        if (Math.Abs(Top - area.Top) < snap) Top = area.Top;
-        if (Math.Abs((Top + Height) - area.Bottom) < snap) Top = area.Bottom - Height;
-    }
+    private void SnapToWorkArea() => ScreenPlacement.Snap(this, pet: true);
 
     private void ApplyClickThrough()
     {

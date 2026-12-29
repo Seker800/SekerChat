@@ -4,11 +4,13 @@ import { BROWSER_COOKIE_CREDENTIAL } from '../../lib/api-core';
 import type { CurrentUserResponse } from '../../lib/auth-api';
 import type { GroupResponse } from '../../lib/groups-api';
 import { useNotification } from '../../hooks/useNotification';
+import { useDesktopBridge } from '../../hooks/useDesktopBridge';
 import { useRealtime } from '../../hooks/useRealtime';
 
 type WorkspaceRealtimeControllerOptions = {
   currentUser: CurrentUserResponse;
   groups: GroupResponse[];
+  groupsReady: boolean;
   selectedGroupId: string;
   refreshGroupList: () => void;
 };
@@ -16,6 +18,7 @@ type WorkspaceRealtimeControllerOptions = {
 export function useWorkspaceRealtimeController({
   currentUser,
   groups,
+  groupsReady,
   selectedGroupId,
   refreshGroupList,
 }: WorkspaceRealtimeControllerOptions) {
@@ -30,6 +33,7 @@ export function useWorkspaceRealtimeController({
     },
     [currentUser.id],
   );
+  const onConnection = useDesktopBridge(currentUser, isDnd, groups, groupsReady);
   const notification = useNotification(
     currentUser.id,
     isDnd,
@@ -44,6 +48,7 @@ export function useWorkspaceRealtimeController({
     notification.handleMessageCreated,
     onPresenceChanged,
     notification.handleRealtimeRecovered,
+    onConnection,
   );
 
   return { isDnd, setDndOverride };

@@ -92,6 +92,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   const { isDnd, setDndOverride } = useWorkspaceRealtimeController({
     currentUser,
     groups: model.notificationGroups,
+    groupsReady: model.notificationGroupsReady,
     selectedGroupId: model.selectedGroupId,
     refreshGroupList: model.refreshGroupList,
   });

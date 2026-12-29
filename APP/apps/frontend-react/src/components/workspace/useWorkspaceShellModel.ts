@@ -638,6 +638,7 @@ export function useWorkspaceShellModel({
     servers,
     groups,
     notificationGroups,
+    notificationGroupsReady: [serversQuery, dmsQuery].every((query) => query.isSuccess),
     groupsQuery,
     isLoading:
       workspaceBootstrapQuery.isPending ||

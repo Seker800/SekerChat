@@ -26,6 +26,71 @@ Directory.CreateDirectory(root);
 try
 {
     var storage = new LocalStorage(Path.Combine(root, "settings"));
+    var state = new AppState(storage);
+    await state.InitializeAsync();
+    var notifications = new List<DesktopNotification>();
+    state.NotificationRequested += notifications.Add;
+    var user = new DesktopUser { Id = "me", Email = "me@example.com" };
+    var dm = new BrowserGroupSummary { Id = "d/1", Name = "同学", UnreadCount = 12, IsDM = true };
+    var muted = new BrowserGroupSummary { Id = "g", Name = "频道", UnreadCount = 8, NotificationsMuted = true };
+    var messages = Enumerable.Range(0, 12).Select(index => new MessagePayload
+    {
+        MessageId = $"m{index}", SenderId = "other", GroupId = dm.Id, Text = "private",
+        ReplySenderId = index == 3 ? user.Id : null,
+    }).ToList();
+    var batch = new BrowserSessionSnapshot { User = user, Groups = [dm, muted], Messages = messages };
+    state.ApplyBrowserSnapshot(batch);
+    Check(!state.IsConnected && state.LastSync != null, "Snapshot is not a socket open");
+    Check(state.TotalUnread == 20 && state.AlertUnread == 12, "Muted channels are counted separately");
+    Check(notifications.Count == 1 && notifications.Single().Count == 12, "Burst must produce one notification");
+    Check(notifications[0].IsImportant && !notifications[0].Preview.Contains("private"), "Prioritize replies and hide text");
+    var target = notifications[0].Conversation;
+    Check(target.IsDM && MessagePolicy.BuildConversationUri("https://chat.example.com",target.GroupId,target.IsDM)
+        .AbsolutePath == "/dm/d%2F1", "DM must be routed as an escaped direct message");
+    state.SetConnected(true);
+    state.SetConnected(false);
+    state.ApplyBrowserSnapshot(batch);
+    Check(!state.IsConnected && state.AlertUnread == 12 && notifications.Count == 1, "Replay may not reconnect, add unread or notify twice");
+    ConversationItem? opened = null;
+    state.ConversationOpenRequested += item => opened = item;
+    state.OpenConversation(target);
+    Check(opened == target && state.AlertUnread == 12, "Click alone cannot acknowledge unread");
+    state.ApplyBrowserSnapshot(batch with
+    {
+        Groups = [muted], Messages = [messages[0] with { GroupId = "g", MessageId = "muted" }],
+    });
+    Check(state.TotalUnread == 8 && state.AlertUnread == 0 && state.PetState == PetState.Normal &&
+        notifications.Count == 1, "Muted-only snapshot cannot wake or notify");
+    state.ApplyBrowserSnapshot(batch with { IsDnd = true, Messages = [messages[0] with { MessageId = "dnd" }] });
+    Check(state.PetState == PetState.DoNotDisturb && notifications.Count == 1, "DND takes precedence over alerts");
+    state.ApplyBrowserSnapshot(batch with { Messages = [messages[0] with { SenderId = "me", MessageId = "self" }] });
+    Check(notifications.Count == 1, "Do not alert for own messages");
+    state.ApplyBrowserSnapshot(batch with { User = user with { Id = "another" }, Silent = true });
+    opened = null;
+    state.OpenConversation(target);
+    Check(opened == null && notifications.Count == 2 && notifications.Last().Silent, "Old account target rejected, new account gets separate deduplication");
+    state.MarkAuthenticationExpired();
+    Check(state.TotalUnread == 0 && state.LastSync == null && !state.IsConnected, "Logout clears unread and sync state");
+    Check(!PetStatePolicy.ShouldShowPet(false, PetState.Message, false, true), "Permanent hide overrides wake");
+    Check(PetStatePolicy.ShouldShowPet(true, PetState.Message, false), "Messages wake opted-in pet");
+    var startupWrites = 0;
+    state.StartupChanged += _ => startupWrites++;
+    await state.SaveSettingsAsync(state.Settings with { PetHidden = true, Left = 42 });
+    Check((await storage.LoadSettingsAsync()).PetHidden && startupWrites == 0, "Hiding and moving do not rewrite startup registry");
+    await state.SaveSettingsAsync(state.Settings with { StartWithWindows = true });
+    Check(startupWrites == 1, "Only an explicit startup change touches registry");
+    var script = WebBridgeScript.Build("https://chat.example.com/path");
+    Check(script.Contains("https://chat.example.com") && !script.Contains("__SEKERCHAT_ORIGIN__"), "Embed configured origin");
+    Check(!WebBridgeScript.IsTrustedSource("https://chat.example.com", "https://chat.example.com.evil/"),
+        "Reject lookalike origins");
+    var navigation = new WebClientNavigationState();
+    navigation.NavigationCompleted(true);
+    Check(!navigation.ShouldNavigate("https://chat.example.com", "https://chat.example.com/dm/one"),
+        "Keep live workspace on reopen");
+    navigation.ProcessFailed();
+    Check(navigation.ShouldNavigate("https://chat.example.com", "https://chat.example.com/dm/one"),
+        "Crash invalidates current document");
+
     var firstSettings = await storage.LoadSettingsAsync();
     Check(firstSettings.SettingsVersion == DesktopSettings.CurrentSettingsVersion, "First launch should use the current schema");
     Directory.CreateDirectory(storage.DirectoryPath);
@@ -117,7 +182,7 @@ try
     Check(PetSkin.TryLoad(root) is null, "Invalid manifest must use public fallback");
 }
 finally { Directory.Delete(root, recursive: true); }
-if (args.Length >= 1)
+if (args.Length >= 1 && args[0] != "--public")
 {
     var skin = PetSkin.TryLoad(args[0]);
     Check(skin is not null, "Requested private skin must validate");

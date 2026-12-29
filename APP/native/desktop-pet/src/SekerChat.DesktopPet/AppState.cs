@@ -1,196 +1,146 @@
-using System.Collections.ObjectModel;
-using System.Media;
-
 namespace SekerChat.DesktopPet;
 
-public sealed class AppState
+public sealed class AppState(LocalStorage storage)
 {
-    private readonly LocalStorage _storage;
-    private readonly Dictionary<string, ConversationItem> _conversations = [];
-    private readonly Dictionary<string, BrowserGroupSummary> _groups = [];
+    private const int RecentMessageLimit = 2000;
+    private readonly HashSet<(string Group, string Message)> _seen = [];
+    private readonly Queue<(string Group, string Message)> _recent = [];
 
-    public ObservableCollection<ConversationItem> Conversations { get; } = [];
+    public IReadOnlyList<ConversationItem> Conversations { get; private set; } = [];
+    public IEnumerable<ConversationItem> Alerts => Conversations.Where(item => !item.NotificationsMuted);
     public DesktopSettings Settings { get; private set; } = new();
     public DesktopUser? CurrentUser { get; private set; }
     public PetState PetState { get; private set; } = PetState.NotLoggedIn;
     public int TotalUnread => Conversations.Sum(item => item.UnreadCount);
+    public int AlertUnread => Alerts.Sum(item => item.UnreadCount);
     public bool IsConnected { get; private set; }
     public bool IsDoNotDisturb { get; private set; }
+    public DateTimeOffset? LastSync { get; private set; }
 
     public event Action? Changed;
-    public event Action<ConversationItem, bool>? NotificationRequested;
+    public event Action<bool>? StartupChanged;
+    public event Action<string>? SaveFailed;
+    public event Action<DesktopNotification>? NotificationRequested;
     public event Action<ConversationItem>? ConversationOpenRequested;
-
-    public AppState(LocalStorage storage)
-    {
-        _storage = storage;
-    }
 
     public async Task InitializeAsync()
     {
-        Settings = await _storage.LoadSettingsAsync();
+        Settings = await storage.LoadSettingsAsync();
         Changed?.Invoke();
     }
 
     public void ApplyBrowserSnapshot(BrowserSessionSnapshot snapshot)
     {
+        if (CurrentUser is not null && snapshot.User.Id != CurrentUser.Id)
+        {
+            ClearBrowserSession();
+        }
         CurrentUser = snapshot.User;
-        IsDoNotDisturb = DndPolicy.IsActive(snapshot.User.DndUntil);
-        IsConnected = true;
-        _groups.Clear();
+        LastSync = DateTimeOffset.Now;
+        IsDoNotDisturb = snapshot.IsDnd ?? DndPolicy.IsActive(snapshot.User.DndUntil);
 
-        var unreadIds = new HashSet<string>();
-        foreach (var group in snapshot.Groups.OrderBy(group => group.UpdatedAt))
+        // Events provide notification details only. Never add them to authoritative unread counts.
+        var batches = snapshot.Messages.Where(IsNewMessage).ToLookup(message => message.GroupId);
+        var previous = Conversations.Where(item => item.IsImportant).Select(item => item.GroupId).ToHashSet();
+        var conversations = new List<ConversationItem>();
+        var notifications = new List<DesktopNotification>();
+        foreach (var group in snapshot.Groups.Where(group => group.UnreadCount > 0)
+                     .OrderByDescending(group => group.UpdatedAt))
         {
-            _groups[group.Id] = group;
-            if (group.UnreadCount <= 0)
-            {
-                continue;
-            }
-
-            unreadIds.Add(group.Id);
-            var conversation = _conversations.GetValueOrDefault(group.Id) ?? new ConversationItem
-            {
-                GroupId = group.Id,
-                GroupName = group.Name,
-                IsDM = group.IsDM,
-                UpdatedAt = group.UpdatedAt,
-            };
-            conversation.GroupName = group.Name;
-            conversation.IsDM = group.IsDM;
-            conversation.UnreadCount = group.UnreadCount;
-            conversation.UpdatedAt = group.UpdatedAt;
-            AddOrUpdate(conversation);
+            var batch = batches[group.Id];
+            var priority = batch.LastOrDefault(message => MessagePolicy.IsImportant(message, snapshot.User.Id));
+            var item = new ConversationItem(snapshot.User.Id, group.Id, group.Name, group.IsDM,
+                group.UnreadCount, group.NotificationsMuted, priority != null || previous.Contains(group.Id));
+            conversations.Add(item);
+            var message = priority ?? batch.LastOrDefault();
+            if (message is null || group.NotificationsMuted || IsDoNotDisturb) continue;
+            var preview = Settings.HideMessageContent ? "发来一条新消息" : BuildPreview(message);
+            notifications.Add(new(item, batch.Count(), $"{message.SenderName ?? item.GroupName}：{preview}",
+                priority != null, snapshot.Silent));
         }
-
-        foreach (var conversation in Conversations.Where(item => !unreadIds.Contains(item.GroupId)).ToList())
-        {
-            _conversations.Remove(conversation.GroupId);
-            Conversations.Remove(conversation);
-        }
+        Conversations = conversations;
         RecomputeState();
+        foreach (var notification in notifications.OrderByDescending(item => item.IsImportant))
+        {
+            NotificationRequested?.Invoke(notification);
+        }
+    }
+
+    private bool IsNewMessage(MessagePayload message)
+    {
+        var key = (message.GroupId, message.MessageId);
+        if (string.IsNullOrWhiteSpace(message.MessageId) || string.IsNullOrWhiteSpace(message.SenderId)
+            || message.SenderId == CurrentUser?.Id || !_seen.Add(key)) return false;
+        _recent.Enqueue(key);
+        if (_recent.Count > RecentMessageLimit) _seen.Remove(_recent.Dequeue());
+        return true;
     }
 
     public void SetConnected(bool connected)
     {
         IsConnected = connected;
-        RecomputeState();
+        Changed?.Invoke();
     }
 
     public void ApplyPresenceChanged(string userId, bool isDoNotDisturb)
     {
-        if (CurrentUser?.Id != userId)
-        {
-            return;
-        }
-
+        if (CurrentUser?.Id != userId) return;
         IsDoNotDisturb = isDoNotDisturb;
         RecomputeState();
     }
 
-    public async Task HandleEventAsync(RealtimeEvent item)
+    public void OpenConversation(ConversationItem conversation)
     {
-        if (CurrentUser is null || item.Payload.SenderId == CurrentUser.Id)
-        {
-            return;
-        }
-
-        var important = MessagePolicy.IsImportant(item.Payload, CurrentUser.Id);
-        var group = _groups.GetValueOrDefault(item.GroupId);
-        var existing = _conversations.GetValueOrDefault(item.GroupId);
-        var conversation = existing ?? new ConversationItem
-        {
-            GroupId = item.GroupId,
-            GroupName = group?.Name ?? item.GroupId,
-            IsDM = group?.IsDM == true,
-            UpdatedAt = item.OccurredAt,
-        };
-        conversation.SenderName = item.Payload.Sender.DisplayName
-            ?? item.Payload.Sender.Email
-            ?? conversation.GroupName;
-        conversation.Preview = Settings.HideMessageContent
-            ? "发来一条新消息"
-            : BuildPreview(item.Payload);
-        conversation.UnreadCount++;
-        conversation.IsImportant |= important;
-        conversation.UpdatedAt = item.OccurredAt;
-        AddOrUpdate(conversation);
-        RecomputeState();
-
-        if (!IsDoNotDisturb)
-        {
-            (important ? SystemSounds.Exclamation : SystemSounds.Asterisk).Play();
-            NotificationRequested?.Invoke(conversation, important);
-        }
-        await Task.CompletedTask;
-    }
-
-    public Task OpenConversationAsync(ConversationItem conversation)
-    {
-        conversation.UnreadCount = 0;
-        conversation.IsImportant = false;
-        _conversations.Remove(conversation.GroupId);
-        Conversations.Remove(conversation);
-        RecomputeState();
-        ConversationOpenRequested?.Invoke(conversation);
-        return Task.CompletedTask;
+        // Only a later read receipt can clear unread. A click can fail or target a different account.
+        if (conversation.UserId == CurrentUser?.Id) ConversationOpenRequested?.Invoke(conversation);
     }
 
     public async Task SaveSettingsAsync(DesktopSettings settings)
     {
+        var previous = Settings;
         Settings = settings;
-        await _storage.SaveSettingsAsync(settings);
-        StartupManager.SetEnabled(settings.StartWithWindows);
+        if (previous.WebBaseUrl != settings.WebBaseUrl) ClearBrowserSession();
         RecomputeState();
+        try
+        {
+            if (previous.StartWithWindows != settings.StartWithWindows)
+                StartupChanged?.Invoke(settings.StartWithWindows);
+            await storage.SaveSettingsAsync(settings);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            SaveFailed?.Invoke($"无法保存桌面设置：{ex.Message}");
+        }
     }
 
     public void ClearBrowserSession()
     {
         CurrentUser = null;
-        _groups.Clear();
-        _conversations.Clear();
-        Conversations.Clear();
+        LastSync = null;
+        _seen.Clear();
+        _recent.Clear();
+        Conversations = [];
         IsConnected = false;
         IsDoNotDisturb = false;
         RecomputeState();
     }
 
-    public void MarkAuthenticationExpired()
-    {
-        ClearBrowserSession();
-    }
-
-    private void AddOrUpdate(ConversationItem conversation)
-    {
-        if (!_conversations.ContainsKey(conversation.GroupId))
-        {
-            _conversations[conversation.GroupId] = conversation;
-            Conversations.Insert(0, conversation);
-        }
-        else
-        {
-            Conversations.Remove(conversation);
-            Conversations.Insert(0, conversation);
-        }
-    }
+    public void MarkAuthenticationExpired() => ClearBrowserSession();
 
     private void RecomputeState()
     {
-        PetState = PetStatePolicy.Compute(
-            CurrentUser is not null,
-            TotalUnread > 0,
-            IsDoNotDisturb);
+        PetState = PetStatePolicy.Compute(CurrentUser is not null, AlertUnread > 0, IsDoNotDisturb);
         Changed?.Invoke();
     }
 
     private static string BuildPreview(MessagePayload payload)
     {
-        if (payload.Type.Equals("TEXT", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(payload.MessageType, "text", StringComparison.OrdinalIgnoreCase))
         {
             var text = payload.Text?.Trim() ?? "发来一条新消息";
             return text.Length > 80 ? $"{text[..80]}…" : text;
         }
-        return payload.Type.Equals("IMAGE", StringComparison.OrdinalIgnoreCase)
+        return string.Equals(payload.MessageType, "image", StringComparison.OrdinalIgnoreCase)
             ? "发来一张图片"
             : "发来一个文件";
     }

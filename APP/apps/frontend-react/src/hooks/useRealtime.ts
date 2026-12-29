@@ -24,6 +24,22 @@ export interface MessageCreatedEvent {
   senderId: string;
   messageType: string;
   mentionedUserIds: string[];
+  replySenderId?: string;
+  senderName?: string;
+  text?: string;
+}
+
+function notificationMessage(groupId: string, message: MessageResponse): MessageCreatedEvent {
+  return {
+    groupId,
+    messageId: message.id,
+    senderId: message.senderId,
+    messageType: message.type,
+    mentionedUserIds: message.mentionedUserIds,
+    replySenderId: message.replyTo?.senderId,
+    senderName: message.sender?.displayName ?? message.sender?.email,
+    text: message.text?.slice(0, 80),
+  };
 }
 
 function patchGroupList(
@@ -102,6 +118,7 @@ export function useRealtime(
   onMessageCreated?: (data: MessageCreatedEvent) => void,
   onPresenceChanged?: (event: { userId: string; online: boolean; isDnd: boolean }) => void,
   onRecovered?: () => void,
+  onConnection?: (state: 'online' | 'offline' | 'expired') => void,
 ) {
   const queryClient = useQueryClient();
   const selectedGroupRef = useRef(selectedGroupId);
@@ -110,6 +127,8 @@ export function useRealtime(
   callbackRef.current = onMessageCreated;
   const presenceRef = useRef(onPresenceChanged);
   presenceRef.current = onPresenceChanged;
+  const connectionRef = useRef(onConnection);
+  connectionRef.current = onConnection;
   const recoveredRef = useRef(onRecovered);
   recoveredRef.current = onRecovered;
 
@@ -126,8 +145,16 @@ export function useRealtime(
       queryClient,
       () => document.visibilityState === 'visible',
     );
-    const invalidate = (filters: Parameters<typeof queryClient.invalidateQueries>[0]) =>
-      refreshQueue.invalidate(filters ?? {});
+    // A hidden desktop window still owns tray counts. Keep only its two lists live.
+    const listRefresh = connectionRef.current
+      ? new RealtimeRefreshQueue(queryClient, () => true)
+      : refreshQueue;
+    const invalidate = (filters: Parameters<typeof queryClient.invalidateQueries>[0]) => {
+      const key = filters?.queryKey?.[0];
+      return (key === 'groups' || key === 'dms' ? listRefresh : refreshQueue).invalidate(
+        filters ?? {},
+      );
+    };
     const refreshViews = (postId: string) => {
       if (document.visibilityState !== 'visible') {
         pendingViewChanges.add(postId);
@@ -183,12 +210,37 @@ export function useRealtime(
       invalidate({ queryKey: ['subscription-summary'] });
     }
 
+    function reconcileDesktopList(groupId: string, reason: 'created' | 'read') {
+      if (!connectionRef.current) return;
+      const lists = ['groups', 'dms'];
+      for (const key of lists) {
+        const group = queryClient
+          .getQueryData<GroupResponse[]>([key])
+          ?.find((item) => item.id === groupId);
+        if (!group) continue;
+        // Another device can advance just part of our cursor. An in-flight list read
+        // can also race the local increment, so reconcile once after that read settles.
+        if (
+          (reason === 'read' && group.unreadCount > 0) ||
+          queryClient.getQueryState([key])?.fetchStatus === 'fetching'
+        ) {
+          listRefresh.schedule({ queryKey: [key] }, 300);
+        }
+        return;
+      }
+      // A first message can precede membership details, including a newly created DM.
+      if (reason === 'created') {
+        for (const key of lists) listRefresh.schedule({ queryKey: [key] }, 150);
+      }
+    }
+
     function connect() {
       if (stopped) return;
       socket = new WebSocket(url);
 
       socket.addEventListener('open', () => {
         if (stopped) return;
+        connectionRef.current?.('online');
         reconnectAttempt = 0;
         console.log('[realtime] connected');
         if (!hasOpened) {
@@ -222,7 +274,11 @@ export function useRealtime(
             return;
           }
           const data = parsed.data;
-          if (!markEventAsProcessed(data.eventId)) return;
+          const deliveryKey =
+            data.type === 'message.created.v1'
+              ? JSON.stringify([data.groupId, data.payload.id])
+              : data.eventId;
+          if (!markEventAsProcessed(deliveryKey)) return;
           if (data.type === 'message.created.v1') {
             const messagePayload = data.payload as unknown as MessageResponse;
             const messageKey = ['messages', data.groupId];
@@ -232,6 +288,7 @@ export function useRealtime(
               queryClient
                 .getQueryData<MessageTimeline>(messageKey)
                 ?.items.some((item) => item.id === messagePayload.id) ?? false;
+            reconcileDesktopList(data.groupId, 'created');
             const nextGroupPatch = (group: GroupResponse) => ({
               ...group,
               latestMessage: buildLatestMessage(messagePayload) ?? group.latestMessage,
@@ -239,7 +296,7 @@ export function useRealtime(
               unreadCount: isKnownMessage
                 ? group.unreadCount
                 : messagePayload.senderId === currentUserId ||
-                    selectedGroupRef.current === data.groupId
+                    (!connectionRef.current && selectedGroupRef.current === data.groupId)
                   ? 0
                   : group.unreadCount + 1,
             });
@@ -273,13 +330,7 @@ export function useRealtime(
               invalidate({ queryKey: ['artifacts', data.groupId] });
             }
             if (isKnownMessage) return;
-            callbackRef.current?.({
-              groupId: data.groupId,
-              messageId: messagePayload.id,
-              senderId: messagePayload.senderId,
-              messageType: messagePayload.type,
-              mentionedUserIds: messagePayload.mentionedUserIds,
-            });
+            callbackRef.current?.(notificationMessage(data.groupId, messagePayload));
           }
           if (data.type === 'message.updated.v1') {
             const updated = data.payload as unknown as MessageResponse;
@@ -287,8 +338,12 @@ export function useRealtime(
               patchTimelineMessage(current, data.groupId, updated),
             );
             // DM previews carry no message ID. Reconcile them with the server on a recall.
-            if (updated.revokedAt && queryClient.getQueryData<GroupResponse[]>(['dms'])
-              ?.some((group) => group.id === data.groupId)) {
+            if (
+              updated.revokedAt &&
+              queryClient
+                .getQueryData<GroupResponse[]>(['dms'])
+                ?.some((group) => group.id === data.groupId)
+            ) {
               invalidate({ queryKey: ['dms'] });
             }
             refreshQueue.schedule(
@@ -297,6 +352,7 @@ export function useRealtime(
             );
           }
           if (data.type === 'message.read-cursor.changed.v1') {
+            if (data.payload.userId === currentUserId) reconcileDesktopList(data.groupId, 'read');
             queryClient.setQueryData<MessageListResponse>(['messages', data.groupId], (current) =>
               patchReadCursorInMessages(current, data.payload),
             );
@@ -388,6 +444,9 @@ export function useRealtime(
 
       socket.addEventListener('close', (event) => {
         if (stopped) return;
+        connectionRef.current?.(
+          event.code === REALTIME_UNAUTHORIZED_CLOSE_CODE ? 'expired' : 'offline',
+        );
         if (event.code === REALTIME_UNAUTHORIZED_CLOSE_CODE) {
           console.error('[realtime] unauthorized, not reconnecting');
           return;
@@ -408,6 +467,7 @@ export function useRealtime(
 
     return () => {
       stopped = true;
+      if (listRefresh !== refreshQueue) listRefresh.dispose();
       refreshQueue.dispose();
       viewRefresh.dispose();
       document.removeEventListener('visibilitychange', reconcileVisible);

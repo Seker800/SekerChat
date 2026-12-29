@@ -12,5 +12,11 @@
     <Compile Include="../../src/SekerChat.DesktopPet/PetAssetCatalog.cs" Link="PetAssetCatalog.cs" />
     <Compile Include="../../src/SekerChat.DesktopPet/PetSkin.cs" Link="PetSkin.cs" />
     <Compile Include="../../src/SekerChat.DesktopPet/BundledPetSkin.cs" Link="BundledPetSkin.cs" />
+    <Compile Include="../../src/SekerChat.DesktopPet/AppState.cs" Link="AppState.cs" />
+    <Compile Include="../../src/SekerChat.DesktopPet/DndPolicy.cs" Link="DndPolicy.cs" />
+    <Compile Include="../../src/SekerChat.DesktopPet/MessagePolicy.cs" Link="MessagePolicy.cs" />
+    <Compile Include="../../src/SekerChat.DesktopPet/WebBridgeScript.cs" Link="WebBridgeScript.cs" />
+    <Compile Include="../../src/SekerChat.DesktopPet/WebClientNavigationState.cs" Link="WebClientNavigationState.cs" />
+    <EmbeddedResource Include="../../src/SekerChat.DesktopPet/DesktopBridge.js" LogicalName="DesktopBridge.js" />
   </ItemGroup>
 </Project>
