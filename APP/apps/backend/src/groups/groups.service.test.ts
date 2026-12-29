@@ -65,39 +65,27 @@ test('advanceReadCursor publishes a dedicated realtime event only after a real a
   ]);
 });
 
-test('markGroupRead validates membership with correct argument order and emits receipt update', async () => {
-  const calls: {
-    getGroup: Array<[string, string]>;
-    updateMany: Array<unknown>;
-    emitGroupUpdated: Array<unknown[]>;
-  } = {
-    getGroup: [],
-    updateMany: [],
-    emitGroupUpdated: [],
-  };
-
+test('markGroupRead only emits a receipt update when the cursor advances', async () => {
+  const calls: unknown[][] = [];
+  const events: unknown[][] = [];
   const service = makeGroupsService({
     queryService: {
       markGroupRead: async (userId: string, groupId: string) => {
-        calls.getGroup.push([userId, groupId]);
-        calls.updateMany.push({
-          where: { groupId, userId },
-          data: { lastReadEventSequence: 42n },
-        });
+        calls.push([userId, groupId]);
+        return calls.length === 1;
       },
     },
     groupRealtimePublisher: {
       publishGroupUpdated: async (...args: unknown[]) => {
-        calls.emitGroupUpdated.push(args);
+        events.push(args);
       },
     },
   });
 
   await service.markGroupRead('user-1', 'group-1');
-
-  assert.deepEqual(calls.getGroup, [['user-1', 'group-1']]);
-  assert.equal(calls.updateMany.length, 1);
-  assert.deepEqual(calls.emitGroupUpdated, [
+  await service.markGroupRead('user-1', 'group-1');
+  assert.deepEqual(calls, [['user-1', 'group-1'], ['user-1', 'group-1']]);
+  assert.deepEqual(events, [
     ['group-1', { actorUserId: 'user-1', reason: 'read_receipt_updated' }],
   ]);
 });

@@ -76,6 +76,7 @@ function createService(deps: {
 test('createMessage commits its outbox event without waiting for realtime delivery', async () => {
   const emittedRealtime: Array<{ groupId: string; eventId: bigint; payload: unknown }> = [];
   const outboxEvents: unknown[] = [];
+  const progressWrites: unknown[] = [];
   let wakeups = 0;
 
   const prismaService = {
@@ -108,7 +109,7 @@ test('createMessage commits its outbox event without waiting for realtime delive
           input as (transaction: {
             message: { create: (payload: unknown) => Promise<T> };
             fileObject: { update: (payload: unknown) => Promise<void> };
-            group: { update: (payload: unknown) => Promise<void> };
+            group: { updateMany: (payload: unknown) => Promise<void> };
             groupMember: { updateMany: (payload: unknown) => Promise<void> };
             outboxEvent: { create: (payload: unknown) => Promise<void> };
           }) => Promise<T>
@@ -138,8 +139,8 @@ test('createMessage commits its outbox event without waiting for realtime delive
           fileObject: {
             update: async () => undefined,
           },
-          group: { update: async () => undefined },
-          groupMember: { updateMany: async () => undefined },
+          group: { updateMany: async (args) => { progressWrites.push(args); } },
+          groupMember: { updateMany: async (args) => { progressWrites.push(args); } },
           outboxEvent: {
             create: async (payload) => {
               outboxEvents.push(payload);
@@ -191,6 +192,18 @@ test('createMessage commits its outbox event without waiting for realtime delive
   assert.equal(emittedRealtime.length, 0);
   assert.equal(outboxEvents.length, 1);
   assert.equal(wakeups, 1);
+  const createdAt = new Date('2026-04-09T08:00:00.000Z');
+  assert.deepEqual(progressWrites, [
+    { where: { id: 'group-1', updatedAt: { lt: createdAt } }, data: { updatedAt: createdAt } },
+    {
+      where: {
+        groupId: 'group-1',
+        userId: 'user-1',
+        OR: [{ lastReadEventSequence: null }, { lastReadEventSequence: { lt: 42n } }],
+      },
+      data: { lastReadEventSequence: 42n },
+    },
+  ]);
 });
 
 test('createMessage returns the serialized message for a second text input', async () => {
@@ -224,7 +237,7 @@ test('createMessage returns the serialized message for a second text input', asy
           input as (transaction: {
             message: { create: (payload: unknown) => Promise<T> };
             fileObject: { update: (payload: unknown) => Promise<void> };
-            group: { update: (payload: unknown) => Promise<void> };
+            group: { updateMany: (payload: unknown) => Promise<void> };
             groupMember: { updateMany: (payload: unknown) => Promise<void> };
             outboxEvent: { create: (payload: unknown) => Promise<void> };
           }) => Promise<T>
@@ -254,7 +267,7 @@ test('createMessage returns the serialized message for a second text input', asy
           fileObject: {
             update: async () => undefined,
           },
-          group: { update: async () => undefined },
+          group: { updateMany: async () => undefined },
           groupMember: { updateMany: async () => undefined },
           outboxEvent: { create: async () => undefined },
         });
@@ -378,38 +391,16 @@ test('createMessage rejects dm bot messages when the sender is outside the allow
         id: 'group-3',
         archivedAt: null,
         isDM: true,
-        members: [
-          {
-            userId: 'user-1',
-            user: {
-              email: 'user-1@example.com',
-              displayName: 'User 1',
-              role: 'MEMBER',
-              isBot: false,
-            },
-          },
-          {
-            userId: 'bot-1',
-            user: {
-              email: 'openclaw@example.com',
-              displayName: 'OpenClaw',
-              role: 'CLI_BOT',
-              isBot: true,
-            },
-          },
-        ],
       }),
     },
     groupMember: {
       findMany: async () => [
-        ...defaultReceiptMembers(),
         {
           userId: 'bot-1',
-          lastReadEventSequence: 0n,
           user: {
             email: 'openclaw@example.com',
             displayName: 'OpenClaw',
-            avatarStorageKey: null,
+            role: 'CLI_BOT',
             isBot: true,
           },
         },

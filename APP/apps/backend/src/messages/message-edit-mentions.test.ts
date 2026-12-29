@@ -30,7 +30,13 @@ for (const [text, expected] of [
             id: 'g1',
             archivedAt: null,
             isDM: false,
-            members: [
+          }),
+        },
+        groupMember: {
+          findMany: async ({ where }: { where: { groupId: string } }) => {
+            assert.equal(where.groupId, 'g1');
+            assert.ok(text.includes('@'), 'unmentioned edits skip member lookups');
+            return [
               {
                 userId: 'email-label',
                 user: { email: 'different@c.test', displayName: 'same@a.test' },
@@ -38,8 +44,8 @@ for (const [text, expected] of [
               { userId: 'email-a', user: { email: 'same@a.test', displayName: '重名' } },
               { userId: 'email-b', user: { email: 'same@b.test', displayName: '重名' } },
               { userId: 'u2', user: { email: 'colleague@example.test', displayName: '同事' } },
-            ],
-          }),
+            ];
+          },
         },
         message: { findFirst: async () => oldMessage },
         $transaction: async (callback: (transaction: typeof tx) => unknown) => callback(tx),

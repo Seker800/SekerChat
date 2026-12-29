@@ -14,6 +14,7 @@ import {
   type GroupSummaryRecord,
   type GroupWithMembers,
 } from './group-types';
+import { advanceMemberCursor } from './group-read-cursor';
 import { GroupMembershipService } from './group-membership.service';
 import { GroupPresenter } from './group-presenter.service';
 import { loadLatestMessage, loadLatestMessages } from './group-latest-message';
@@ -155,19 +156,38 @@ export class GroupQueryService {
     );
   }
 
-  async markGroupRead(userId: string, groupId: string, role?: string): Promise<void> {
-    await this.getGroup(userId, groupId, role);
+  async markGroupRead(userId: string, groupId: string, role?: string): Promise<boolean> {
+    const member = await this.prismaService.groupMember.findUnique({
+      where: { groupId_userId: { groupId, userId } },
+      select: { lastReadEventSequence: true },
+    });
+    if (!member) {
+      if (!(await this.permissionService.hasPermission(role ?? 'MEMBER', 'view_all_groups'))) {
+        throw new ForbiddenException('Group access denied.');
+      }
+      const group = await this.prismaService.group.findUnique({
+        where: { id: groupId },
+        select: { isDM: true },
+      });
+      if (!group) throw new NotFoundException('Group not found.');
+      if (group.isDM) throw new ForbiddenException('Group access denied.');
+      // Observers can view the channel but have no membership cursor.
+      return false;
+    }
 
-    const maxSeq = await this.prismaService.message.findFirst({
+    const latest = await this.prismaService.message.findFirst({
       where: { groupId },
       orderBy: { eventSequence: 'desc' },
       select: { eventSequence: true },
     });
-
-    await this.prismaService.groupMember.updateMany({
-      where: { groupId, userId },
-      data: { lastReadEventSequence: maxSeq?.eventSequence ?? 0n },
-    });
+    const target = latest?.eventSequence ?? 0n;
+    if (member.lastReadEventSequence !== null && member.lastReadEventSequence >= target) {
+      return false;
+    }
+    const update = await this.prismaService.groupMember.updateMany(
+      advanceMemberCursor(groupId, userId, target),
+    );
+    return update.count > 0;
   }
 
   async advanceReadCursor(userId: string, groupId: string, eventSequence: bigint) {
@@ -199,17 +219,9 @@ export class GroupQueryService {
       };
     }
 
-    const update = await this.prismaService.groupMember.updateMany({
-      where: {
-        groupId,
-        userId,
-        OR: [
-          { lastReadEventSequence: null },
-          { lastReadEventSequence: { lt: targetMessage.eventSequence } },
-        ],
-      },
-      data: { lastReadEventSequence: targetMessage.eventSequence },
-    });
+    const update = await this.prismaService.groupMember.updateMany(
+      advanceMemberCursor(groupId, userId, targetMessage.eventSequence),
+    );
 
     if (update.count === 0) {
       const winner = await this.prismaService.groupMember.findUniqueOrThrow({

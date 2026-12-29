@@ -10,6 +10,7 @@ import { MAX_WORKSPACE_BOOTSTRAP_MESSAGE_LIMIT } from '@sekerchat/shared';
 import { MessageType, Prisma } from '@prisma/client';
 import { BotAccessService } from '../common/bot-access.service';
 import { FilesService } from '../files/files.service';
+import { advanceGroupActivity, advanceMemberCursor } from '../groups/group-read-cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermissionService } from '../system-config/permission.service';
 import { MessageRealtimePublisher } from '../realtime/message-realtime-publisher.service';
@@ -131,19 +132,17 @@ export class MessagesService {
   }
 
   async createMessage(userId: string, groupId: string, dto: CreateMessageDto) {
-    const group = await this.getWritableGroupOrThrow(groupId, userId);
+    const text = dto.type === CreateMessageType.TEXT ? dto.text : undefined;
+    const group = await this.getWritableGroupOrThrow(groupId, userId, text);
 
     await this.botAccessService.ensureTextMessageAccessAllowed({
       group,
       actorUserId: userId,
-      text: dto.type === CreateMessageType.TEXT ? dto.text : undefined,
+      text,
     });
 
     await this.validatePayload(userId, groupId, dto);
-    const mentionedUserIds =
-      dto.type === CreateMessageType.TEXT && dto.text
-        ? this.collectMentionedUserIds(dto.text, group.members)
-        : [];
+    const mentionedUserIds = text ? this.collectMentionedUserIds(text, group.members) : [];
 
     let message: SerializedMessage;
     let idempotencyHit = false;
@@ -175,14 +174,10 @@ export class MessagesService {
           });
         }
 
-        await transaction.group.update({
-          where: { id: group.id },
-          data: { updatedAt: createdMessage.createdAt },
-        });
-        await transaction.groupMember.updateMany({
-          where: { groupId: group.id, userId },
-          data: { lastReadEventSequence: createdMessage.eventSequence },
-        });
+        await transaction.group.updateMany(advanceGroupActivity(group.id, createdMessage.createdAt));
+        await transaction.groupMember.updateMany(
+          advanceMemberCursor(group.id, userId, createdMessage.eventSequence),
+        );
         await transaction.outboxEvent.create({
           data: {
             eventType: OUTBOX_EVENT_TYPES.userMessageCreated,
@@ -255,7 +250,7 @@ export class MessagesService {
   }
 
   async editMessage(userId: string, groupId: string, messageId: string, text: string) {
-    const group = await this.getWritableGroupOrThrow(groupId, userId);
+    const group = await this.getWritableGroupOrThrow(groupId, userId, text);
 
     const message = await this.prismaService.message.findFirst({
       where: { id: messageId, groupId },
@@ -495,7 +490,7 @@ export class MessagesService {
     );
   }
 
-  private async getWritableGroupOrThrow(groupId: string, userId: string) {
+  private async getWritableGroupOrThrow(groupId: string, userId: string, text?: string) {
     const group = await this.prismaService.group.findFirst({
       where: {
         id: groupId,
@@ -509,19 +504,6 @@ export class MessagesService {
         id: true,
         archivedAt: true,
         isDM: true,
-        members: {
-          select: {
-            userId: true,
-            user: {
-              select: {
-                email: true,
-                displayName: true,
-                role: true,
-                isBot: true,
-              },
-            },
-          },
-        },
       },
     });
 
@@ -549,7 +531,17 @@ export class MessagesService {
       throw new BadRequestException('Archived group is read-only.');
     }
 
-    return group;
+    // Only mentions and DM bot authorization need other members' identities.
+    const members = text && (group.isDM || text.includes('@'))
+      ? await this.prismaService.groupMember.findMany({
+          where: { groupId },
+          select: {
+            userId: true,
+            user: { select: { email: true, displayName: true, role: true, isBot: true } },
+          },
+        })
+      : [];
+    return { ...group, members };
   }
 
   private toPrismaMessageType(type: CreateMessageType): MessageType {
@@ -667,6 +659,7 @@ export class MessagesService {
       }
     }
 
+    if (!tokens.size) return [];
     const mentionedUserIds = new Set<string>();
 
     for (const member of members) {

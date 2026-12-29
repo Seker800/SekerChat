@@ -6,6 +6,7 @@ import {
   type SerializedMessage,
   type SerializedReadReceiptMember,
 } from './message-record.types';
+import { advanceGroupActivity, advanceMemberCursor } from '../groups/group-read-cursor';
 import { PrismaService } from '../prisma/prisma.service';
 
 export function isInReadReceiptWindow(createdAt: Date): boolean {
@@ -29,23 +30,8 @@ export class MessageReadReceiptService {
     // older message. Guard both writes: a cursor and a channel timestamp must
     // never move backwards just because a delivery was retried.
     await this.prismaService.$transaction([
-      this.prismaService.group.updateMany({
-        where: { id: groupId, updatedAt: { lt: createdAt } },
-        data: {
-          updatedAt: createdAt,
-        },
-      }),
-      this.prismaService.groupMember.updateMany({
-        where: {
-          groupId,
-          userId,
-          OR: [
-            { lastReadEventSequence: null },
-            { lastReadEventSequence: { lt: eventSequence } },
-          ],
-        },
-        data: { lastReadEventSequence: eventSequence },
-      }),
+      this.prismaService.group.updateMany(advanceGroupActivity(groupId, createdAt)),
+      this.prismaService.groupMember.updateMany(advanceMemberCursor(groupId, userId, eventSequence)),
     ]);
   }
 

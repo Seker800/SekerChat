@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { GroupQueryService } from './group-query.service';
 import { GroupMembershipService } from './group-membership.service';
 import { GroupPresenter, GroupSerializePrefetch } from './group-presenter.service';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 test('buildGroupSerializePrefetch batches category and user lookups', async () => {
   const categoryQueries: string[][] = [];
@@ -391,4 +391,62 @@ test('summary view selects a count and the current membership without member row
     role: 'MEMBER',
     notificationsMuted: false,
   });
+});
+
+test('markGroupRead keeps channel and DM boundaries for observers', async () => {
+  const service = new GroupQueryService(
+    {
+      groupMember: { findUnique: async () => null },
+      group: {
+        findUnique: async ({ where }: { where: { id: string } }) =>
+          where.id === 'missing' ? null : { isDM: where.id === 'dm' },
+      },
+    } as never,
+    {} as never,
+    {} as never,
+    { hasPermission: async (role: string, permission: string) =>
+        role === 'ADMIN' && permission === 'view_all_groups' } as never,
+  );
+  await assert.rejects(service.markGroupRead('u', 'channel'), ForbiddenException);
+  await assert.rejects(service.markGroupRead('u', 'dm', 'ADMIN'), ForbiddenException);
+  await assert.rejects(service.markGroupRead('u', 'missing', 'ADMIN'), NotFoundException);
+  assert.equal(await service.markGroupRead('u', 'channel', 'ADMIN'), false);
+});
+
+test('markGroupRead skips stale writes and respects concurrent cursor advances', async () => {
+  let cursor: bigint | null = null;
+  let target = 5n;
+  let writes = 0;
+  const service = new GroupQueryService(
+    {
+      groupMember: {
+        findUnique: async () => ({ lastReadEventSequence: cursor }),
+        updateMany: async (args: unknown) => {
+          writes++;
+          assert.deepEqual(args, {
+            where: {
+              groupId: 'g',
+              userId: 'u',
+              OR: [{ lastReadEventSequence: null }, { lastReadEventSequence: { lt: target } }],
+            },
+            data: { lastReadEventSequence: target },
+          });
+          return { count: writes === 1 ? 1 : 0 };
+        },
+      },
+      message: { findFirst: async () => ({ eventSequence: target }) },
+    } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  assert.equal(await service.markGroupRead('u', 'g'), true);
+  cursor = 5n;
+  assert.equal(await service.markGroupRead('u', 'g'), false);
+  target = 4n;
+  assert.equal(await service.markGroupRead('u', 'g'), false);
+  assert.equal(writes, 1);
+  target = 6n;
+  assert.equal(await service.markGroupRead('u', 'g'), false);
+  assert.equal(writes, 2);
 });

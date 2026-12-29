@@ -82,7 +82,8 @@ export class GroupsService {
   }
 
   async markGroupRead(userId: string, groupId: string, role?: string): Promise<void> {
-    await this.queryService.markGroupRead(userId, groupId, role);
+    const changed = await this.queryService.markGroupRead(userId, groupId, role);
+    if (!changed) return;
     await this.groupRealtimePublisher.publishGroupUpdated(groupId, {
       actorUserId: userId,
       reason: 'read_receipt_updated',
