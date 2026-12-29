@@ -2612,7 +2612,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/groups/{groupId}/tasks": {
+    "/api/groups/{groupId}/notes": {
         parameters: {
             query?: never;
             header?: never;
@@ -2628,7 +2628,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/groups/{groupId}/tasks/{taskId}": {
+    "/api/groups/{groupId}/notes/{taskId}": {
         parameters: {
             query?: never;
             header?: never;

@@ -174,9 +174,10 @@ export function RightSidebar({
           })()
         ) : null}
 
-        {!group.isDM && isMember ? (
+        {currentUserRole === 'SUPER_ADMIN' && !group.isDM && isMember ? (
           <>
             <TaskSection
+              key={JSON.stringify([group.id, currentUserId])}
               isActive={!isOverlay || isOpen}
               group={group}
               accessToken={resolvedAccessToken}

@@ -48,7 +48,7 @@ import com.sekerchat.android.core.ui.InlineNotice
 import com.sekerchat.android.core.ui.LoadingBox
 import com.sekerchat.android.core.ui.formatMessageTime
 
-/** (b) 任务清单 — list, create, toggle and delete one channel's tasks. */
+/** (b) 备注 — list, create, toggle and delete one channel's tasks. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(
@@ -63,9 +63,9 @@ fun TasksScreen(
 
     Scaffold(
         topBar = {
-            ExtraTopBar(title = "任务清单", subtitle = groupName, onBack = onBack) {
+            ExtraTopBar(title = "备注", subtitle = groupName, onBack = onBack) {
                 IconButton(onClick = viewModel::openEditor) {
-                    Icon(Icons.Default.Add, contentDescription = "新建任务")
+                    Icon(Icons.Default.Add, contentDescription = "新建备注")
                 }
                 IconButton(onClick = viewModel::refresh, enabled = !state.refreshing) {
                     Icon(Icons.Default.Refresh, contentDescription = "刷新")
@@ -103,14 +103,14 @@ fun TasksScreen(
 
             Box(modifier = Modifier.weight(1f)) {
                 when {
-                    state.loading && state.tasks.isEmpty() -> LoadingBox(label = "加载任务…")
+                    state.loading && state.tasks.isEmpty() -> LoadingBox(label = "加载备注…")
                     state.error != null && state.tasks.isEmpty() -> ErrorBox(
                         message = state.error.orEmpty(),
                         onRetry = viewModel::refresh,
                     )
 
-                    state.tasks.isEmpty() -> EmptyBox("这个频道还没有任务，点右上角 + 新建。")
-                    state.visibleTasks.isEmpty() -> EmptyBox("没有符合筛选的任务。")
+                    state.tasks.isEmpty() -> EmptyBox("这个频道还没有备注，点右上角 + 新建。")
+                    state.visibleTasks.isEmpty() -> EmptyBox("没有符合筛选的备注。")
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = screenContentPadding,
@@ -146,7 +146,7 @@ fun TasksScreen(
     if (pendingDelete != null) {
         SlideAlertDialog(
             onDismissRequest = viewModel::cancelDelete,
-            title = { Text("删除任务") },
+            title = { Text("删除备注") },
             text = { Text("确定删除「${pendingDelete.content}」吗？删除后无法恢复。") },
             confirmButton = {
                 TextButton(onClick = viewModel::confirmDelete) {
@@ -228,7 +228,7 @@ private fun TaskRow(
                 IconButton(onClick = onDelete, enabled = !busy, modifier = Modifier.padding(top = 4.dp)) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = "删除任务",
+                        contentDescription = "删除备注",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -248,7 +248,7 @@ private fun TaskEditorDialog(
 ) {
     SlideAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新建任务") },
+        title = { Text("新建备注") },
         text = {
             Column {
                 OutlinedTextField(

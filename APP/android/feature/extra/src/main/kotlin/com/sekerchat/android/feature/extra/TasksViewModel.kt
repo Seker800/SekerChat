@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.network.apiCall
-import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,7 +44,7 @@ data class TasksUiState(
         }
 }
 
-/** (b) 任务清单 — list, create, toggle and delete the tasks of one channel. */
+/** (b) 备注 — list, create, toggle and delete the tasks of one channel. */
 class TasksViewModel(
     private val container: AppContainer,
     private val groupId: String,
@@ -89,17 +88,15 @@ class TasksViewModel(
                     _state.value = _state.value.copy(
                         loading = false,
                         refreshing = false,
-                        error = error.message ?: "加载任务失败，请重试。",
+                        error = error.message ?: "加载备注失败，请重试。",
                     )
                 }
         }
     }
 
     private suspend fun fetchTasks(): List<ExtraTask> {
-        val body = container.remoteCache.loadRaw("tasks:$groupId") {
-            apiCall { api.listTasks(groupId) }.string()
-        }.value.toResponseBody(null)
-        val array = body.arrayOrNull() ?: throw IllegalStateException("任务数据解析失败。")
+        val body = apiCall { api.listTasks(groupId) }
+        val array = body.arrayOrNull() ?: throw IllegalStateException("备注数据解析失败。")
         return parseTasks(array)
     }
 
@@ -124,12 +121,12 @@ class TasksViewModel(
         val trimmed = _state.value.draft.trim()
         when {
             trimmed.isEmpty() -> {
-                _state.value = _state.value.copy(editorError = "任务内容不能为空。")
+                _state.value = _state.value.copy(editorError = "备注内容不能为空。")
                 return
             }
 
             trimmed.length > TASK_MAX_LENGTH -> {
-                _state.value = _state.value.copy(editorError = "任务内容最多 $TASK_MAX_LENGTH 个字。")
+                _state.value = _state.value.copy(editorError = "备注内容最多 $TASK_MAX_LENGTH 个字。")
                 return
             }
         }
@@ -146,12 +143,12 @@ class TasksViewModel(
                     editorOpen = false,
                     draft = "",
                     tasks = tasks,
-                    notice = "已创建任务。",
+                    notice = "已创建备注。",
                 )
             }.onFailure { error ->
                 _state.value = _state.value.copy(
                     creating = false,
-                    editorError = error.message ?: "创建任务失败。",
+                    editorError = error.message ?: "创建备注失败。",
                 )
             }
         }
@@ -178,12 +175,12 @@ class TasksViewModel(
                 _state.value = _state.value.copy(
                     busyTaskIds = _state.value.busyTaskIds - task.id,
                     tasks = tasks,
-                    notice = if (task.completed) "任务已重新打开。" else "任务已完成。",
+                    notice = if (task.completed) "备注已重新打开。" else "备注已完成。",
                 )
             }.onFailure { error ->
                 _state.value = _state.value.copy(
                     busyTaskIds = _state.value.busyTaskIds - task.id,
-                    error = error.message ?: "更新任务失败。",
+                    error = error.message ?: "更新备注失败。",
                 )
             }
         }
@@ -214,12 +211,12 @@ class TasksViewModel(
                 _state.value = _state.value.copy(
                     busyTaskIds = _state.value.busyTaskIds - task.id,
                     tasks = tasks,
-                    notice = "任务已删除。",
+                    notice = "备注已删除。",
                 )
             }.onFailure { error ->
                 _state.value = _state.value.copy(
                     busyTaskIds = _state.value.busyTaskIds - task.id,
-                    error = error.message ?: "删除任务失败。",
+                    error = error.message ?: "删除备注失败。",
                 )
             }
         }

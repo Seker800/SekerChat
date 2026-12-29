@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installAuthenticatedApp } from './fixtures/app-fixture';
+import { installAuthenticatedApp, installAuthenticatedAppWithOptions } from './fixtures/app-fixture';
 
 test('minute checks update today without reloading history, and pause in a hidden window', async ({
   page,
@@ -115,17 +115,57 @@ test('minute checks update today without reloading history, and pause in a hidde
   await page.screenshot({ path: testInfo.outputPath('attendance-after-cross-device-change.png') });
 });
 
-test('a closed mobile information panel does not request tasks until opened', async ({ page }) => {
+test('a closed mobile information panel does not request notes until opened', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await installAuthenticatedApp(page);
-  let taskReads = 0;
-  await page.route('**/api/groups/group-1/tasks', async (route) => {
-    taskReads++;
+  await installAuthenticatedAppWithOptions(page, { currentUserOverride: { role: 'SUPER_ADMIN' } });
+  let noteReads = 0;
+  await page.route('**/api/groups/group-1/notes', async (route) => {
+    noteReads++;
     await route.fulfill({ json: [] });
   });
   await page.goto('/groups/group-1');
   await expect(page.getByTestId('open-info-sidebar-button')).toBeVisible();
-  expect(taskReads).toBe(0);
+  expect(noteReads).toBe(0);
   await page.getByTestId('open-info-sidebar-button').click();
-  await expect.poll(() => taskReads).toBe(1);
+  await expect(page.getByText('暂无备注')).toBeVisible();
+  await expect.poll(() => noteReads).toBe(1);
+});
+
+test('regular administrators have no notes entry or request', async ({ page }) => {
+  await installAuthenticatedApp(page);
+  const reads: string[] = [];
+  page.on('request', request => {
+    if (/\/groups\/group-1\/(notes|tasks)$/.test(request.url())) reads.push(request.url());
+  });
+  await page.goto('/groups/group-1');
+  await expect(page.getByTitle('邀请成员').first()).toBeVisible();
+  await expect(page.getByText(/^(备注|任务)$/)).toHaveCount(0);
+  expect(reads).toEqual([]);
+});
+
+test('super admins can add, complete, reopen and delete notes', async ({ page }) => {
+  await installAuthenticatedAppWithOptions(page, { currentUserOverride: { role: 'SUPER_ADMIN' } });
+  const note = {
+    id: 'note-1', groupId: 'group-1', content: '', completed: false,
+    createdBy: { id: 'user-admin', displayName: '管理员' },
+  };
+  await page.route('**/api/groups/group-1/notes**', async route => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: note.content ? [note] : [] });
+    if (request.method() === 'DELETE') note.content = '';
+    else Object.assign(note, request.postDataJSON());
+    await route.fulfill({ json: note });
+  });
+  await page.goto('/groups/group-1');
+  await page.getByTitle('添加备注').click();
+  const input = page.getByPlaceholder('添加备注...');
+  await input.fill('下次检查服务器空间');
+  await input.press('Enter');
+  await expect(page.getByText('下次检查服务器空间')).toBeVisible();
+  await page.getByTitle('标记完成').click();
+  await page.getByTitle('取消完成').click();
+  await expect(page.getByTitle('标记完成')).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByTitle('删除备注').click();
+  await expect(page.getByText('暂无备注')).toBeVisible();
 });

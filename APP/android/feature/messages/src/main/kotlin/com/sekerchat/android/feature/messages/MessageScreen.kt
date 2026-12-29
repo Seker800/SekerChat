@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.data.SessionState
 import com.sekerchat.android.core.data.TimelineItem
 import com.sekerchat.android.core.model.Attachment
 import com.sekerchat.android.core.model.Message
@@ -86,6 +87,11 @@ fun MessageScreen(
     viewModel: MessagesViewModel = viewModel(factory = messagesViewModelFactory(container, groupId)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val session by container.session.state.collectAsStateWithLifecycle()
+    val group by remember(container, groupId) { container.groups.observeGroup(groupId) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val canUseNotes = (session as? SessionState.LoggedIn)?.user?.role == "SUPER_ADMIN" &&
+        group?.let { it.isMember && !it.isDM } == true
     // 新消息平时靠长连接推送；连不上时用户必须看得见，而不是以为频道没人说话。
     val realtimeState by container.realtime.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -304,10 +310,12 @@ fun MessageScreen(
                             text = { Text("群产物") },
                             onClick = { toolsOpen = false; onOpenArtifacts() },
                         )
-                        DropdownMenuItem(
-                            text = { Text("任务清单") },
-                            onClick = { toolsOpen = false; onOpenTasks() },
-                        )
+                        if (canUseNotes) {
+                            DropdownMenuItem(
+                                text = { Text("备注") },
+                                onClick = { toolsOpen = false; onOpenTasks() },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("工作状态") },
                             onClick = { toolsOpen = false; onOpenWorkState() },

@@ -14,7 +14,6 @@ export interface TaskResponse {
   createdAt: string;
   completedAt: string | null;
   createdBy: TaskUserBrief;
-  completedBy: TaskUserBrief | null;
 }
 
 export async function listTasks(
@@ -22,7 +21,7 @@ export async function listTasks(
   groupId: string,
 ): Promise<TaskResponse[]> {
   const response = await fetchApi(
-    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/tasks`,
+    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/notes`,
     { headers: authHeaders(accessToken) },
   );
   return parseResponse<TaskResponse[]>(response);
@@ -34,7 +33,7 @@ export async function createTask(
   content: string,
 ): Promise<TaskResponse> {
   const response = await fetchApi(
-    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/tasks`,
+    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/notes`,
     {
       method: 'POST',
       headers: authHeaders(accessToken),
@@ -51,7 +50,7 @@ export async function updateTask(
   data: { content?: string; completed?: boolean },
 ): Promise<TaskResponse> {
   const response = await fetchApi(
-    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}`,
+    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/notes/${encodeURIComponent(taskId)}`,
     {
       method: 'PATCH',
       headers: authHeaders(accessToken),
@@ -67,7 +66,7 @@ export async function deleteTask(
   taskId: string,
 ): Promise<void> {
   const response = await fetchApi(
-    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}`,
+    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/notes/${encodeURIComponent(taskId)}`,
     {
       method: 'DELETE',
       headers: authHeaders(accessToken),

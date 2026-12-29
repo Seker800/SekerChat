@@ -5713,7 +5713,7 @@
         ]
       }
     },
-    "/api/groups/{groupId}/tasks": {
+    "/api/groups/{groupId}/notes": {
       "get": {
         "operationId": "TasksController_listTasks",
         "parameters": [
@@ -5767,7 +5767,7 @@
         ]
       }
     },
-    "/api/groups/{groupId}/tasks/{taskId}": {
+    "/api/groups/{groupId}/notes/{taskId}": {
       "patch": {
         "operationId": "TasksController_updateTask",
         "parameters": [

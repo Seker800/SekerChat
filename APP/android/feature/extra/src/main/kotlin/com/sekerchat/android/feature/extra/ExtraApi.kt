@@ -41,27 +41,27 @@ interface ExtraArtifactsApi {
 
 interface ExtraTasksApi {
 
-    /** GET /api/groups/{groupId}/tasks */
-    @GET("groups/{groupId}/tasks")
+    /** GET /api/groups/{groupId}/notes */
+    @GET("groups/{groupId}/notes")
     suspend fun listTasks(@Path("groupId") groupId: String): ResponseBody
 
-    /** POST /api/groups/{groupId}/tasks */
-    @POST("groups/{groupId}/tasks")
+    /** POST /api/groups/{groupId}/notes */
+    @POST("groups/{groupId}/notes")
     suspend fun createTask(
         @Path("groupId") groupId: String,
         @Body body: RequestBody,
     ): ResponseBody
 
-    /** PATCH /api/groups/{groupId}/tasks/{taskId} */
-    @PATCH("groups/{groupId}/tasks/{taskId}")
+    /** PATCH /api/groups/{groupId}/notes/{taskId} */
+    @PATCH("groups/{groupId}/notes/{taskId}")
     suspend fun updateTask(
         @Path("groupId") groupId: String,
         @Path("taskId") taskId: String,
         @Body body: RequestBody,
     ): ResponseBody
 
-    /** DELETE /api/groups/{groupId}/tasks/{taskId} */
-    @DELETE("groups/{groupId}/tasks/{taskId}")
+    /** DELETE /api/groups/{groupId}/notes/{taskId} */
+    @DELETE("groups/{groupId}/notes/{taskId}")
     suspend fun deleteTask(
         @Path("groupId") groupId: String,
         @Path("taskId") taskId: String,

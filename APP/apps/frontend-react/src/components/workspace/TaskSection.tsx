@@ -18,8 +18,8 @@ interface TaskSectionProps {
   isActive?: boolean;
 }
 
-function displayName(task: TaskResponse, field: 'createdBy' | 'completedBy'): string {
-  const user = task[field];
+function displayName(task: TaskResponse): string {
+  const user = task.createdBy;
   if (!user) return '';
   return user.displayName || user.email;
 }
@@ -37,8 +37,9 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
     }
   }, [isFormOpen]);
 
+  const queryKey = ['tasks', group.id, currentUserId] as const;
   const tasksQuery = useQuery({
-    queryKey: ['tasks', group.id],
+    queryKey,
     queryFn: () => listTasks(resolvedAccessToken, group.id),
     enabled: isActive && !group.archivedAt,
     staleTime: 30_000,
@@ -47,7 +48,7 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
   const createMutation = useMutation({
     mutationFn: (content: string) => createTask(resolvedAccessToken, group.id, content),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['tasks', group.id] });
+      void queryClient.invalidateQueries({ queryKey });
       setNewContent('');
       setIsFormOpen(false);
     },
@@ -57,14 +58,14 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
     mutationFn: ({ taskId, completed }: { taskId: string; completed: boolean }) =>
       updateTask(resolvedAccessToken, group.id, taskId, { completed }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['tasks', group.id] });
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (taskId: string) => deleteTask(resolvedAccessToken, group.id, taskId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['tasks', group.id] });
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
 
@@ -89,13 +90,13 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
   return (
     <div className={styles.section}>
       <div className={styles.sectionHead}>
-        <span className={styles.sectionLabel}>任务</span>
+        <span className={styles.sectionLabel}>备注</span>
         {!group.archivedAt ? (
           <button
             className={styles.addBtn}
             type="button"
             onClick={() => setIsFormOpen((prev) => !prev)}
-            title="添加任务"
+            title="添加备注"
           >
             +
           </button>
@@ -108,7 +109,7 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
             ref={inputRef}
             className={styles.createInput}
             type="text"
-            placeholder="添加任务..."
+            placeholder="添加备注..."
             value={newContent}
             onChange={(e) => setNewContent(e.target.value)}
             onKeyDown={(e) => {
@@ -136,7 +137,7 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
       ) : tasksQuery.isError ? (
         <p className={styles.subtle}>加载失败</p>
       ) : tasks.length === 0 ? (
-        <p className={styles.subtle}>暂无任务</p>
+        <p className={styles.subtle}>暂无备注</p>
       ) : (
         <div className={styles.taskList}>
           {tasks.map((task) => (
@@ -157,9 +158,9 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
               <div className={styles.taskBody}>
                 <span className={styles.taskContent}>{task.content}</span>
                 <span className={styles.taskMeta}>
-                  {displayName(task, 'createdBy')}
-                  {task.completed && task.completedBy
-                    ? ` · 已完成: ${displayName(task, 'completedBy')}`
+                  {displayName(task)}
+                  {task.completed
+                    ? ` · 已完成: ${displayName(task)}`
                     : ''}
                 </span>
               </div>
@@ -167,9 +168,9 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
                 <button
                   className={styles.deleteBtn}
                   type="button"
-                  title="删除任务"
+                  title="删除备注"
                   onClick={() => {
-                    if (window.confirm('确定删除这条任务吗？')) {
+                    if (window.confirm('确定删除这条备注吗？')) {
                       deleteMutation.mutate(task.id);
                     }
                   }}

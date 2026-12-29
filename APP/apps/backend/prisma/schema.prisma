@@ -129,6 +129,7 @@ model User {
   uploadedFiles              FileObject[]                @relation("FileUploader")
   uploadedArtifacts          GroupArtifact[]
   uploadSessions             UploadSession[]
+  privateNotes               PrivateNote[]
   tasksCreated               Task[]                      @relation("TaskCreator")
   tasksCompleted             Task[]                      @relation("TaskCompleter")
   attendancePolicy           AttendanceUserPolicy?
@@ -234,6 +235,7 @@ model Group {
   artifacts                  GroupArtifact[]
   uploadSessions             UploadSession[]
   tasks                      Task[]
+  privateNotes               PrivateNote[]
   workState                  GroupWorkState?
   workStateHistory           GroupWorkStateHistory[]
   botReplyDeliveries         BotReplyDelivery[]
@@ -994,6 +996,22 @@ model AttendanceMonthlyReport {
   @@unique([userId, month])
 }
 
+model PrivateNote {
+  id          String    @id @default(uuid())
+  groupId     String
+  createdById String
+  content     String
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy User  @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdById, completed, createdAt(sort: Desc)])
+}
+
+// Historical shared tasks remain separate from private notes.
 model Task {
   id            String    @id @default(uuid())
   groupId       String

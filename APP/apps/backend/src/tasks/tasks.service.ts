@@ -4,172 +4,81 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MessagesService } from '../messages/messages.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { GroupRealtimePublisher } from '../realtime/group-realtime-publisher.service';
 import { UpdateTaskDto } from './dto/update-task.dto';
 
-const taskSelect = {
+const noteSelect = {
   id: true,
   groupId: true,
   content: true,
   completed: true,
   createdAt: true,
   completedAt: true,
-  createdBy: {
-    select: {
-      id: true,
-      displayName: true,
-      email: true,
-    },
-  },
-  completedBy: {
-    select: {
-      id: true,
-      displayName: true,
-      email: true,
-    },
-  },
+  createdBy: { select: { id: true, displayName: true, email: true } },
 } as const;
+
+function noteContent(content: string) {
+  const trimmed = content?.trim();
+  if (!trimmed) throw new BadRequestException('Note content is required.');
+  return trimmed;
+}
 
 @Injectable()
 export class TasksService {
-  constructor(
-    private readonly prismaService: PrismaService,
-    private readonly groupRealtimePublisher: GroupRealtimePublisher,
-    private readonly messagesService: MessagesService,
-  ) {}
+  constructor(private readonly prismaService: PrismaService) {}
+
+  private async noteScope(userId: string, groupId: string) {
+    const member = await this.prismaService.groupMember.findFirst({
+      where: {
+        groupId,
+        userId,
+        group: { isDM: false },
+        user: { role: 'SUPER_ADMIN', isBot: false, disabledAt: null },
+      },
+      select: { userId: true },
+    });
+    if (!member) throw new ForbiddenException('Private notes are unavailable.');
+    return { groupId, createdById: userId };
+  }
 
   async listTasks(userId: string, groupId: string) {
-    await this.ensureGroupMember(userId, groupId);
-
-    const tasks = await this.prismaService.task.findMany({
-      where: { groupId },
-      select: taskSelect,
-      orderBy: [
-        { completed: 'asc' },
-        { createdAt: 'desc' },
-      ],
+    const scope = await this.noteScope(userId, groupId);
+    return this.prismaService.privateNote.findMany({
+      where: scope,
+      select: noteSelect,
+      orderBy: [{ completed: 'asc' }, { createdAt: 'desc' }],
     });
-
-    return tasks;
   }
 
   async createTask(userId: string, groupId: string, content: string) {
-    await this.ensureGroupMember(userId, groupId);
-
-    const trimmed = content.trim();
-    if (!trimmed) {
-      throw new BadRequestException('Task content is required.');
-    }
-
-    const task = await this.prismaService.task.create({
-      data: {
-        groupId,
-        content: trimmed,
-        createdById: userId,
-      },
-      select: taskSelect,
+    const scope = await this.noteScope(userId, groupId);
+    return this.prismaService.privateNote.create({
+      data: { ...scope, content: noteContent(content) },
+      select: noteSelect,
     });
-
-    await this.groupRealtimePublisher.publishTaskCreated(groupId, task);
-
-    const actorName = await this.resolveName(userId);
-    void this.messagesService.createSystemMessage(groupId, userId, `${actorName} 创建了任务「${trimmed}」`);
-
-    return task;
   }
 
   async updateTask(userId: string, groupId: string, taskId: string, dto: UpdateTaskDto) {
-    await this.ensureGroupMember(userId, groupId);
-
-    const existing = await this.prismaService.task.findUnique({
-      where: { id: taskId },
+    const scope = await this.noteScope(userId, groupId);
+    const [note] = await this.prismaService.privateNote.updateManyAndReturn({
+      where: { ...scope, id: taskId },
+      data: {
+        content: dto.content === undefined ? undefined : noteContent(dto.content),
+        ...(typeof dto.completed === 'boolean'
+          ? { completed: dto.completed, completedAt: dto.completed ? new Date() : null }
+          : {}),
+      },
+      select: noteSelect,
     });
-
-    if (!existing || existing.groupId !== groupId) {
-      throw new NotFoundException('Task not found.');
-    }
-
-    const data: Record<string, unknown> = {};
-
-    if (dto.content !== undefined) {
-      const trimmed = dto.content.trim();
-      if (!trimmed) {
-        throw new BadRequestException('Task content cannot be empty.');
-      }
-      data.content = trimmed;
-    }
-
-    if (dto.completed !== undefined) {
-      if (dto.completed) {
-        data.completed = true;
-        data.completedById = userId;
-        data.completedAt = new Date();
-      } else {
-        data.completed = false;
-        data.completedById = null;
-        data.completedAt = null;
-      }
-    }
-
-    const task = await this.prismaService.task.update({
-      where: { id: taskId },
-      data,
-      select: taskSelect,
-    });
-
-    await this.groupRealtimePublisher.publishTaskUpdated(groupId, task);
-
-    if (dto.completed !== undefined) {
-      const actorName = await this.resolveName(userId);
-      if (dto.completed) {
-        void this.messagesService.createSystemMessage(groupId, userId, `${actorName} 完成了任务「${task.content}」`);
-      } else {
-        void this.messagesService.createSystemMessage(groupId, userId, `${actorName} 重新打开了任务「${task.content}」`);
-      }
-    }
-
-    return task;
+    if (!note) throw new NotFoundException('Note not found.');
+    return note;
   }
 
   async deleteTask(userId: string, groupId: string, taskId: string) {
-    await this.ensureGroupMember(userId, groupId);
-
-    const existing = await this.prismaService.task.findUnique({
-      where: { id: taskId },
+    const scope = await this.noteScope(userId, groupId);
+    const { count } = await this.prismaService.privateNote.deleteMany({
+      where: { ...scope, id: taskId },
     });
-
-    if (!existing || existing.groupId !== groupId) {
-      throw new NotFoundException('Task not found.');
-    }
-
-    if (existing.createdById !== userId) {
-      throw new ForbiddenException('Only the task creator can delete it.');
-    }
-
-    await this.prismaService.task.delete({
-      where: { id: taskId },
-    });
-
-    await this.groupRealtimePublisher.publishTaskDeleted(groupId, { id: taskId });
-
-    const actorName = await this.resolveName(userId);
-    void this.messagesService.createSystemMessage(groupId, userId, `${actorName} 删除了任务「${existing.content}」`);
-  }
-
-  private async resolveName(userId: string): Promise<string> {
-    const user = await this.prismaService.user.findUnique({ where: { id: userId }, select: { displayName: true } });
-    return user?.displayName || '未知用户';
-  }
-
-  private async ensureGroupMember(userId: string, groupId: string) {
-    const member = await this.prismaService.groupMember.findUnique({
-      where: { groupId_userId: { groupId, userId } },
-    });
-
-    if (!member) {
-      throw new ForbiddenException('You are not a member of this group.');
-    }
+    if (!count) throw new NotFoundException('Note not found.');
   }
 }
