@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +7,6 @@ import styles from './GroupActivityCalendar.module.css';
 
 const DISPLAY_TIMEZONE = 'Asia/Shanghai';
 const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
-const VISIBLE_MONTH_LIMIT = 3;
 
 interface MonthInfo {
   year: number;
@@ -73,7 +71,6 @@ export function GroupActivityCalendar({
   isActive = true,
 }: GroupActivityCalendarProps) {
   const { t } = useTranslation();
-  const [olderOpen, setOlderOpen] = useState(false);
   const [tooltip, setTooltip] = useState<{
     date: string;
     count: number;
@@ -107,49 +104,14 @@ export function GroupActivityCalendar({
   const lastMessageKey = activeDays[activeDays.length - 1]?.date ?? null;
   const todayKey = dateKeyInShanghai(new Date());
   const months = useMemo(
-    () => (firstMessageKey && lastMessageKey ? listMonths(firstMessageKey, lastMessageKey) : []),
+    () => (firstMessageKey && lastMessageKey ? listMonths(firstMessageKey, lastMessageKey).reverse() : []),
     [firstMessageKey, lastMessageKey],
   );
-  const recentMonths = months.slice(-VISIBLE_MONTH_LIMIT);
-  const olderMonths = months.slice(0, Math.max(0, months.length - VISIBLE_MONTH_LIMIT));
-  const visible = olderOpen ? months : recentMonths;
-  const olderCount = olderMonths.length;
-  const monthsRef = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ first: true, last: true });
-  useEffect(() => {
-    const row = monthsRef.current;
-    if (!row || !isActive) return;
-    const updateEdges = () => {
-      setEdges({
-        first: row.scrollLeft < 1,
-        last: row.scrollLeft + row.clientWidth >= row.scrollWidth - 1,
-      });
-    };
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateEdges) : null;
-    observer?.observe(row);
-    row.addEventListener('scroll', updateEdges);
-    updateEdges();
-    return () => {
-      observer?.disconnect();
-      row.removeEventListener('scroll', updateEdges);
-    };
-  }, [isActive, visible.length, groupId]);
-  const stepMonth = (direction: number) => {
-    const row = monthsRef.current;
-    if (!row || row.children.length < 2) return;
-    const step = row.children[1].getBoundingClientRect().left - row.children[0].getBoundingClientRect().left;
-    row.scrollBy({ left: step * direction, behavior: 'smooth' });
-  };
-  useEffect(() => {
-    const row = monthsRef.current;
-    if (isActive && row) row.scrollLeft = olderOpen ? 0 : row.scrollWidth;
-  }, [isActive, olderOpen, visible.length, groupId]);
   const errorMessage = activityQuery.error instanceof Error
     ? activityQuery.error.message
     : t('rightSidebar.activityLoadFailed');
 
   useEffect(() => {
-    setOlderOpen(false);
     setTooltip(null);
   }, [groupId]);
 
@@ -172,9 +134,8 @@ export function GroupActivityCalendar({
     const daysInMonth = new Date(Date.UTC(monthInfo.year, monthInfo.month + 1, 0)).getUTCDate();
     const firstWeekday = new Date(Date.UTC(monthInfo.year, monthInfo.month, 1)).getUTCDay();
     const leading = (firstWeekday + 6) % 7;
-    const showYear = !previousMonth
-      || previousMonth.year !== monthInfo.year
-      || monthInfo.month === 0;
+    const showYear = !previousMonth || previousMonth.year !== monthInfo.year;
+    let activeDayCount = 0;
     const cells: ReactNode[] = [];
 
     for (let i = 0; i < leading; i += 1) {
@@ -187,6 +148,7 @@ export function GroupActivityCalendar({
       const isWeekend = weekday === 0 || weekday === 6;
 
       const count = counts.get(key) ?? 0;
+      if (count > 0) activeDayCount += 1;
       const level = heatLevel(count);
       cells.push(
         <button
@@ -220,9 +182,7 @@ export function GroupActivityCalendar({
       >
         <div className={styles.monthLabel}>
           {showYear ? `${monthInfo.year}年${monthInfo.month + 1}月` : `${monthInfo.month + 1}月`}
-        </div>
-        <div className={styles.weekdays} aria-hidden="true">
-          {WEEKDAY_LABELS.map(label => <span key={label}>{label}</span>)}
+          <small>{t('rightSidebar.activeDays', { count: activeDayCount })}</small>
         </div>
         <div className={styles.grid} data-grid="">{cells}</div>
       </div>
@@ -233,31 +193,6 @@ export function GroupActivityCalendar({
     <section className={styles.section} data-testid="group-activity">
       <div className={styles.heading}>
         <h3 className={styles.label}>{t('rightSidebar.activity')}</h3>
-        <div className={styles.actions}>
-          {olderCount > 0 && (
-            <button
-              className={styles.actionButton}
-              type="button"
-              onClick={() => setOlderOpen((value) => !value)}
-            >
-              {olderOpen
-                ? t('rightSidebar.activityOlderCollapse', { count: olderCount })
-                : t('rightSidebar.activityOlder', { count: olderCount })}
-            </button>
-          )}
-          {(!edges.first || !edges.last) && (
-            <>
-              <button type="button" className={styles.step} disabled={edges.first}
-                aria-label={t('rightSidebar.previousMonth')} onClick={() => stepMonth(-1)}>
-                <IconChevronLeft size={15} aria-hidden />
-              </button>
-              <button type="button" className={styles.step} disabled={edges.last}
-                aria-label={t('rightSidebar.nextMonth')} onClick={() => stepMonth(1)}>
-                <IconChevronRight size={15} aria-hidden />
-              </button>
-            </>
-          )}
-        </div>
       </div>
       <div className={styles.body}>
         {activityQuery.isError ? (
@@ -275,8 +210,11 @@ export function GroupActivityCalendar({
           <p className={styles.status}>{t('rightSidebar.activityEmpty')}</p>
         ) : (
           <>
-            <div ref={monthsRef} className={styles.months}>
-              {visible.map((monthInfo, index) => renderMonth(monthInfo, visible[index - 1]))}
+            <div className={styles.weekdays} aria-hidden="true">
+              {WEEKDAY_LABELS.map(label => <span key={label}>{label}</span>)}
+            </div>
+            <div key={groupId} className={styles.months}>
+              {months.map((monthInfo, index) => renderMonth(monthInfo, months[index - 1]))}
             </div>
           </>
         )}

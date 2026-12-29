@@ -46,6 +46,7 @@
   max-height: 48dvh;
   overflow-y: auto;
 }
+.chatHeader:has([aria-controls="channel-overview"][aria-expanded="true"]) { max-height: 68dvh; }
 .chatHeader .headerTitle { flex: 1 1 88px; max-width: max-content; }
 .chatHeader .channelName {
   font-size: 19px;

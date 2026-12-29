@@ -1,8 +1,10 @@
 .section {
-  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
 }
 
 .sectionHead {
+  min-height: 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -85,16 +87,16 @@
 }
 
 .taskList {
-  display: grid;
-  gap: 2px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .taskRow {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-subtle);
 }
 
 .taskRow:hover {
@@ -108,8 +110,8 @@
 .checkbox {
   width: 18px;
   height: 18px;
-  border: 2px solid var(--text-dim);
-  border-radius: 4px;
+  border: 1.5px solid var(--text-dim);
+  border-radius: 50%;
   background: transparent;
   color: #fff;
   cursor: pointer;
@@ -134,8 +136,8 @@
 
 .taskContent {
   color: var(--text-strong);
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 21px;
   word-break: break-word;
 }
 
@@ -144,12 +146,22 @@
   color: var(--text-dim);
 }
 
-.taskMeta {
+.sectionLabel small {
+  margin-left: 8px;
   color: var(--text-dim);
-  font-size: 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 400;
+}
+
+.completed summary {
+  padding: 12px 0;
+  color: var(--text-dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.taskCompleted .checkbox {
+  background: var(--ws-link);
+  border-color: transparent;
 }
 
 .deleteBtn {
@@ -167,6 +179,7 @@
   opacity: 0;
 }
 
+.taskRow:focus-within .deleteBtn,
 .taskRow:hover .deleteBtn {
   opacity: 1;
 }
@@ -174,4 +187,8 @@
 .deleteBtn:hover {
   background: rgba(237, 66, 69, 0.15);
   color: #f7b3b6;
+}
+
+@media (hover: none) {
+  .deleteBtn { opacity: 1; }
 }

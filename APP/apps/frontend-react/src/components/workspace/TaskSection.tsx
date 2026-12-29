@@ -18,12 +18,6 @@ interface TaskSectionProps {
   isActive?: boolean;
 }
 
-function displayName(task: TaskResponse): string {
-  const user = task.createdBy;
-  if (!user) return '';
-  return user.displayName || user.email;
-}
-
 export function TaskSection({ group, accessToken, currentUserId, isActive = true }: TaskSectionProps) {
   const resolvedAccessToken = useResolvedAccessToken(accessToken);
   const queryClient = useQueryClient();
@@ -86,11 +80,48 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
   );
 
   const tasks = tasksQuery.data ?? [];
+  const pending = tasks.filter(task => !task.completed);
+  const completed = tasks.filter(task => task.completed);
+
+  const renderNote = (task: TaskResponse) => (
+    <div
+      key={task.id}
+      className={`${styles.taskRow} ${task.completed ? styles.taskCompleted : ''}`}
+    >
+      <button
+        className={styles.checkbox}
+        type="button"
+        title={task.completed ? '取消完成' : '标记完成'}
+        onClick={() =>
+          toggleMutation.mutate({ taskId: task.id, completed: !task.completed })
+        }
+      >
+        {task.completed ? '✓' : ''}
+      </button>
+      <div className={styles.taskBody}>
+        <span className={styles.taskContent}>{task.content}</span>
+      </div>
+      {task.createdBy.id === currentUserId ? (
+        <button
+          className={styles.deleteBtn}
+          type="button"
+          title="删除备注"
+          onClick={() => {
+            if (window.confirm('确定删除这条备注吗？')) {
+              deleteMutation.mutate(task.id);
+            }
+          }}
+        >
+          ✕
+        </button>
+      ) : null}
+    </div>
+  );
 
   return (
     <div className={styles.section}>
       <div className={styles.sectionHead}>
-        <span className={styles.sectionLabel}>备注</span>
+        <span className={styles.sectionLabel}>备注{pending.length > 0 && <small>{pending.length}</small>}</span>
         {!group.archivedAt ? (
           <button
             className={styles.addBtn}
@@ -140,46 +171,13 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
         <p className={styles.subtle}>暂无备注</p>
       ) : (
         <div className={styles.taskList}>
-          {tasks.map((task) => (
-            <div
-              key={task.id}
-              className={`${styles.taskRow} ${task.completed ? styles.taskCompleted : ''}`}
-            >
-              <button
-                className={styles.checkbox}
-                type="button"
-                title={task.completed ? '取消完成' : '标记完成'}
-                onClick={() =>
-                  toggleMutation.mutate({ taskId: task.id, completed: !task.completed })
-                }
-              >
-                {task.completed ? '✓' : ''}
-              </button>
-              <div className={styles.taskBody}>
-                <span className={styles.taskContent}>{task.content}</span>
-                <span className={styles.taskMeta}>
-                  {displayName(task)}
-                  {task.completed
-                    ? ` · 已完成: ${displayName(task)}`
-                    : ''}
-                </span>
-              </div>
-              {task.createdBy.id === currentUserId ? (
-                <button
-                  className={styles.deleteBtn}
-                  type="button"
-                  title="删除备注"
-                  onClick={() => {
-                    if (window.confirm('确定删除这条备注吗？')) {
-                      deleteMutation.mutate(task.id);
-                    }
-                  }}
-                >
-                  ✕
-                </button>
-              ) : null}
-            </div>
-          ))}
+          {pending.map(renderNote)}
+          {completed.length > 0 && (
+            <details className={styles.completed}>
+              <summary>已完成 {completed.length}</summary>
+              {completed.map(renderNote)}
+            </details>
+          )}
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchGroupMessageActivity } from '../../lib/activity-api';
 import { GroupActivityCalendar } from './GroupActivityCalendar';
@@ -58,14 +58,12 @@ describe('GroupActivityCalendar', () => {
       [...container.querySelectorAll('[data-month]')].map((element) =>
         element.getAttribute('data-month'),
       ),
-    ).toEqual(['2026-9', '2026-10', '2026-11']);
-    for (const month of container.querySelectorAll('[data-month]')) {
-      expect(month.querySelector('[aria-hidden="true"]')?.textContent).toBe('一二三四五六日');
-    }
-    expect(screen.queryByRole('button', { name: /更早的/ })).not.toBeInTheDocument();
+    ).toEqual(['2026-11', '2026-10', '2026-9']);
+    expect(screen.getAllByText('1 天活跃')).toHaveLength(3);
+    expect(container.querySelector('[aria-hidden="true"]')?.textContent).toBe('一二三四五六日');
   });
 
-  it('caps the default at three months and reveals older months on demand', async () => {
+  it('keeps older months in the same scrollable list, newest first', async () => {
     mockActivity([
       { date: '2026-05-01', count: 1 },
       { date: '2026-11-01', count: 1 },
@@ -73,21 +71,12 @@ describe('GroupActivityCalendar', () => {
     const { container } = renderCalendar();
 
     await waitFor(() => {
-      expect(container.querySelectorAll('[data-month]')).toHaveLength(3);
+      expect(container.querySelectorAll('[data-month]')).toHaveLength(7);
     });
-    expect(
-      [...container.querySelectorAll('[data-month]')].map((element) =>
-        element.getAttribute('data-month'),
-      ),
-    ).toEqual(['2026-9', '2026-10', '2026-11']);
-
-    fireEvent.click(screen.getByRole('button', { name: '更早的 4 个月' }));
-
-    const allMonths = [...container.querySelectorAll('[data-month]')];
-    expect(allMonths).toHaveLength(7);
-    expect(allMonths[0]?.getAttribute('data-month')).toBe('2026-5');
-    expect(allMonths[allMonths.length - 1]?.getAttribute('data-month')).toBe('2026-11');
-    expect(screen.getByRole('button', { name: '收起更早的 4 个月' })).toBeInTheDocument();
+    const allMonths = container.querySelectorAll('[data-month]');
+    expect(allMonths[0]).toHaveAttribute('data-month', '2026-11');
+    expect(allMonths[6]).toHaveAttribute('data-month', '2026-5');
+    expect(screen.getAllByText('0 天活跃')).toHaveLength(5);
   });
 
   it('does not poll in the background; realtime invalidation refreshes it', async () => {

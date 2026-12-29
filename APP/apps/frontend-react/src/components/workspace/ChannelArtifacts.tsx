@@ -1,6 +1,7 @@
+import { FileIcon } from './FileIcon';
 import { formatFileSize } from './formatFileSize';
 import { useRef } from 'react';
-import { IconCloudUpload, IconRefresh, IconPlus, IconFile, IconX } from '@tabler/icons-react';
+import { IconCloudUpload, IconRefresh, IconFile, IconX } from '@tabler/icons-react';
 import type { GroupArtifactResponse } from '../../lib/messages-files-api';
 import { apiBaseUrl, downloadFile } from '../../lib/api-core';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -95,7 +96,7 @@ function ArtifactActions({
                   : t('rightSidebar.uploadArtifact')
           }
         >
-          {artifacts.isUploading ? '…' : <IconPlus size={17} aria-hidden />}
+          {artifacts.isUploading ? '…' : <IconCloudUpload size={18} aria-hidden />}
         </label>
         {isNarrowViewport ? (
           <label
@@ -120,6 +121,27 @@ function ArtifactActions({
             <IconFile size={16} aria-hidden />
           </label>
         ) : null}
+        {canContribute && (artifacts.items.length > 0 || artifacts.isLocked) && (
+          <button
+            className={`${styles.confirmBtn} ${artifacts.isLocked ? styles.confirmBtnActive : ''}`}
+            type="button"
+            onClick={() => artifacts.onToggleConfirmation()}
+            disabled={artifacts.isConfirming || !artifacts.canConfirm}
+            title={
+              !artifacts.canConfirm
+                ? t('rightSidebar.cannotConfirmEmpty')
+                : artifacts.isLocked
+                  ? t('rightSidebar.unlock')
+                  : t('rightSidebar.confirmReady')
+            }
+          >
+            {artifacts.isConfirming
+              ? t('rightSidebar.processing')
+              : artifacts.isLocked
+                ? t('rightSidebar.unlockAction')
+                : t('rightSidebar.confirmAction')}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -259,7 +281,7 @@ export function ChannelArtifacts({
               key={artifact.id}
               className={`${styles.artifactRow} ${artifact.isOptimistic ? styles.artifactRowPending : ''}`}
             >
-              <IconFile size={18} aria-hidden />
+              <FileIcon filename={artifact.originalName} size={24} />
               <div className={styles.artifactCopy}>
                 <button
                   className={`${styles.artifactNameBtn} ${artifact.fileExists === false ? styles.artifactNameBroken : ''}`}
@@ -308,29 +330,6 @@ export function ChannelArtifacts({
       ) : !canContribute ? (
         <p className={styles.subtle}>{t('rightSidebar.empty')}</p>
       ) : null}
-      {canContribute && (artifacts.items.length > 0 || artifacts.isLocked) && (
-        <div className={styles.confirmFooter}>
-          <button
-            className={`${styles.confirmBtn} ${artifacts.isLocked ? styles.confirmBtnActive : ''}`}
-            type="button"
-            onClick={() => artifacts.onToggleConfirmation()}
-            disabled={artifacts.isConfirming || !artifacts.canConfirm}
-            title={
-              !artifacts.canConfirm
-                ? t('rightSidebar.cannotConfirmEmpty')
-                : artifacts.isLocked
-                  ? t('rightSidebar.unlock')
-                  : t('rightSidebar.confirmReady')
-            }
-          >
-            {artifacts.isConfirming
-              ? t('rightSidebar.processing')
-              : artifacts.isLocked
-                ? t('rightSidebar.unlockAction')
-                : t('rightSidebar.confirmAction')}
-          </button>
-        </div>
-      )}
     </div>
   );
 }
