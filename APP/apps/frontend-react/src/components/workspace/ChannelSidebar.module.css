@@ -7,17 +7,12 @@
   overflow: hidden;
 }
 
-.sidebarVisible {
-  transform: translateX(0);
-}
-
 .header {
-  min-height: 52px;
+  min-height: 43px;
   padding: 0 14px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--line-subtle);
+  gap: 9px;
   color: var(--text-strong);
   font-weight: 700;
 }
@@ -30,7 +25,15 @@
   font-size: 14px;
 }
 
+.channelCount {
+  color: var(--text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
 .headerActions {
+  margin-left: auto;
   display: flex;
   gap: 6px;
   flex-shrink: 0;
@@ -68,7 +71,6 @@
   display: none;
 }
 
-
 .section {
   padding: 12px 8px 10px;
   overflow-y: auto;
@@ -98,7 +100,6 @@
   text-transform: uppercase;
 }
 
-
 .groupRow {
   width: 100%;
   border: 0;
@@ -106,12 +107,35 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 7px 10px;
+  padding: 10px 11px;
   text-align: left;
   transition: background 120ms;
   position: relative;
 }
 
+.groupRow:has(.currentThreadMeta) {
+  padding-left: 51px;
+  border-radius: 12px;
+}
+.groupRow:has(.currentThreadMeta)::before {
+  content: '#';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  background: var(--ws-card);
+  color: var(--text-muted);
+  border-radius: 10px;
+  font-size: 17px;
+}
+.groupRowActive:has(.currentThreadMeta)::before {
+  background: var(--ws-server-selection);
+  color: white;
+}
 .groupRow:hover {
   background: var(--bg-channel-hover);
 }
@@ -148,7 +172,9 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: background 120ms, color 120ms;
+  transition:
+    background 120ms,
+    color 120ms;
 }
 
 .specialTile:hover {
@@ -215,7 +241,10 @@
   font-weight: 500;
   color: var(--text-dim);
   opacity: 0;
-  transition: opacity 120ms, background 120ms, color 120ms;
+  transition:
+    opacity 120ms,
+    background 120ms,
+    color 120ms;
   pointer-events: none;
   z-index: 1;
 }
@@ -305,66 +334,23 @@
   font-size: 11px;
 }
 
-.statusBadge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
+.statusBadge,
 .confirmedMarker {
   display: inline-flex;
   align-items: center;
-  min-height: 16px;
-  padding: 0 5px;
-  border: 1px solid rgba(252, 211, 77, 0.28);
-  border-radius: 999px;
-  background: rgba(252, 211, 77, 0.08);
-  color: #fcd34d;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+  gap: 4px;
+  font-weight: 600;
   white-space: nowrap;
+  color: var(--text-muted);
 }
-
-.statusBadgepriority {
-  background: rgba(88, 101, 242, 0.2);
-  color: #c7d2fe;
+.statusBadge > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line-subtle);
 }
-
-.statusBadgedanger {
-  background: rgba(237, 66, 69, 0.16);
-  color: #fca5a5;
-}
-
-.statusBadgeactive {
-  background: rgba(59, 165, 92, 0.16);
-  color: #9ae6b4;
-}
-
-.statusBadgehandoff {
-  background: rgba(250, 166, 26, 0.18);
-  color: #fcd34d;
-}
-
-.statusBadgeidle {
-  background: rgba(114, 137, 218, 0.12);
-  color: #cbd5f5;
-}
-
-.statusBadgepaused {
-  background: rgba(148, 155, 164, 0.14);
-  color: #cbd5e1;
-}
-
-.statusBadgemuted {
-  background: rgba(148, 155, 164, 0.12);
-  color: #9ca3af;
+.confirmedMarker {
+  color: var(--ws-link);
 }
 
 .userPanel {
@@ -378,32 +364,16 @@
 }
 
 .attendanceCard {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: calc(100% + 10px);
-  z-index: 25;
   display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
   border-radius: 14px;
-  background: rgba(28, 30, 36, 0.98);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(12px);
-  transform-origin: left bottom;
-  opacity: 0;
-  transform: translateY(12px) scale(0.985);
-  transition:
-    opacity 240ms ease,
-    transform 240ms ease;
-  pointer-events: none;
+  background: var(--ws-card);
 }
-
-.attendanceCard[data-state='open'] {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  pointer-events: auto;
+.attendanceCard:not([data-state='open']) {
+  display: none;
 }
 
 .attendanceCardHeader {
@@ -450,18 +420,21 @@
   min-height: 36px;
   border: 0;
   border-radius: 10px;
-  background: #f2f3f5;
-  color: #17181c;
+  background: var(--bg-subtle);
+  color: var(--ws-link);
   position: relative;
   overflow: hidden;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 120ms ease, transform 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    transform 120ms ease,
+    color 120ms ease;
 }
 
 .attendanceCardAction:hover:not(:disabled) {
-  background: #fff;
+  background: var(--bg-channel-hover);
   transform: translateY(-1px);
 }
 
@@ -557,7 +530,9 @@
   pointer-events: none;
   text-align: center;
   transform: translate(-50%, 4px);
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
   white-space: nowrap;
 }
 
@@ -602,7 +577,7 @@
 }
 
 .userPanelGear:hover {
-  background: #3c3e44;
+  background: var(--bg-channel-hover);
   color: var(--text-strong);
 }
 
@@ -612,36 +587,16 @@
 }
 
 .userPanelGearActive {
-  background: #3c3e44;
+  background: var(--bg-channel-hover);
   color: #eab308;
 }
 
 .userPanelGearPanelActive {
-  background: #3c3e44;
+  background: var(--bg-channel-hover);
   color: var(--text-strong);
 }
 
 @media (max-width: 880px) {
-  .sidebar {
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 64px;
-    width: min(272px, calc(100vw - 64px));
-    border-right: 1px solid var(--line-subtle);
-    transform: translateX(calc(-100% - 64px));
-    transition: transform 180ms ease;
-    z-index: 25;
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .sidebarVisible {
-    transform: translateX(0);
-    visibility: visible;
-    pointer-events: auto;
-  }
-
   .closeButton {
     display: inline-flex;
     align-items: center;

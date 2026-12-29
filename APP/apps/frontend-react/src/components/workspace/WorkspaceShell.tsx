@@ -1,3 +1,6 @@
+import { IconMessageCircle, IconContrast } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
+import { useWorkspaceFlag } from './useWorkspacePreferences';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -38,6 +41,7 @@ import { useWorkspaceFileDrop } from './useWorkspaceFileDrop';
 import { useWorkspaceRealtimeController } from './useWorkspaceRealtimeController';
 import { useWorkspaceSelectionRecovery } from './useWorkspaceSelectionRecovery';
 import styles from './WorkspaceShell.module.css';
+import appearance from './WorkspaceAppearance.module.css';
 
 interface WorkspaceShellProps {
   mode?: WorkspaceMode;
@@ -52,12 +56,14 @@ function messageReadingState(model: ReturnType<typeof useWorkspaceShellModel>) {
       !group ||
       !model.isSelectedGroupMember ||
       model.messagesQuery.isFetching ||
-      (model.isNarrowViewport && model.isMobileSidebarOpen) ||
-      (model.isSecondarySurfaceViewport && model.isAuxSidebarOpen),
+      (model.isNarrowViewport && model.isMobileSidebarOpen),
   };
 }
 
 export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
+  const { t } = useTranslation();
+  const [light, toggleLight] = useWorkspaceFlag('light');
+  const [overviewOpen, toggleOverview] = useWorkspaceFlag('overview');
   const { currentUser, logout } = useAuth();
   const accessToken = BROWSER_COOKIE_CREDENTIAL;
   const queryClient = useQueryClient();
@@ -292,69 +298,86 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
 
   return (
     <section
-      className={`${styles.shell} ${model.isDmSpecialPage ? styles.shellWithoutAuxSidebar : ''}`}
+      className={styles.shell}
+      data-theme={light ? 'light' : 'dark'}
       data-testid="groups-workspace"
     >
-      <ServerRail
-        servers={model.serverRailItems}
-        archivedServers={model.archivedServerRailItems}
-        unjoinedServers={model.unjoinedServerRailItems}
-        selectedServerId={model.selectedServerId}
-        accessToken={accessToken}
-        isDMMode={mode === 'dm'}
-        dmUnreadCount={model.dmUnreadCount}
-        canCreateServers={canCreateGroup}
-        canManageServerSettings={canManageGroupSettings}
-        canHideServer={model.isSuperAdmin}
-        isOverlay={model.isNarrowViewport}
-        isOverlayOpen={model.isMobileSidebarOpen}
-        onOpenDM={() => {
-          setWorkspaceMode('dm');
-          void navigate(DM_ATTENDANCE_ROUTE);
-        }}
-        onSelect={(serverId) => {
-          void model.openServer(serverId);
-        }}
-        onOpenCreateServer={model.openServerCreateDialog}
-        onOpenCategorySettings={model.openServerSettingsDialog}
-        onHideServer={model.requestHideServer}
-      />
-      <ChannelSidebar
-        mode={model.mode}
-        serverName={model.selectedServerName}
-        serverOptions={model.serverOptions}
-        groups={model.serverGroups}
-        archivedGroups={model.archivedServerGroups}
-        selectedGroupId={model.selectedGroupId}
-        selectedSpecialPageId={model.isDmSpecialPage ? model.selectedGroupId : ''}
-        albumHasUpdates={albumUpdateStatusQuery.data?.hasUpdates ?? false}
-        isMobileSidebarOpen={model.isMobileSidebarOpen}
-        currentUser={currentUser}
-        onSelectGroup={(groupId) => model.navigateToGroup(groupId)}
-        onSelectSpecialPage={(pageId) => {
-          const page = getDmSpecialPage(pageId);
-          if (!page) return;
-          void navigate(page.route);
-          model.closeMobileSidebar();
-        }}
-        onCloseMobileSidebar={model.closeMobileSidebar}
-        onOpenChannelSettings={model.openChannelSettings}
-        onSetWorkStatus={model.onSetWorkStatus}
-        onMoveGroupToServer={model.onMoveGroupToServer}
-        discoverableGroups={model.discoverableGroups}
-        canAccessAllChannels={model.hasFullAccess}
-        onRequestArchiveGroup={model.requestArchiveGroup}
-        onOpenUserSettings={model.openUserSettings}
-        onChangeUserAvatar={() => userAvatarInputRef.current?.click()}
-        onStartNewDM={model.onStartNewDM}
-        onCreateNewChannel={canCreateGroup ? model.onCreateNewChannel : undefined}
-        workStatusDefs={systemConfigQuery.data?.workStatusDefs}
-        rolePermissions={systemConfigQuery.data?.rolePermissions}
-        currentUserRolePermissions={rolePermissions}
-        currentUserIsDnd={isDnd}
-        onDndChanged={setDndOverride}
-        attendanceReminderRequest={attendanceReminderRequest}
-      />
+      <div
+        className={`${styles.navigation} ${appearance.surface}`}
+        data-open={model.isMobileSidebarOpen}
+        data-testid="groups-sidebar"
+      >
+        <div className={styles.brand}>
+          <IconMessageCircle size={22} aria-hidden />
+          SekerChat
+          <button
+            type="button"
+            aria-label={t(light ? 'serverRail.dark' : 'serverRail.light')}
+            title={t(light ? 'serverRail.dark' : 'serverRail.light')}
+            onClick={toggleLight}
+          >
+            <IconContrast size={17} aria-hidden />
+          </button>
+        </div>
+        <ServerRail
+          servers={model.serverRailItems}
+          archivedServers={model.archivedServerRailItems}
+          unjoinedServers={model.unjoinedServerRailItems}
+          selectedServerId={model.selectedServerId}
+          accessToken={accessToken}
+          isDMMode={mode === 'dm'}
+          dmUnreadCount={model.dmUnreadCount}
+          canCreateServers={canCreateGroup}
+          canManageServerSettings={canManageGroupSettings}
+          canHideServer={model.isSuperAdmin}
+          onOpenDM={() => {
+            setWorkspaceMode('dm');
+            void navigate(DM_ATTENDANCE_ROUTE);
+          }}
+          onSelect={(serverId) => {
+            void model.openServer(serverId);
+          }}
+          onOpenCreateServer={model.openServerCreateDialog}
+          onOpenCategorySettings={model.openServerSettingsDialog}
+          onHideServer={model.requestHideServer}
+        />
+        <ChannelSidebar
+          mode={model.mode}
+          serverName={model.selectedServerName}
+          serverOptions={model.serverOptions}
+          groups={model.serverGroups}
+          archivedGroups={model.archivedServerGroups}
+          selectedGroupId={model.selectedGroupId}
+          selectedSpecialPageId={model.isDmSpecialPage ? model.selectedGroupId : ''}
+          albumHasUpdates={albumUpdateStatusQuery.data?.hasUpdates ?? false}
+          isMobileSidebarOpen={model.isMobileSidebarOpen}
+          currentUser={currentUser}
+          onSelectGroup={(groupId) => model.navigateToGroup(groupId)}
+          onSelectSpecialPage={(pageId) => {
+            const page = getDmSpecialPage(pageId);
+            if (!page) return;
+            void navigate(page.route);
+            model.closeMobileSidebar();
+          }}
+          onCloseMobileSidebar={model.closeMobileSidebar}
+          onOpenChannelSettings={model.openChannelSettings}
+          onSetWorkStatus={model.onSetWorkStatus}
+          onMoveGroupToServer={model.onMoveGroupToServer}
+          discoverableGroups={model.discoverableGroups}
+          canAccessAllChannels={model.hasFullAccess}
+          onRequestArchiveGroup={model.requestArchiveGroup}
+          onOpenUserSettings={model.openUserSettings}
+          onChangeUserAvatar={() => userAvatarInputRef.current?.click()}
+          onStartNewDM={model.onStartNewDM}
+          onCreateNewChannel={canCreateGroup ? model.onCreateNewChannel : undefined}
+          workStatusDefs={systemConfigQuery.data?.workStatusDefs}
+          rolePermissions={systemConfigQuery.data?.rolePermissions}
+          currentUserRolePermissions={rolePermissions}
+          currentUserIsDnd={isDnd}
+          onDndChanged={setDndOverride}
+          attendanceReminderRequest={attendanceReminderRequest}
+        />
+      </div>
       <button
         className={`${styles.sidebarBackdrop} ${model.isMobileSidebarOpen ? styles.sidebarBackdropVisible : ''}`}
         data-testid="sidebar-backdrop"
@@ -362,22 +385,19 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
         onClick={model.closeMobileSidebar}
         type="button"
       />
-      {!model.isDmSpecialPage ? (
-        <button
-          className={`${styles.rightSidebarBackdrop} ${model.isSecondarySurfaceViewport && model.isAuxSidebarOpen ? styles.rightSidebarBackdropVisible : ''}`}
-          data-testid="right-sidebar-backdrop"
-          aria-label="关闭次级面板"
-          onClick={model.closeAuxSidebar}
-          type="button"
-        />
-      ) : null}
-      <div
-        className={`${styles.mainColumn} ${isFileDragActive ? styles.mainColumnDragOver : ''}`}
-        onDragOver={handleMessageDragOver}
-        onDrop={handleMessageDrop}
-        data-testid="message-drop-zone"
-      >
-        {isFileDragActive ? <div className={styles.dragOverlay}>拖拽到消息栏发送附件</div> : null}
+      <div className={`${styles.mainColumn} ${model.isDmSpecialPage ? '' : appearance.surface}`}>
+        {model.isNarrowViewport && (showServerEmptyState || showDmEmptyState || showInitialServerLoadingState) ? (
+          <header className={styles.header}>
+            <button
+              type="button"
+              data-testid="sidebar-toggle-button"
+              className={styles.headerToggle}
+              onClick={model.openMobileSidebar}
+            >
+              频道栏
+            </button>
+          </header>
+        ) : null}
         {showServerEmptyState ? (
           <section className={styles.emptyMain}>
             <h2>欢迎使用 SekerChat</h2>
@@ -530,7 +550,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           </>
         ) : (
           <>
-            <header className={styles.header}>
+            <header className={styles.chatHeader}>
               {model.isNarrowViewport ? (
                 <button
                   className={styles.headerToggle}
@@ -545,6 +565,36 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                 <div className={styles.channelName}>{model.header.channelName}</div>
                 <div className={styles.channelMeta}>{model.header.channelMeta}</div>
               </div>
+              {model.selectedGroup ? (
+                <RightSidebar
+                  group={model.selectedGroup}
+                  currentUserId={currentUser.id}
+                  onToggle={toggleOverview}
+                  isOpen={overviewOpen}
+                  isArtifactDropActive={isFileDragActive}
+                  onArtifactDropHandled={clearFileDragState}
+                  artifacts={model.artifacts}
+                  onOpenMemberProfile={model.openMemberProfile}
+                  onMentionMember={model.mentionMember}
+                  invitableUsers={model.invitableUsers}
+                  isInvitableUsersLoading={model.isInvitableUsersLoading}
+                  isInvitableUsersRefreshing={model.isInvitableUsersRefreshing}
+                  invitableUsersError={model.invitableUsersError}
+                  onRequestInvitableUsers={model.requestInvitableUsers}
+                  onRefreshInvitableUsers={model.refreshInvitableUsers}
+                  onRequestRemoveMember={model.requestRemoveMember}
+                  onLeaveGroup={model.requestLeaveGroup}
+                  onJoinGroup={model.onJoinCurrentGroup}
+                  onInviteByEmail={model.manage.onInviteByEmail}
+                  onShowNotice={(tone, text) => {
+                    if (tone === 'success') model.showCopiedNotice(text);
+                    else if (tone === 'error') model.showErrorNotice(text);
+                    else model.showInfoNotice(text);
+                  }}
+                  rolePermissions={systemConfigQuery.data?.rolePermissions}
+                  currentUserRole={currentUser.role}
+                />
+              ) : null}
               <div className={styles.headerActions}>
                 {model.selectedGroup &&
                 !model.selectedGroup.isDM &&
@@ -555,109 +605,75 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                     onError={model.showErrorNotice}
                   />
                 ) : null}
-                {model.isSecondarySurfaceViewport ? (
-                  <button
-                    className={styles.headerToggle}
-                    data-testid="open-info-sidebar-button"
-                    onClick={model.openInfoSidebar}
-                    type="button"
-                  >
-                    信息栏
-                  </button>
-                ) : null}
-                {devHeaderControls}
-                <div className={styles.headerStatus}>{model.header.userLabel}</div>
               </div>
+              {devHeaderControls}
             </header>
-            <MessagePane
-              key={model.selectedGroupId}
-              {...messageReadingState(model)}
-              activeGroupId={model.selectedGroupId}
-              artifactAction={artifactAction}
-              messages={model.messages}
-              currentUserId={currentUser.id}
-              groupMembers={model.selectedGroup?.members}
-              currentUserMentionTargets={currentUserMentionTargets}
-              canManageFileShare={canManageFileShare}
-              isLoadingMessages={
-                model.messagesQuery.isLoading ||
-                (model.messagesQuery.isFetching && model.messages.length === 0)
-              }
-              onRetryLoad={handleRetryLoadMessages}
-              messageLoadError={
-                model.messagesQuery.error instanceof Error
-                  ? `消息加载失败：${model.messagesQuery.error.message}`
-                  : null
-              }
-              onVisibleLatestMessage={model.onVisibleLatestMessage}
-              onLoadOlderMessages={model.loadOlderMessages}
-              hasMoreOlderMessages={model.hasMoreOlderMessages}
-              isLoadingOlderMessages={model.isLoadingOlderMessages}
-              onReply={handleReplyToMessage}
-              onUnsupportedAction={model.showInfoNotice}
-              onCopyMessage={model.showCopiedNotice}
-              onEditMessage={model.onEditMessage}
-              onRevokeMessage={model.onRevokeMessage}
-              pendingUploads={model.pendingUploads}
-              onClearPendingError={model.clearPendingError}
-              onRetryPendingUpload={model.retryPendingUpload}
-              onRetryPendingMessage={model.retryFailedMessage}
-            />
-            {model.isSelectedGroupMember ? (
-              <Composer {...model.composer} />
-            ) : (
-              <div className={styles.readOnlyBar} data-testid="channel-readonly-bar">
-                <span>
-                  {model.selectedGroup?.archivedAt
-                    ? '该频道已归档，只读。'
-                    : '你尚未加入该频道，加入后可参与讨论。'}
-                </span>
-                {model.canJoinAnyGroup &&
-                (!model.selectedGroup?.archivedAt || currentUser.role === 'SUPER_ADMIN') ? (
-                  <button
-                    type="button"
-                    onClick={model.onJoinCurrentGroup}
-                    disabled={model.isJoiningGroup}
-                  >
-                    {model.isJoiningGroup ? '加入中…' : '加入频道'}
-                  </button>
-                ) : null}
-              </div>
-            )}
+            <div
+              className={styles.chatContent}
+              onDragOver={handleMessageDragOver}
+              onDrop={handleMessageDrop}
+              data-testid="message-drop-zone"
+            >
+              {isFileDragActive ? <div className={styles.dragOverlay}>拖拽到消息栏发送附件</div> : null}
+              <MessagePane
+                key={model.selectedGroupId}
+                {...messageReadingState(model)}
+                activeGroupId={model.selectedGroupId}
+                artifactAction={artifactAction}
+                messages={model.messages}
+                currentUserId={currentUser.id}
+                groupMembers={model.selectedGroup?.members}
+                currentUserMentionTargets={currentUserMentionTargets}
+                canManageFileShare={canManageFileShare}
+                isLoadingMessages={
+                  model.messagesQuery.isLoading ||
+                  (model.messagesQuery.isFetching && model.messages.length === 0)
+                }
+                onRetryLoad={handleRetryLoadMessages}
+                messageLoadError={
+                  model.messagesQuery.error instanceof Error
+                    ? `消息加载失败：${model.messagesQuery.error.message}`
+                    : null
+                }
+                onVisibleLatestMessage={model.onVisibleLatestMessage}
+                onLoadOlderMessages={model.loadOlderMessages}
+                hasMoreOlderMessages={model.hasMoreOlderMessages}
+                isLoadingOlderMessages={model.isLoadingOlderMessages}
+                onReply={handleReplyToMessage}
+                onUnsupportedAction={model.showInfoNotice}
+                onCopyMessage={model.showCopiedNotice}
+                onEditMessage={model.onEditMessage}
+                onRevokeMessage={model.onRevokeMessage}
+                pendingUploads={model.pendingUploads}
+                onClearPendingError={model.clearPendingError}
+                onRetryPendingUpload={model.retryPendingUpload}
+                onRetryPendingMessage={model.retryFailedMessage}
+              />
+              {model.isSelectedGroupMember ? (
+                <Composer {...model.composer} />
+              ) : (
+                <div className={styles.readOnlyBar} data-testid="channel-readonly-bar">
+                  <span>
+                    {model.selectedGroup?.archivedAt
+                      ? '该频道已归档，只读。'
+                      : '你尚未加入该频道，加入后可参与讨论。'}
+                  </span>
+                  {model.canJoinAnyGroup &&
+                  (!model.selectedGroup?.archivedAt || currentUser.role === 'SUPER_ADMIN') ? (
+                    <button
+                      type="button"
+                      onClick={model.onJoinCurrentGroup}
+                      disabled={model.isJoiningGroup}
+                    >
+                      {model.isJoiningGroup ? '加入中…' : '加入频道'}
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </div>
           </>
         )}
       </div>
-      {!model.isDmSpecialPage && model.selectedGroup ? (
-        <RightSidebar
-          group={model.selectedGroup}
-          currentUserId={currentUser.id}
-          isOverlay={model.isSecondarySurfaceViewport}
-          isOpen={!model.isSecondarySurfaceViewport || model.isAuxSidebarOpen}
-          isArtifactDropActive={isFileDragActive}
-          onArtifactDropHandled={clearFileDragState}
-          artifacts={model.artifacts}
-          onOpenMemberProfile={model.openMemberProfile}
-          onMentionMember={model.mentionMember}
-          invitableUsers={model.invitableUsers}
-          isInvitableUsersLoading={model.isInvitableUsersLoading}
-          isInvitableUsersRefreshing={model.isInvitableUsersRefreshing}
-          invitableUsersError={model.invitableUsersError}
-          onRequestInvitableUsers={model.requestInvitableUsers}
-          onRefreshInvitableUsers={model.refreshInvitableUsers}
-          onRequestRemoveMember={model.requestRemoveMember}
-          onLeaveGroup={model.requestLeaveGroup}
-          onJoinGroup={model.onJoinCurrentGroup}
-          onInviteByEmail={model.manage.onInviteByEmail}
-          onClose={model.closeAuxSidebar}
-          onShowNotice={(tone, text) => {
-            if (tone === 'success') model.showCopiedNotice(text);
-            else if (tone === 'error') model.showErrorNotice(text);
-            else model.showInfoNotice(text);
-          }}
-          rolePermissions={systemConfigQuery.data?.rolePermissions}
-          currentUserRole={currentUser.role}
-        />
-      ) : null}
       <WorkspaceDialogs
         group={model.selectedGroup}
         currentUser={currentUser}

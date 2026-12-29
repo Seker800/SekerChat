@@ -16,8 +16,6 @@ function renderServerRail({
   unjoinedServers = [],
   dmUnreadCount = 0,
   isDMMode = false,
-  isOverlay = false,
-  isOverlayOpen = false,
   onOpenCategorySettings = vi.fn(),
   onOpenCreateServer = vi.fn(),
   onOpenDM = vi.fn(),
@@ -31,8 +29,6 @@ function renderServerRail({
   unjoinedServers?: ServerRailItem[];
   dmUnreadCount?: number;
   isDMMode?: boolean;
-  isOverlay?: boolean;
-  isOverlayOpen?: boolean;
   onOpenCategorySettings?: (server: ServerRailItem) => void;
   onOpenCreateServer?: () => void;
   onOpenDM?: () => void;
@@ -56,8 +52,6 @@ function renderServerRail({
       selectedServerId="server-1"
       isDMMode={isDMMode}
       dmUnreadCount={dmUnreadCount}
-      isOverlay={isOverlay}
-      isOverlayOpen={isOverlayOpen}
       canCreateServers={canCreateServers}
       canManageServerSettings={canManageServerSettings}
       canHideServer={canHideServer}
@@ -171,11 +165,11 @@ describe('ServerRail', () => {
     expect(onOpenCategorySettings).toHaveBeenCalledWith(archivedServer);
   });
 
-  it('renders the DM unread cap and overlay state', () => {
-    renderServerRail({ dmUnreadCount: 101, isDMMode: true, isOverlay: true, isOverlayOpen: true });
+  it('renders the DM unread cap and active inbox', () => {
+    renderServerRail({ dmUnreadCount: 101, isDMMode: true });
 
     expect(screen.getByText('99+')).toBeInTheDocument();
-    expect(screen.getByRole('complementary').className).toContain('railOverlayVisible');
+    expect(screen.getByTitle('收件箱')).toHaveAttribute('aria-current', 'page');
   });
 
   it('disables settings separately when only Server creation is allowed', () => {

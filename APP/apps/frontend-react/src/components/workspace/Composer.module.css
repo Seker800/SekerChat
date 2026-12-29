@@ -1,9 +1,8 @@
 .composer {
   display: grid;
   gap: 6px;
-  padding: 0 16px 18px;
-  border-top: 1px solid var(--line-subtle);
-  background: linear-gradient(180deg, rgba(49, 51, 56, 0), rgba(49, 51, 56, 1) 18%);
+  padding: 10px 22px 18px;
+  background: var(--bg-main);
 }
 
 .reply {
@@ -14,7 +13,7 @@
   padding: 8px 12px;
   border-radius: 10px 10px 0 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(35, 36, 40, 0.92);
+  background: var(--ws-panel);
   color: var(--text-muted);
 }
 
@@ -58,35 +57,42 @@
   font-weight: 600;
 }
 
-.shell {
-  padding: 0 12px;
-  border-radius: 8px;
-  background: var(--bg-input);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.02);
-}
-
 .inputRow {
   display: grid;
+  position: relative;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0;
+  gap: 12px;
+  min-height: 42px;
+  padding-right: 6px;
 }
-
+.inputRow::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 48px;
+  background: var(--bg-main);
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  pointer-events: none;
+}
+.inputRow:focus-within::before {
+  border-color: var(--accent);
+}
+.primaryActions {
+  position: relative;
+}
 .attachButton {
-  width: 24px;
-  height: 24px;
-  border: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
   padding: 0;
-  background: transparent;
+  background: var(--ws-control);
   color: var(--text-soft);
   display: grid;
   place-items: center;
   cursor: pointer;
-  font-size: 18px;
+  font-size: 22px;
   line-height: 1;
-  flex-shrink: 0;
 }
 
 .attachButton span {
@@ -140,7 +146,7 @@
   min-height: 22px;
   max-height: 180px;
   field-sizing: content;
-  padding: 9px 0;
+  padding: 9px 0 9px 16px;
   border: 0;
   resize: none;
   background: transparent;
@@ -169,14 +175,16 @@
 }
 
 .send {
-  min-height: 28px;
-  min-width: 42px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
   cursor: pointer;
-  font-size: 11px;
-  font-weight: 700;
+  background: var(--ws-own);
+  color: white;
 }
 
 .bannerButton:hover,
@@ -185,17 +193,16 @@
   color: var(--text-soft);
 }
 
-.send {
-  background: rgba(88, 101, 242, 0.18);
-  color: #c7d2fe;
-}
-
 .send:hover:not(:disabled) {
-  background: rgba(88, 101, 242, 0.28);
+  filter: brightness(1.12);
 }
 
-.bannerButton:disabled,
 .send:disabled {
+  background: var(--bg-subtle);
+  color: var(--text-dim);
+  cursor: default;
+}
+.bannerButton:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -212,7 +219,7 @@
   }
 
   .inputRow {
-    gap: 8px;
+    gap: 12px;
   }
 }
 
@@ -226,6 +233,10 @@
     grid-template-columns: 20px 20px minmax(0, 1fr) auto;
     gap: 6px;
     min-height: 40px;
+  }
+
+  .inputRow::before {
+    left: 52px;
   }
 
   .attachButton,
@@ -248,20 +259,13 @@
   }
 
   .textarea {
-    padding: 7px 0;
+    padding: 7px 0 7px 12px;
     font-size: 14px;
     line-height: 20px;
   }
 
   .primaryActions {
     gap: 0;
-  }
-
-  .send {
-    min-width: 34px;
-    min-height: 24px;
-    padding: 0 6px;
-    font-size: 10px;
   }
 }
 

@@ -1,207 +1,110 @@
 .rail {
   display: flex;
   flex-direction: column;
-  padding: 12px 8px;
-  background: var(--bg-server-rail);
   min-height: 0;
-  overflow-y: auto;
+  padding: 0 12px 12px;
+  border-bottom: 1px solid var(--line-subtle);
 }
-
-.railMain {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-}
-
-.home {
-  width: 48px;
-  height: 48px;
-  border: 0;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: white;
-  cursor: pointer;
-  position: relative;
-  padding: 0;
-  transition:
-    box-shadow 120ms,
-    filter 120ms;
-}
-
-.home:hover {
-  filter: brightness(1.05);
-}
-
-.button {
-  width: 48px;
-  height: 48px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-soft);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-  position: relative;
-  padding: 0;
-  transition:
-    box-shadow 120ms,
-    filter 120ms,
-    opacity 120ms;
-}
-
-.button:hover {
-  filter: brightness(1.05);
-}
-
-.buttonActive {
-  box-shadow: 0 0 0 3px var(--bg-server-active);
-}
-
-.buttonActive:hover {
-  filter: brightness(1.05);
-}
-
-.addButton {
-  width: 48px;
-  height: 48px;
-  border: 2px dashed var(--line-subtle, #4e5058);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-soft);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  padding: 0;
-  transition:
-    border-color 120ms,
-    color 120ms,
-    filter 120ms;
-}
-
-.addButton:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  filter: brightness(1.05);
-}
-
-.addButton:disabled {
-  border-color: var(--line-subtle, #4e5058);
-  color: var(--text-dim);
-  cursor: not-allowed;
-  filter: none;
-  opacity: 0.5;
-}
-
-.badge {
-  position: absolute;
-  bottom: -2px;
-  right: -2px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: #ed4245;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-  line-height: 1;
-}
-
-.divider {
-  width: 32px;
-  height: 1px;
-  margin: 0 auto;
-  background: var(--line-subtle, #4e5058);
-}
-
-.archiveToggle {
-  width: 48px;
-  height: 28px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-dim);
+.heading,
+.railSectionLabel {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  cursor: pointer;
-  padding: 0;
+  justify-content: space-between;
+  color: var(--text-muted);
   font-size: 12px;
-  transition:
-    background 120ms,
-    color 120ms;
+  font-weight: 600;
+  padding: 0 6px 6px;
 }
-
-.archiveToggle:hover {
-  background: var(--bg-channel-hover, #35373c);
-  color: var(--text-soft);
-}
-
-.archiveBadge {
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--bg-input, #383a40);
-  color: var(--text-dim);
-  font-size: 10px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-  line-height: 1;
-}
-
+.railMain,
 .archiveList {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  align-content: start;
+}
+.railMain {
+  max-height: 36dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.home,
+.button,
+.addButton,
+.archiveToggle {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  justify-items: center;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--ws-card);
+  border: 0;
+  border-radius: 12px;
+  padding: 0 10px;
+  height: clamp(44px, 6dvh, 55px);
+  cursor: pointer;
+  position: relative;
 }
-
-.railSectionLabel {
-  max-width: 52px;
+.home > svg {
+  width: 31px;
+  height: 31px;
+  flex-shrink: 0;
+  padding: 6px;
+  border-radius: 50%;
+  background: #515fff;
+  color: white;
+}
+.title {
   overflow: hidden;
-  color: var(--text-muted, #949ba4);
-  font-size: 10px;
-  line-height: 1.2;
-  text-align: center;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
-
+.count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.buttonActive {
+  background: var(--ws-server-selection);
+}
+.buttonActive,
+.buttonActive .count,
+.buttonActive > svg {
+  color: white;
+}
+.button:hover,
+.home:hover,
+.addButton:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+.archiveToggle {
+  background: transparent;
+  height: 24px;
+  padding: 0 4px;
+  color: var(--text-muted);
+}
+.archiveToggle:hover {
+  background: var(--bg-channel-hover);
+}
+.archiveList,
+.railSectionLabel,
+.addButton {
+  grid-column: 1 / -1;
+}
+.railSectionLabel {
+  padding-block: 6px 0;
+}
+.addButton {
+  justify-content: center;
+  height: 34px;
+}
+.addButton:disabled,
 .buttonArchived {
-  opacity: 0.55;
-}
-
-.buttonArchived:hover {
-  opacity: 0.85;
-}
-
-@media (max-width: 880px) {
-  .railOverlay {
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 64px;
-    z-index: 22;
-    transform: translateX(-100%);
-    transition: transform 180ms ease;
-    visibility: hidden;
-    pointer-events: none;
-    border-right: 1px solid var(--line-subtle);
-  }
-
-  .railOverlayVisible {
-    transform: translateX(0);
-    visibility: visible;
-    pointer-events: auto;
-  }
+  opacity: 0.65;
 }

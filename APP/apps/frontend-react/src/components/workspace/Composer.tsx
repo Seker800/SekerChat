@@ -1,3 +1,4 @@
+import { IconArrowUp } from '@tabler/icons-react';
 import { useLayoutEffect, useRef, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand/vanilla';
@@ -240,7 +241,7 @@ function ComposerView({
           id={mediaInputId}
           className={styles.visuallyHiddenInput}
           multiple
-          accept="image/*,video/*"
+          accept={isNarrowViewport ? 'image/*,video/*' : undefined}
           data-testid="composer-media-input"
           type="file"
           onChange={(event) => {
@@ -371,8 +372,14 @@ function ComposerView({
             ) : null}
           </div>
           <div className={styles.primaryActions} data-testid="workspace-primary-actions">
-            <button className={styles.send} disabled={!text.trim()} onClick={onSend}>
-              {isSending ? t('composer.sending') : t('composer.send')}
+            <button
+              className={styles.send}
+              disabled={!text.trim()}
+              onClick={onSend}
+              aria-label={isSending ? t('composer.sending') : t('composer.send')}
+              title={t('composer.send')}
+            >
+              <IconArrowUp size={18} stroke={2.5} aria-hidden />
             </button>
           </div>
         </div>

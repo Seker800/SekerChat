@@ -73,7 +73,6 @@ export function GroupActivityCalendar({
   isActive = true,
 }: GroupActivityCalendarProps) {
   const { t } = useTranslation();
-  const [collapsed, setCollapsed] = useState(false);
   const [olderOpen, setOlderOpen] = useState(false);
   const [tooltip, setTooltip] = useState<{
     date: string;
@@ -198,33 +197,8 @@ export function GroupActivityCalendar({
   };
 
   return (
-    <section
-      className={`${styles.section} ${collapsed ? styles.collapsed : ''}`}
-      data-testid="group-activity"
-    >
-      <div className={styles.header}>
-        <span className={styles.label}>{t('rightSidebar.activity')}</span>
-        <button
-          className={styles.chevron}
-          type="button"
-          aria-label={collapsed ? t('rightSidebar.activityShow') : t('rightSidebar.activityHide')}
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed((value) => !value)}
-        >
-          <svg
-            viewBox="0 0 12 12"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-            className={styles.chevronIcon}
-          >
-            <path d="M2.5 4.5 6 8l3.5-3.5" />
-          </svg>
-        </button>
-      </div>
+    <section className={styles.section} data-testid="group-activity">
+      <h3 className={styles.label}>{t('rightSidebar.activity')}</h3>
       <div className={styles.body}>
         {activityQuery.isError ? (
           <div className={styles.status}>

@@ -10,7 +10,7 @@ test.describe('workspace sidebar responsive behavior', () => {
     await expect(page.getByTestId('groups-workspace')).toBeVisible();
     await expect(page.getByTestId('sidebar-toggle-button')).toBeVisible();
     await expect(page.getByTestId('sidebar-backdrop')).toBeHidden();
-    await expect(page.getByTestId('right-sidebar-backdrop')).toBeHidden();
+    await expect(page.locator('#channel-overview')).toBeHidden();
     await expect(page.getByTestId('sidebar-close-button')).toBeHidden();
     await expect(page.getByTestId('groups-workspace')).toHaveScreenshot('workspace-mobile-collapsed.png', {
       animations: 'disabled',
@@ -24,11 +24,35 @@ test.describe('workspace sidebar responsive behavior', () => {
     await page.getByTestId('sidebar-close-button').click();
     await expect(page.getByTestId('sidebar-backdrop')).toBeHidden();
 
-    await page.getByTestId('open-info-sidebar-button').click();
-    await expect(page.getByTestId('right-sidebar-backdrop')).toBeVisible();
     await expect(page.getByTestId('members-surface')).toBeVisible();
-    await page.getByTestId('right-sidebar-close-button').click();
-    await expect(page.getByTestId('right-sidebar-backdrop')).toBeHidden();
+    await page.getByTestId('open-info-sidebar-button').click();
+    await expect(page.locator('#channel-overview')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('#channel-overview')).toBeVisible();
+    await page.getByTestId('open-info-sidebar-button').click();
+    await page.reload();
+    await expect(page.getByTestId('members-surface')).toBeVisible();
+    await expect(page.locator('#channel-overview')).toBeHidden();
+  });
+
+  test('uses dark by default and remembers appearance and overview across servers', async ({ page }) => {
+    await installAuthenticatedApp(page);
+    await page.goto('/groups/group-1');
+    const workspace = page.getByTestId('groups-workspace');
+    const toggle = page.getByTestId('open-info-sidebar-button');
+    await expect(workspace).toHaveAttribute('data-theme', 'dark');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.getByTitle('切换浅色外观').click();
+    await toggle.click();
+    await page.goto('/groups/group-2');
+    await expect(workspace).toHaveAttribute('data-theme', 'light');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('members-surface')).toBeVisible();
+    await toggle.click();
+    await page.getByTitle('切换深色外观').click();
+    await page.goto('/groups/group-1');
+    await expect(workspace).toHaveAttribute('data-theme', 'dark');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('keeps secondary surfaces usable on compact desktop widths', async ({ page }) => {
@@ -37,10 +61,10 @@ test.describe('workspace sidebar responsive behavior', () => {
     await page.goto('/groups/group-1');
 
     await expect(page.getByTestId('groups-workspace')).toBeVisible();
-    await expect(page.getByTestId('right-sidebar-backdrop')).toBeHidden();
+    await expect(page.locator('#channel-overview')).toBeHidden();
 
     await page.getByTestId('open-info-sidebar-button').click();
-    await expect(page.getByTestId('right-sidebar-backdrop')).toBeVisible();
+    await expect(page.locator('#channel-overview')).toBeVisible();
     await expect(page.getByText('产出', { exact: true })).toBeVisible();
 
     await page.locator('[data-group-id="group-1"]').dispatchEvent('contextmenu', {
@@ -55,7 +79,7 @@ test.describe('workspace sidebar responsive behavior', () => {
     await expect(page.getByTestId('channel-settings-dialog')).toBeVisible();
     await page.getByTestId('channel-settings-dialog').getByRole('button', { name: '关闭', exact: true }).click();
 
-    await page.getByTestId('right-sidebar-close-button').click();
-    await expect(page.getByTestId('right-sidebar-backdrop')).toBeHidden();
+    await page.getByTestId('open-info-sidebar-button').click();
+    await expect(page.locator('#channel-overview')).toBeHidden();
   });
 });

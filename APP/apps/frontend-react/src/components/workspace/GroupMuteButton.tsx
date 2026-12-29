@@ -47,7 +47,6 @@ export function GroupMuteButton({
       onClick={() => mutation.mutate(!muted)}
     >
       <Icon size={16} aria-hidden="true" />
-      <span>{t(muted ? 'groupNotifications.muted' : 'groupNotifications.soundOn')}</span>
     </button>
   );
 }

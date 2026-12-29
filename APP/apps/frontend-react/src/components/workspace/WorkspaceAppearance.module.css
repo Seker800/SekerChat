@@ -1,0 +1,57 @@
+/* Keep the workspace palette local. Portaled dialogs and specialty pages own their themes. */
+.surface {
+  color-scheme: dark;
+  --bg-avatar: #515460;
+  --bg-elevated: var(--ws-panel);
+  --ws-control: #1e1f23;
+  --ws-avatar: #677086;
+  --bg-surface: var(--bg-main);
+  --text-primary: var(--text-strong);
+  --bg-main: #242529;
+  --bg-sidebar: #1d1e21;
+  --bg-input: #2b2c30;
+  --bg-channel-active: #3c3f47;
+  --bg-channel-hover: #34353c;
+  --bg-subtle: #303136;
+  --bg-user-panel: var(--bg-sidebar);
+  --bg-hover: var(--bg-channel-hover);
+  --text-strong: #f1f1f4;
+  --text-soft: #dee0e6;
+  --text-muted: #bfc0c8;
+  --text-dim: #acadb5;
+  --ws-card: #2c2d31;
+  --ws-server-selection: #344762;
+  --ws-bubble: #37383d;
+  --ws-own: #1961be;
+  --ws-link: #96c7ff;
+  --ws-panel: #2d2e33;
+  --accent: #286acc;
+  --line-subtle: #ffffff17;
+  --line-strong: #ffffff2a;
+  color: var(--text-strong);
+}
+[data-theme='light'] > .surface {
+  color-scheme: light;
+  --bg-main: #fff;
+  --bg-avatar: #d4deef;
+  --ws-control: #f0f1f4;
+  --ws-avatar: #d4deef;
+  --bg-sidebar: #f1f2f5;
+  --bg-input: #fff;
+  --bg-channel-active: #dceaff;
+  --bg-channel-hover: #e4e6eb;
+  --bg-subtle: #eff0f4;
+  --text-strong: #202126;
+  --text-soft: #303137;
+  --text-muted: #575962;
+  --text-dim: #656871;
+  --ws-card: #fff;
+  --ws-server-selection: #0873df;
+  --ws-bubble: #eeeef1;
+  --ws-own: #0870dc;
+  --ws-link: #005fbf;
+  --ws-panel: #f6f7f9;
+  --accent: #086acb;
+  --line-subtle: #10152518;
+  --line-strong: #10152533;
+}

@@ -2,8 +2,9 @@ import { formerChannels, useChannelDiscovery } from './useChannelDiscovery';
 import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
+import { userDisplayName } from '../../lib/users-api';
 import type { CurrentUserResponse } from '../../lib/auth-api';
-import { leaveGroup, listServers } from '../../lib/groups-api';
+import { leaveGroup, listServers, type GroupResponse } from '../../lib/groups-api';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import {
   DM_ATTENDANCE_ROUTE,
@@ -45,6 +46,16 @@ interface WorkspaceShellModelProps {
   chatAttachmentMaxMB?: number;
 }
 
+function channelSummary(
+  serverName: string,
+  group: GroupResponse | null | undefined,
+  isMember: boolean,
+) {
+  const count = group?.memberCount ?? group?.members.length ?? 0;
+  const access = group?.archivedAt ? '只读' : isMember ? '可协作' : '未加入';
+  return `${serverName} · ${count} 人 · ${access}`;
+}
+
 export function useWorkspaceShellModel({
   accessToken,
   currentUser,
@@ -56,9 +67,7 @@ export function useWorkspaceShellModel({
   const params = useParams<{ groupId: string; dmId: string }>();
   const queryClient = useQueryClient();
   const isNarrowViewport = useMediaQuery('(max-width: 880px)');
-  const isSecondarySurfaceViewport = useMediaQuery('(max-width: 1200px)');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [isAuxSidebarOpen, setIsAuxSidebarOpen] = useState(false);
   const [hasRequestedInvitableUsers, setHasRequestedInvitableUsers] = useState(false);
   const setReplyToMessageId = useWorkspaceStore((state) => state.setReplyToMessageId);
   const setWorkspaceMode = useWorkspaceStore((state) => state.setWorkspaceMode);
@@ -189,10 +198,8 @@ export function useWorkspaceShellModel({
 
   const navigation = useWorkspaceNavigation({
     isNarrowViewport,
-    isSecondarySurfaceViewport,
     mode,
     navigate,
-    setIsAuxSidebarOpen,
     setIsMobileSidebarOpen,
     setReplyToMessageId,
     setWorkspaceMode,
@@ -273,6 +280,12 @@ export function useWorkspaceShellModel({
     onError: (message) => dialogs.pushNotice('error', message),
   });
 
+  const dmPartner = selectedGroup?.isDM
+    ? selectedGroup.members.find((member) => member.userId !== currentUser.id)
+    : undefined;
+  const channelName =
+    dmSpecialPage?.label ?? (dmPartner ? userDisplayName(dmPartner) : selectedGroup?.name ?? '');
+
   const {
     composer,
     replyToMessageId,
@@ -285,7 +298,7 @@ export function useWorkspaceShellModel({
     chatAttachmentMaxMB,
     selectedGroupId: isDmSpecialPage ? '' : selectedGroupId,
     messages,
-    channelName: dmSpecialPage?.label ?? selectedGroup?.name ?? '',
+    channelName,
     currentUser,
     onError: (message) => dialogs.pushNotice('error', message),
     refetchMessages: () => void messagesQuery.refetch(),
@@ -625,7 +638,6 @@ export function useWorkspaceShellModel({
     discoverableGroups: discoverableQuery.data ?? [],
     isJoiningGroup: joinGroupMutation.isPending,
     isSuperAdmin,
-    closeAuxSidebar: navigation.closeAuxSidebar,
     closeMobileSidebar: navigation.closeMobileSidebar,
     composer,
     pendingUploads,
@@ -665,12 +677,11 @@ export function useWorkspaceShellModel({
     header: {
       channelMeta:
         mode === 'dm'
-          ? (dmSpecialPage?.description ?? '收件箱')
-          : `${selectedServerName} · ${selectedGroup?.memberCount ?? selectedGroup?.members.length ?? 0} 人 · ${selectedGroup?.archivedAt ? '只读' : isSelectedGroupMember ? '可协作' : '未加入'}`,
-      channelName: dmSpecialPage?.label ?? selectedGroup?.name ?? '',
+          ? (dmSpecialPage?.description ?? dmPartner?.email ?? '收件箱')
+          : channelSummary(selectedServerName, selectedGroup, isSelectedGroupMember),
+      channelName,
       userLabel: currentUser.email,
     },
-    isAuxSidebarOpen,
     invitableUsers,
     isInvitableUsersLoading: allUsersQuery.isLoading,
     isInvitableUsersRefreshing: allUsersQuery.isFetching && !allUsersQuery.isLoading,
@@ -678,7 +689,6 @@ export function useWorkspaceShellModel({
     refreshInvitableUsers,
     isMobileSidebarOpen,
     isNarrowViewport,
-    isSecondarySurfaceViewport,
     manage,
     memberDialog,
     messages,
@@ -691,7 +701,6 @@ export function useWorkspaceShellModel({
     onEditMessage: mutations.onEditMessage,
     onRevokeMessage: mutations.onRevokeMessage,
     openChannelSettings: openChannelSettingsForGroup,
-    openInfoSidebar: navigation.openAuxSidebar,
     mentionMember,
     openMemberProfile: dialogs.openMemberDialog,
     openMobileSidebar: navigation.openMobileSidebar,

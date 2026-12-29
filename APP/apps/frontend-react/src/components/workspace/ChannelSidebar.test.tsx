@@ -115,6 +115,30 @@ function renderSidebar(
   );
 }
 
+describe('channel work status labels', () => {
+  afterEach(cleanup);
+
+  it('keeps initialization quiet and preserves active, packaging and custom labels', () => {
+    const groups = ['DISCOVERY', 'IN_PROGRESS', '打包', '待复审'].map((status, index) => ({
+      ...baseDmGroup,
+      id: String(index),
+      isDM: false,
+      workState: {
+        id: 'work-' + index,
+        groupId: String(index),
+        status,
+        reason: '',
+        updatedAt: baseDmGroup.updatedAt,
+      },
+    }));
+    renderSidebar({ mode: 'server', groups });
+    expect(screen.queryByText('初始')).not.toBeInTheDocument();
+    for (const label of ['ing', '打包', '待复审']) {
+      expect(screen.getByText(label)).toBeVisible();
+    }
+  });
+});
+
 describe('dm special page icon grid', () => {
   afterEach(() => {
     cleanup();

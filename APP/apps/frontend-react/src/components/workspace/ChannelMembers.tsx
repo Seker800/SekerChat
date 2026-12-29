@@ -43,7 +43,7 @@ export function ChannelMembers({
   const list = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const virtual = members.length > 100;
-  // Tasks and the member heading share the sidebar scroll container and can change height.
+  // Large rosters retain vertical virtualization in the bounded member area.
   useLayoutEffect(() => {
     const parent = scrollRef.current;
     const element = list.current;
@@ -80,13 +80,23 @@ export function ChannelMembers({
         aria-posinset={index + 1}
         aria-setsize={members.length}
         style={style}
+        title={label}
         className={styles.member}
         onContextMenu={(event) => {
           event.preventDefault();
           onMenu({ memberUserId: member.userId, x: event.clientX, y: event.clientY });
         }}
       >
-        <div className={styles.memberAvatar}>
+        <button
+          type="button"
+          className={styles.memberAvatar}
+          aria-label={label}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            onMenu({ memberUserId: member.userId, x: rect.left, y: rect.bottom });
+          }}
+        >
           <Avatar
             avatarUrl={member.avatarUrl}
             name={label}
@@ -95,7 +105,7 @@ export function ChannelMembers({
             isOnline={member.isOnline}
             isDnd={member.isDnd}
           />
-        </div>
+        </button>
         <span className={styles.memberName}>{label}</span>
         {member.userId !== currentUserId ? (
           <button
@@ -143,7 +153,7 @@ export function ChannelMembers({
     <div
       ref={list}
       role="list"
-      className={styles.memberList}
+      className={virtual ? styles.virtualList : styles.memberList}
       style={virtual ? { position: 'relative', height: virtualizer.getTotalSize() } : undefined}
     >
       {virtual

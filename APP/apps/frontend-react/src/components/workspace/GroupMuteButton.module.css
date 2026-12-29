@@ -1,13 +1,14 @@
 .button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 0 9px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   flex-shrink: 0;
-  border: 1px solid var(--line-subtle);
-  border-radius: 8px;
-  background: var(--bg-subtle);
+  border: none;
+  border-radius: 50%;
+  background: var(--ws-control);
   color: var(--text-soft);
   font: inherit;
   font-size: 12px;

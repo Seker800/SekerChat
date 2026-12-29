@@ -9,7 +9,6 @@ import { updateUserProfile } from '../../lib/auth-api';
 import {
   compareWorkStatusPriority,
   getWorkStatusNames,
-  getWorkStatusTextTone,
   getWorkStatusTone,
   normalizeGroupWorkStatus,
 } from '../../lib/work-status';
@@ -311,6 +310,17 @@ export function ChannelSidebar({
     );
   }
 
+  function renderWorkStatus(value?: string | null) {
+    const status = normalizeGroupWorkStatus(value, workStatusDefs);
+    if (!status || status === '初始') return null;
+    return (
+      <span className={styles.statusBadge}>
+        <span aria-hidden style={{ backgroundColor: getWorkStatusTone(status, workStatusDefs) }} />
+        {status}
+      </span>
+    );
+  }
+
   function dmPreview(group: GroupResponse): string {
     const msg = group.latestMessage;
     if (!msg?.text) return formatRelativeTime(group.updatedAt, language);
@@ -320,14 +330,16 @@ export function ChannelSidebar({
   }
 
   return (
-    <aside
-      className={`${styles.sidebar} ${isMobileSidebarOpen ? styles.sidebarVisible : ''}`}
-      data-testid="groups-sidebar"
-    >
+    <aside className={styles.sidebar} data-testid="channel-sidebar">
       <div className={styles.header}>
         <span className={styles.headerTitle} title={serverName}>
           {isDMMode ? t('navigation.inbox') : serverName}
         </span>
+        {!isDMMode && (
+          <span className={styles.channelCount}>
+            {t('navigation.channels')} · {sortedGroups.length}
+          </span>
+        )}
         <div className={styles.headerActions}>
           {isDMMode && onStartNewDM ? (
             <button
@@ -391,9 +403,7 @@ export function ChannelSidebar({
             </div>
           </div>
         ) : null}
-        <div className={styles.sectionTitle}>
-          {isDMMode ? t('navigation.conversations') : t('navigation.channels')}
-        </div>
+        {isDMMode && <div className={styles.sectionTitle}>{t('navigation.conversations')}</div>}
         <div className={styles.groupList} data-testid="category-group-list">
           {isDMMode
             ? sortedGroups.map((group) => {
@@ -440,14 +450,6 @@ export function ChannelSidebar({
                 );
               })
             : sortedGroups.map((group) => {
-                const hasStatus = !!group.workState?.status;
-                const workStatus = normalizeGroupWorkStatus(
-                  group.workState?.status,
-                  workStatusDefs,
-                );
-                const workStatusTone = getWorkStatusTone(workStatus, workStatusDefs);
-                const workStatusTextTone = getWorkStatusTextTone(workStatus, workStatusDefs);
-
                 return (
                   <button
                     key={group.id}
@@ -464,14 +466,7 @@ export function ChannelSidebar({
                       </strong>
                     </div>
                     <div className={styles.currentThreadMeta}>
-                      {hasStatus ? (
-                        <span
-                          className={styles.statusBadge}
-                          style={{ backgroundColor: workStatusTone, color: workStatusTextTone }}
-                        >
-                          {workStatus}
-                        </span>
-                      ) : null}
+                      {renderWorkStatus(group.workState?.status)}
                       {group.artifactConfirmation.isConfirmed ? (
                         <span className={styles.confirmedMarker} title={t('navigation.packaged')}>
                           {t('navigation.packaged')}
@@ -522,14 +517,6 @@ export function ChannelSidebar({
             {archivedExpanded ? (
               <div className={styles.groupList}>
                 {sortedArchivedGroups.map((group) => {
-                  const hasStatus = !!group.workState?.status;
-                  const workStatus = normalizeGroupWorkStatus(
-                    group.workState?.status,
-                    workStatusDefs,
-                  );
-                  const workStatusTone = getWorkStatusTone(workStatus, workStatusDefs);
-                  const workStatusTextTone = getWorkStatusTextTone(workStatus, workStatusDefs);
-
                   return (
                     <button
                       key={group.id}
@@ -545,14 +532,7 @@ export function ChannelSidebar({
                         </strong>
                       </div>
                       <div className={styles.currentThreadMeta}>
-                        {hasStatus ? (
-                          <span
-                            className={styles.statusBadge}
-                            style={{ backgroundColor: workStatusTone, color: workStatusTextTone }}
-                          >
-                            {workStatus}
-                          </span>
-                        ) : null}
+                        {renderWorkStatus(group.workState?.status)}
                         {group.artifactConfirmation.isConfirmed ? (
                           <span className={styles.confirmedMarker} title={t('navigation.packaged')}>
                             {t('navigation.packaged')}
@@ -609,18 +589,6 @@ export function ChannelSidebar({
                 {discoverableGroups.map((group) => {
                   const workState =
                     'workState' in group ? (group.workState as { status: string } | null) : null;
-                  const hasStatus = !!workState?.status;
-                  const workStatus = hasStatus
-                    ? normalizeGroupWorkStatus(workState!.status, workStatusDefs) ||
-                      workState!.status
-                    : null;
-                  const workStatusTone = workStatus
-                    ? getWorkStatusTone(workStatus, workStatusDefs)
-                    : undefined;
-                  const workStatusTextTone = workStatus
-                    ? getWorkStatusTextTone(workStatus, workStatusDefs)
-                    : undefined;
-
                   return (
                     <button
                       key={group.id}
@@ -634,14 +602,7 @@ export function ChannelSidebar({
                         </strong>
                       </div>
                       <div className={styles.currentThreadMeta}>
-                        {hasStatus ? (
-                          <span
-                            className={styles.statusBadge}
-                            style={{ backgroundColor: workStatusTone, color: workStatusTextTone }}
-                          >
-                            {workStatus}
-                          </span>
-                        ) : null}
+                        {renderWorkStatus(workState?.status)}
                         <span>
                           {t('navigation.memberCount', { count: group.memberCount ?? 0 })}
                         </span>

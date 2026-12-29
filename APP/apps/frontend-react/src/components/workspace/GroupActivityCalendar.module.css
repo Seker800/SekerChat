@@ -1,12 +1,5 @@
 .section {
-  padding: 12px 0;
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  padding: 0 16px;
 }
 
 .label {
@@ -18,41 +11,9 @@
   text-transform: uppercase;
 }
 
-.chevron {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.chevron:hover {
-  color: var(--text-strong);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.chevronIcon {
-  width: 12px;
-  height: 12px;
-  transition: transform 140ms ease;
-}
-
-.collapsed .chevronIcon {
-  transform: rotate(-90deg);
-}
-
-.collapsed .body {
-  display: none;
-}
-
 .body {
-  padding-top: 10px;
+  max-width: 296px;
+  padding-top: 6px;
 }
 
 .weekdays {
@@ -102,7 +63,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #2d2f34;
+  background: var(--line-subtle);
   cursor: pointer;
   overflow: hidden;
 }
@@ -115,7 +76,7 @@
   width: 72%;
   height: 1px;
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--line-strong);
   transform: translate(-50%, -50%) rotate(-45deg);
   pointer-events: none;
 }

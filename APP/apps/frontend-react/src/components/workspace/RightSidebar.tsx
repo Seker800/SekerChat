@@ -1,3 +1,4 @@
+import { IconChevronDown } from '@tabler/icons-react';
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
@@ -6,10 +7,13 @@ import type { GroupResponse, UserOptionResponse } from '../../lib/groups-api';
 
 import { useWorkspaceStore } from '../../store/workspace-store';
 
-import { hasSystemPermission, getDefaultRolePermissions, type RolePermissions } from '@sekerchat/shared';
+import {
+  hasSystemPermission,
+  getDefaultRolePermissions,
+  type RolePermissions,
+} from '@sekerchat/shared';
 import { ChannelArtifacts, type ArtifactsPanelModel } from './ChannelArtifacts';
 import { ChannelMembers } from './ChannelMembers';
-import { Avatar } from '../shared/Avatar';
 import { userDisplayName } from '../../lib/users-api';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { GroupActivityCalendar } from './GroupActivityCalendar';
@@ -22,7 +26,7 @@ interface RightSidebarProps {
   group: GroupResponse;
   currentUserId: string;
   accessToken?: string;
-  isOverlay: boolean;
+  onToggle: () => void;
   isOpen: boolean;
   isArtifactDropActive?: boolean;
   onArtifactDropHandled?: () => void;
@@ -39,7 +43,6 @@ interface RightSidebarProps {
   onLeaveGroup?: () => void;
   onJoinGroup?: () => void;
   onInviteByEmail: (email: string) => void;
-  onClose: () => void;
   onShowNotice?: (tone: 'success' | 'error', text: string) => void;
   rolePermissions?: RolePermissions | null;
   currentUserRole: string;
@@ -49,7 +52,7 @@ export function RightSidebar({
   group,
   currentUserId,
   accessToken,
-  isOverlay,
+  onToggle,
   isOpen,
   isArtifactDropActive = false,
   onArtifactDropHandled,
@@ -66,7 +69,6 @@ export function RightSidebar({
   onLeaveGroup,
   onJoinGroup,
   onInviteByEmail,
-  onClose,
   onShowNotice,
   rolePermissions,
   currentUserRole,
@@ -82,45 +84,85 @@ export function RightSidebar({
     group.isMember ?? group.members.some((member) => member.userId === currentUserId);
   const canJoinAnyGroup = hasSystemPermission(rp, currentUserRole, 'join_any_group');
   const canViewAllGroups = hasSystemPermission(rp, currentUserRole, 'view_all_groups');
-  const [menuState, setMenuState] = useState<{ memberUserId: string; x: number; y: number } | null>(null);
+  const [menuState, setMenuState] = useState<{ memberUserId: string; x: number; y: number } | null>(
+    null,
+  );
   const [inviteAnchor, setInviteAnchor] = useState<{ x: number; y: number } | null>(null);
   const [pendingDmUserId, setPendingDmUserId] = useState('');
   const navigate = useNavigate();
   const setWorkspaceMode = useWorkspaceStore((store) => store.setWorkspaceMode);
   const handleCloseMenu = useCallback(() => setMenuState(null), []);
-  const activeMember = menuState ? group.members.find((m) => m.userId === menuState.memberUserId) ?? null : null;
+  const activeMember = menuState
+    ? (group.members.find((m) => m.userId === menuState.memberUserId) ?? null)
+    : null;
 
-  const mayRemoveMembers = isMember && !group.isDM && hasSystemPermission(rp, currentUserRole, 'remove_members');
+  const mayRemoveMembers =
+    isMember && !group.isDM && hasSystemPermission(rp, currentUserRole, 'remove_members');
   const mayManageRoles = hasSystemPermission(rp, currentUserRole, 'manage_user_roles');
   function canRemove(member: GroupResponse['members'][number]) {
-    return mayRemoveMembers && member.userId !== currentUserId && (member.role !== 'ADMIN' || mayManageRoles);
+    return (
+      mayRemoveMembers &&
+      member.userId !== currentUserId &&
+      (member.role !== 'ADMIN' || mayManageRoles)
+    );
   }
 
   const memberMenuItems: ContextMenuItem[] = activeMember
     ? [
-        { key: 'profile', label: t('rightSidebar.profile'), onSelect: () => onOpenMemberProfile(activeMember.userId) },
-        { key: 'mention', label: t('rightSidebar.mention'), onSelect: () => onMentionMember(activeMember.userId) },
-        ...(activeMember.userId !== currentUserId
-          ? [{ key: 'dm', label: t('rightSidebar.dm'), onSelect: () => { void startDM(activeMember.userId); } }]
-          : []),
         {
-          key: 'remove', label: t('rightSidebar.remove'), danger: true,
-          disabled: !canRemove(activeMember),
-          separatorBefore: true,
-          onSelect: () => onRequestRemoveMember(activeMember.userId),
+          key: 'profile',
+          label: t('rightSidebar.profile'),
+          onSelect: () => onOpenMemberProfile(activeMember.userId),
         },
+        {
+          key: 'mention',
+          label: t('rightSidebar.mention'),
+          onSelect: () => onMentionMember(activeMember.userId),
+        },
+        ...(activeMember.userId !== currentUserId
+          ? [
+              {
+                key: 'dm',
+                label: t('rightSidebar.dm'),
+                onSelect: () => {
+                  void startDM(activeMember.userId);
+                },
+              },
+            ]
+          : []),
+        ...(activeMember.userId === currentUserId
+          ? [
+              {
+                key: 'leave',
+                label: t('rightSidebar.leave'),
+                danger: true,
+                onSelect: () => onLeaveGroup?.(),
+              },
+            ]
+          : [
+              {
+                key: 'remove',
+                label: t('rightSidebar.remove'),
+                danger: true,
+                disabled: !canRemove(activeMember),
+                separatorBefore: true,
+                onSelect: () => onRequestRemoveMember(activeMember.userId),
+              },
+            ]),
       ]
     : [];
 
   const inviteItems: ContextMenuItem[] = isInvitableUsersLoading
     ? [{ key: 'loading', label: t('rightSidebar.loading'), disabled: true, onSelect: () => {} }]
     : invitableUsersError
-      ? [{
-          key: 'reload',
-          label: t('rightSidebar.retryLoad'),
-          hint: invitableUsersError,
-          onSelect: () => onRefreshInvitableUsers?.(),
-        }]
+      ? [
+          {
+            key: 'reload',
+            label: t('rightSidebar.retryLoad'),
+            hint: invitableUsersError,
+            onSelect: () => onRefreshInvitableUsers?.(),
+          },
+        ]
       : invitableUsers.length > 0
         ? invitableUsers.map((user) => ({
             key: `invite-${user.id}`,
@@ -128,7 +170,14 @@ export function RightSidebar({
             hint: user.email,
             onSelect: () => onInviteByEmail(user.email),
           }))
-        : [{ key: 'empty', label: t('rightSidebar.noInvitable'), disabled: true, onSelect: () => {} }];
+        : [
+            {
+              key: 'empty',
+              label: t('rightSidebar.noInvitable'),
+              disabled: true,
+              onSelect: () => {},
+            },
+          ];
 
   async function startDM(memberUserId: string) {
     try {
@@ -144,49 +193,8 @@ export function RightSidebar({
   }
 
   return (
-    <aside
-      className={`${styles.sidebar} ${isOverlay ? styles.sidebarOverlay : ''} ${isOverlay && isOpen ? styles.sidebarOverlayOpen : ''}`}
-      data-testid="members-surface"
-    >
-      {isOverlay ? (
-        <div className={styles.header}>
-          <button className={styles.closeButton} data-testid="right-sidebar-close-button" type="button" onClick={onClose}>
-            {t('common.close')}
-          </button>
-        </div>
-      ) : null}
-
-      <div ref={scrollRef} className={styles.content}>
-        {group.isDM ? (
-          (() => {
-            const partner = group.members.find((m) => m.userId !== currentUserId);
-            if (!partner) return null;
-            return (
-              <>
-                <div className={styles.dmPartnerCard}>
-                  <Avatar avatarUrl={partner.avatarUrl} name={userDisplayName(partner)} size={64} accessToken={resolvedAccessToken} />
-                  <div className={styles.dmPartnerName}>{userDisplayName(partner)}</div>
-                  <div className={styles.dmPartnerEmail}>{partner.email}</div>
-                </div>
-                <div className={styles.divider} />
-              </>
-            );
-          })()
-        ) : null}
-
-        {currentUserRole === 'SUPER_ADMIN' && !group.isDM && isMember ? (
-          <>
-            <TaskSection
-              key={JSON.stringify([group.id, currentUserId])}
-              isActive={!isOverlay || isOpen}
-              group={group}
-              accessToken={resolvedAccessToken}
-              currentUserId={currentUserId}
-            />
-            <div className={styles.divider} />
-          </>
-        ) : null}
-
+    <>
+      <div className={styles.roster} data-dm={group.isDM} data-testid="members-surface">
         {!isMember &&
         !group.isDM &&
         canJoinAnyGroup &&
@@ -194,31 +202,16 @@ export function RightSidebar({
           <button
             className={styles.joinBtn}
             type="button"
-            onClick={(e) => { e.stopPropagation(); onJoinGroup?.(); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onJoinGroup?.();
+            }}
           >
             {t('rightSidebar.join')}
           </button>
         ) : null}
 
-        <div className={styles.sectionFlat}>
-          <div className={styles.sectionHead}>
-            <span className={styles.sectionLabel}>{t('rightSidebar.members')}</span>
-            {!group.isDM && isMember && hasSystemPermission(rp, currentUserRole, 'invite_members') ? (
-              <button
-                className={styles.addBtn}
-                data-testid="invite-members-button"
-                type="button"
-                onClick={(e) => {
-                  onRequestInvitableUsers?.();
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setInviteAnchor({ x: rect.right, y: rect.bottom });
-                }}
-                title={isInvitableUsersRefreshing ? t('rightSidebar.inviteRefreshing') : t('rightSidebar.invite')}
-              >
-                {isInvitableUsersRefreshing ? '…' : '+'}
-              </button>
-            ) : null}
-          </div>
+        <div ref={scrollRef} className={styles.content} aria-label={t('rightSidebar.members')}>
           <ChannelMembers
             key={group.id}
             scrollRef={scrollRef}
@@ -233,10 +226,49 @@ export function RightSidebar({
             onRequestRemoveMember={onRequestRemoveMember}
           />
         </div>
-
-        {!group.isDM ? (
-          <>
-            <div className={styles.divider} />
+        {!group.isDM && isMember && hasSystemPermission(rp, currentUserRole, 'invite_members') ? (
+          <button
+            className={styles.addBtn}
+            data-testid="invite-members-button"
+            type="button"
+            onClick={(e) => {
+              onRequestInvitableUsers?.();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setInviteAnchor({ x: rect.right, y: rect.bottom });
+            }}
+            title={
+              isInvitableUsersRefreshing
+                ? t('rightSidebar.inviteRefreshing')
+                : t('rightSidebar.invite')
+            }
+          >
+            {isInvitableUsersRefreshing ? '…' : '+'}
+          </button>
+        ) : null}
+      </div>
+      {!group.isDM ? (
+        <>
+          <button
+            className={styles.overviewToggle}
+            data-testid="open-info-sidebar-button"
+            type="button"
+            aria-expanded={isOpen}
+            aria-controls="channel-overview"
+            onClick={onToggle}
+          >
+            {t(isOpen ? 'rightSidebar.collapseOverview' : 'rightSidebar.overview')}
+            <IconChevronDown size={14} aria-hidden />
+          </button>
+          <div className={styles.overview} id="channel-overview" hidden={!isOpen}>
+            {currentUserRole === 'SUPER_ADMIN' && isMember ? (
+              <TaskSection
+                key={JSON.stringify([group.id, currentUserId])}
+                isActive={isOpen}
+                group={group}
+                accessToken={resolvedAccessToken}
+                currentUserId={currentUserId}
+              />
+            ) : null}
 
             <ChannelArtifacts
               groupId={group.id}
@@ -248,19 +280,15 @@ export function RightSidebar({
               onArtifactDropHandled={onArtifactDropHandled}
             />
             {isMember || canViewAllGroups ? (
-              <>
-                <div className={styles.divider} />
-                <GroupActivityCalendar
-                  groupId={group.id}
-                  accessToken={resolvedAccessToken}
-                  isActive={!isOverlay || isOpen}
-                />
-              </>
+              <GroupActivityCalendar
+                groupId={group.id}
+                accessToken={resolvedAccessToken}
+                isActive={isOpen}
+              />
             ) : null}
-          </>
-        ) : null}
-      </div>
-
+          </div>
+        </>
+      ) : null}
       <ContextMenu
         items={memberMenuItems}
         position={menuState ? { x: menuState.x, y: menuState.y } : null}
@@ -271,6 +299,6 @@ export function RightSidebar({
         position={inviteAnchor}
         onClose={() => setInviteAnchor(null)}
       />
-    </aside>
+    </>
   );
 }

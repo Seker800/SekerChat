@@ -157,6 +157,9 @@ test('super admins can add, complete, reopen and delete notes', async ({ page })
     await route.fulfill({ json: note });
   });
   await page.goto('/groups/group-1');
+  await page.getByTestId('open-info-sidebar-button').click();
+  await expect(page.getByTestId('group-activity')).toBeVisible();
+  await expect(page.getByTestId('artifact-drop-zone')).toBeVisible();
   await page.getByTitle('添加备注').click();
   const input = page.getByPlaceholder('添加备注...');
   await input.fill('下次检查服务器空间');

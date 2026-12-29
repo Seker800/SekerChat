@@ -284,7 +284,7 @@ test.describe('review web smoke', () => {
     const subscriptionGridColumns = await page
       .getByTestId('groups-workspace')
       .evaluate((workspace) => getComputedStyle(workspace).gridTemplateColumns.split(' ').length);
-    expect(subscriptionGridColumns).toBe(3);
+    expect(subscriptionGridColumns).toBe(2);
     await expect(page.getByRole('button', { name: '全部' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '未读' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '下载', exact: true })).toHaveCount(0);
@@ -915,7 +915,7 @@ test.describe('review web smoke', () => {
     const attendanceGridColumns = await page
       .getByTestId('groups-workspace')
       .evaluate((workspace) => getComputedStyle(workspace).gridTemplateColumns.split(' ').length);
-    expect(attendanceGridColumns).toBe(3);
+    expect(attendanceGridColumns).toBe(2);
     const timelineTrack = page.getByTestId('today-online-timeline-track');
     const timelineConnector = page.getByTestId('timeline-checkin-checkout-connection');
     const checkInBubble = page.getByTestId('timeline-checkin-marker').getByText('签到');

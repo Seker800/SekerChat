@@ -202,11 +202,14 @@ export function MessageList({
     messageId: string | null;
     padding: number;
   } | null>(null);
+  const estimatedRowHeight = 80;
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => streamRef.current,
     getItemKey,
-    estimateSize: () => 80,
+    estimateSize: () => estimatedRowHeight,
+    // Mount the latest rows before the scroll anchor measures the actual bottom.
+    initialOffset: () => rows.length * estimatedRowHeight,
     overscan: 8,
     scrollPaddingStart: restoration?.padding ?? 0,
     enabled: virtualized,

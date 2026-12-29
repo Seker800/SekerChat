@@ -80,7 +80,7 @@ function renderSidebar(overrides: Partial<React.ComponentProps<typeof RightSideb
           group={baseGroup}
           currentUserId="user-1"
           accessToken="token"
-          isOverlay={false}
+          onToggle={() => undefined}
           isOpen
           artifacts={{
             items: [],
@@ -103,7 +103,6 @@ function renderSidebar(overrides: Partial<React.ComponentProps<typeof RightSideb
           onMentionMember={() => undefined}
           onRequestRemoveMember={() => undefined}
           onInviteByEmail={() => undefined}
-          onClose={() => undefined}
           currentUserRole="ADMIN"
           {...overrides}
         />

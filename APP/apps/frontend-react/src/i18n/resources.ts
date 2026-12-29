@@ -120,6 +120,7 @@ export const resources = {
         },
       },
       serverRail: {
+        title: '服务器', dark: '切换深色外观', light: '切换浅色外观',
         create: '新建 Server',
         createMenu: '新建 server',
         openSettings: '打开 server 设置',
@@ -202,6 +203,7 @@ export const resources = {
         receiptEveryoneRead: '所有人都已读',
       },
       rightSidebar: {
+        overview: '频道概览', collapseOverview: '收起概览',
         you: '你',
         profile: '查看资料',
         mention: '@ 提及',
@@ -247,8 +249,6 @@ export const resources = {
         activityOlderCollapse: '收起更早的 {{count}} 个月',
         activityDayAria: '{{date}}，{{count}} 条消息',
         activityTooltip: '{{date}} · {{count}} 条消息',
-        activityShow: '展开活跃度',
-        activityHide: '折叠活跃度',
       },
     },
   },
@@ -374,6 +374,7 @@ export const resources = {
         },
       },
       serverRail: {
+        title: 'Servers', dark: 'Use dark appearance', light: 'Use light appearance',
         create: 'Create server',
         createMenu: 'Create server',
         openSettings: 'Open server settings',
@@ -459,6 +460,7 @@ export const resources = {
         receiptEveryoneRead: 'Everyone has read this',
       },
       rightSidebar: {
+        overview: 'Overview', collapseOverview: 'Hide overview',
         you: 'You',
         profile: 'View profile',
         mention: '@ Mention',
@@ -504,8 +506,6 @@ export const resources = {
         activityOlderCollapse: 'Hide {{count}} earlier months',
         activityDayAria: '{{date}}, {{count}} messages',
         activityTooltip: '{{date}} · {{count}} messages',
-        activityShow: 'Show activity',
-        activityHide: 'Hide activity',
       },
     },
   },
