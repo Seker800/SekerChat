@@ -7,6 +7,7 @@ import {
   type MessageTimeline,
 } from '../../lib/message-timeline';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { mapWithConcurrency } from '../../lib/async-pool';
 import { useWorkspaceStore } from '../../store/workspace-store';
 import {
   createMessage,
@@ -313,10 +314,8 @@ export function useComposer({
 
       updatePendingUploadsForGroup(targetGroupId, (prev) => [...prev, ...entries]);
 
-      for (let i = 0; i < entries.length; i += 3) {
-        const batch = entries.slice(i, i + 3).map((entry) => runUploadEntry(targetGroupId, entry));
-        await Promise.all(batch);
-      }
+      // Match the per-user limit for initiating and finalizing uploads.
+      await mapWithConcurrency(entries, 2, (entry) => runUploadEntry(targetGroupId, entry));
     },
     [
       replyToMessageId,

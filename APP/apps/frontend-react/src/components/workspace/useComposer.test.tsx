@@ -69,6 +69,28 @@ describe('useComposer pending uploads', () => {
     expect(renders).toBe(before);
   });
 
+  it('limits a mixed upload batch to two concurrent files', async () => {
+    const { result } = renderHook(() => useComposer({
+      accessToken: 'token', selectedGroupId: 'group-1', messages: [], channelName: 'General',
+      currentUser: { id: 'user', email: 'user@example.com', displayName: 'User', avatarUrl: null },
+      onError: vi.fn(), refetchMessages: vi.fn(),
+    }), { wrapper: createWrapper() });
+    const files = ['png', 'psd', 'pdf', 'docx', 'xlsx', 'zip'].map(ext => new File(['sample'], 'sample.' + ext));
+    let active = 0;
+    let peak = 0;
+    uploadFileViaMultipartMock.mockImplementation(async (_token, _kind, _group, file: File) => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return { finalized: { kind: 'CHAT_ATTACHMENT', file: { id: file.name, kindLabel: 'file' } } };
+    });
+    createMessageMock.mockImplementation(async (_token, _group, body) => ({ id: body.attachment.fileId }));
+    await act(async () => { result.current.composer.onPickAttachments(files); });
+    await waitFor(() => expect(createMessageMock).toHaveBeenCalledTimes(files.length));
+    expect(peak).toBe(2);
+    expect(result.current.pendingUploads).toHaveLength(0);
+  });
+
   it('retries message creation using the completed file without uploading again', async () => {
     uploadFileViaMultipartMock.mockResolvedValue({ finalized: { kind: 'CHAT_ATTACHMENT', file: { id: 'completed-file', kindLabel: 'file' } } });
     createMessageMock.mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce({ id: 'message' });
