@@ -339,55 +339,40 @@ export const MessageItem = memo(function MessageItem({
               <div className={styles.revoked}>{t('messages.revoked')}</div>
             ) : (
               <>
-                {replyTo ? (
-                  replyAttachment && showAsFile(replyAttachment) ? (
-                    <div className={styles.reply}>
-                      <button
-                        className={styles.replyJump}
-                        type="button"
-                        onClick={() => onJumpToMessage?.(replyTo.id)}
-                      >
-                        <span className={styles.replyLabel}>
-                          {t('messages.replyTo', { name: userDisplayName(replyTo.sender) })}
-                        </span>
-                        {replyTo.textPreview ? (
-                          <span className={styles.replyPreview}>{replyTo.textPreview}</span>
-                        ) : null}
-                      </button>
-                      {fileCard(replyAttachment, true)}
-                    </div>
-                  ) : (
-                    <div className={styles.reply}>
-                      <button
-                        className={styles.replyJump}
-                        type="button"
-                        onClick={() => onJumpToMessage?.(replyTo.id)}
-                      >
-                        <span className={styles.replyLabel}>
-                          {t('messages.replyTo', { name: userDisplayName(replyTo.sender) })}
-                        </span>
-                        {replyTo.textPreview ? (
-                          <span className={styles.replyPreview}>{replyTo.textPreview}</span>
-                        ) : null}
-                      </button>
-                      {replyAttachment?.kind === 'image' ? (
-                        <span className={styles.replyPreview} style={{ whiteSpace: 'normal' }}>
-                          <ProtectedImageAttachment
-                            accessToken={accessToken}
-                            viewerId={currentUserId}
-                            {...imageSources(replyAttachment)}
-                            thumbnailStatus={replyAttachment.thumbnailStatus}
-                            thumbnailError={replyAttachment.thumbnailError}
-                            alt={replyAttachment.originalName}
-                            imageWidth={replyAttachment.width}
-                            imageHeight={replyAttachment.height}
-                            onPreview={onPreviewImage}
-                          />
-                        </span>
-                      ) : null}
-                    </div>
-                  )
-                ) : null}
+                {replyTo && (
+                  <div className={styles.reply} data-testid="message-quote">
+                    <button
+                      className={styles.replyJump}
+                      type="button"
+                      onClick={() => onJumpToMessage?.(replyTo.id)}
+                    >
+                      <IconArrowBackUp size={16} aria-hidden />
+                      <span className={styles.replyLabel}>
+                        {t('messages.replyTo', { name: userDisplayName(replyTo.sender) })}
+                      </span>
+                      {replyTo.textPreview && (
+                        <span className={styles.replyPreview}>{replyTo.textPreview}</span>
+                      )}
+                    </button>
+                    {replyAttachment && (showAsFile(replyAttachment) ? (
+                      fileCard(replyAttachment, true)
+                    ) : (
+                      <div className={styles.replyThumb}>
+                        <ProtectedImageAttachment
+                          accessToken={accessToken}
+                          viewerId={currentUserId}
+                          {...imageSources(replyAttachment)}
+                          thumbnailStatus={replyAttachment.thumbnailStatus}
+                          thumbnailError={replyAttachment.thumbnailError}
+                          alt={replyAttachment.originalName}
+                          imageWidth={replyAttachment.width}
+                          imageHeight={replyAttachment.height}
+                          onPreview={onPreviewImage}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {isEditing ? (
                   <MessageEditor

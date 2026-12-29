@@ -6,42 +6,58 @@
 }
 
 .reply {
-  display: flex;
+  position: relative;
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  border-radius: 10px 10px 0 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: var(--ws-panel);
-  color: var(--text-muted);
+  gap: 9px;
+  margin: 0 6px 0 14px;
+  padding: 10px 0 8px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ws-link);
 }
 
 .bannerCopy {
-  min-width: 0;
   display: grid;
   gap: 2px;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--text-muted);
 }
 
 .bannerCopy strong {
-  color: var(--text-strong);
-  font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--ws-link);
 }
 
-.bannerCopy span {
+.bannerCopy > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
 }
 
-.bannerThumb {
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
-  object-fit: cover;
-  flex-shrink: 0;
+.bannerCopy svg {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+.cancelReply {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--line-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.cancelReply:hover {
+  background: var(--line-strong);
+  color: var(--text-strong);
 }
 
 .bannerButton {
@@ -62,7 +78,7 @@
   position: relative;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
   min-height: 42px;
   padding-right: 6px;
 }
@@ -209,10 +225,6 @@
     padding-left: 10px;
     padding-right: 10px;
   }
-
-  .inputRow {
-    gap: 12px;
-  }
 }
 
 @media (max-width: 880px) {
@@ -223,8 +235,14 @@
 
   .inputRow {
     grid-template-columns: 20px 20px minmax(0, 1fr) auto;
-    gap: 6px;
+    column-gap: 6px;
     min-height: 40px;
+  }
+
+  .reply {
+    grid-column: 3 / -1;
+    margin-left: 10px;
+    gap: 6px;
   }
 
   .inputRow::before {
@@ -313,7 +331,6 @@
 }
 
 @media (max-width: 640px) {
-  .reply,
   .attachment {
     align-items: flex-start;
   }

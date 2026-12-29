@@ -1,4 +1,4 @@
-import { IconArrowUp, IconPaperclip, IconPhoto, IconPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconX, IconArrowUp, IconPaperclip, IconPhoto, IconPlus } from '@tabler/icons-react';
 import { useLayoutEffect, useRef, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { useStore } from 'zustand';
 import type { StoreApi } from 'zustand/vanilla';
@@ -158,6 +158,11 @@ function ComposerView({
     ? 'application/*,text/*,.zip,.rar,.7z,.csv,.json,.xml,.md'
     : '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.txt,.md,.csv,.json,.xml,.apk,.ipa,.psd,.ai,.sketch';
   const fileInputMultiple = !isEdgeAndroid;
+  const replyId = replyTarget?.id;
+
+  useLayoutEffect(() => {
+    if (replyId) textareaRef.current?.focus({ preventScroll: true });
+  }, [replyId]);
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -186,26 +191,6 @@ function ComposerView({
 
   return (
     <div className={styles.composer} data-testid="workspace-composer-panel">
-      {replyTarget ? (
-        <div className={styles.reply} data-testid="reply-banner">
-          <div className={styles.bannerCopy}>
-            <strong>{t('composer.replying')}</strong>
-            <span>
-              {t('composer.replyingTo', {
-                name: replyTarget.sender.displayName || replyTarget.sender.email,
-              })}
-              {replyTarget.attachment
-                ? replyTarget.attachment.kind === 'image'
-                  ? ` · 🖼 ${replyTarget.attachment.originalName}`
-                  : ` · 📎 ${replyTarget.attachment.originalName}`
-                : ''}
-            </span>
-          </div>
-          <button className={styles.bannerButton} type="button" onClick={onClearReply}>
-            {t('common.close')}
-          </button>
-        </div>
-      ) : null}
       {pasteBatch ? (
         <div
           className={styles.pasteStatus}
@@ -264,6 +249,28 @@ function ComposerView({
           }}
         />
         <div className={styles.inputRow}>
+          {replyTarget && (
+            <div className={styles.reply} data-testid="reply-banner">
+              <IconArrowBackUp size={18} aria-hidden />
+              <div className={styles.bannerCopy}>
+                <strong>{t('composer.replyingTo', {
+                  name: replyTarget.sender.displayName || replyTarget.sender.email,
+                })}</strong>
+                <span>
+                  {replyTarget.attachment && (
+                    replyTarget.attachment.kind === 'image'
+                      ? <IconPhoto size={14} aria-hidden />
+                      : <IconPaperclip size={14} aria-hidden />
+                  )}
+                  {replyTarget.text?.trim() || replyTarget.attachment?.originalName}
+                </span>
+              </div>
+              <button className={styles.cancelReply} type="button" aria-label={t('common.close')}
+                onClick={() => { onClearReply(); textareaRef.current?.focus(); }}>
+                <IconX size={14} stroke={2.4} aria-hidden />
+              </button>
+            </div>
+          )}
           <label
             className={styles.attachButton}
             htmlFor={mediaInputId}
