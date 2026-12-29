@@ -3,7 +3,7 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
-  background: var(--bg-sidebar);
+  background: transparent;
   overflow: hidden;
 }
 
@@ -11,7 +11,7 @@
 .headerActions {
   display: flex;
   align-items: center;
-  padding: 8px 16px 0;
+  padding: 8px 14px 0;
 }
 .headerActions:not(:has(button:not([hidden]))) { padding: 0; }
 .headerActions .closeButton { margin-left: auto; }
@@ -19,7 +19,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--text-muted);
+  color: var(--ws-link);
   background: transparent;
   border: 0;
   padding: 6px 8px;
@@ -43,7 +43,7 @@
 }
 
 .section {
-  padding: 12px 8px 10px;
+  padding: 6px 10px 10px;
   overflow-y: auto;
   overflow-x: hidden;
   min-height: 0;
@@ -59,7 +59,7 @@
 
 .groupList {
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 
 .disclosure {
@@ -101,9 +101,21 @@
 }
 
 .groupRow:has(> .currentThreadMeta) {
-  padding: 10px 13px;
-  border-radius: 12px;
+  padding: 9px 12px;
+  border-radius: 14px;
 }
+.groupRow:has(.groupMetaTime:only-child):not(:has(> .unreadBadge)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.currentThreadMeta:has(.groupMetaTime:only-child) {
+  margin-top: 0;
+}
+
 .groupRow:hover {
   background: var(--bg-channel-hover);
 }
@@ -287,7 +299,11 @@
   right: 12px;
 }
 .groupRow:has(> .unreadBadge) .groupRowHeader { padding-right: 38px; }
-.groupRow .groupName { font-size: 14px; font-weight: 600; }
+.groupRow .groupName {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-strong);
+}
 .groupRow > .currentThreadMeta:empty { display: none; }
 .groupRow .statusBadge { font-size: 12px; }
 
@@ -323,9 +339,8 @@
   position: relative;
   display: grid;
   gap: 8px;
-  padding: 10px;
+  padding: 12px 16px;
   background: var(--bg-user-panel);
-  border-top: 1px solid var(--line-subtle);
   flex-shrink: 0;
 }
 
@@ -487,7 +502,7 @@
 
 .userPanelEmail {
   font-size: 11px;
-  color: var(--text-soft);
+  color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

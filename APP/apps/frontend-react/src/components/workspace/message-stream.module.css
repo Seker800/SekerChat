@@ -41,8 +41,8 @@
   position: relative;
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
-  gap: 12px;
-  padding: 6px 28px;
+  gap: 10px;
+  padding: 6px 24px;
   min-height: var(--message-row-min-height);
   align-items: start;
   transition: background 160ms ease;
@@ -137,7 +137,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-muted);
 }
 
@@ -147,7 +147,7 @@
 
 .time {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -213,8 +213,8 @@
 
 .content {
   background: var(--ws-bubble);
-  border-radius: 17px;
-  padding: 10px 15px;
+  border-radius: 19px;
+  padding: 8px 14px;
   width: fit-content;
   max-width: min(100%, 720px);
   color: var(--text-strong);

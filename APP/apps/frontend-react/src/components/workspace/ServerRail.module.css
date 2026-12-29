@@ -2,8 +2,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 3px 12px 10px;
-  border-bottom: 1px solid var(--line-subtle);
+  padding: 0 10px 6px;
 }
 .railMain {
   display: grid;
@@ -23,7 +22,7 @@
   font-weight: 600;
   background: var(--ws-card);
   border: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   cursor: pointer;
   text-align: left;
 }
@@ -32,15 +31,16 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: 32px 1fr;
   align-items: center;
-  gap: 6px;
-  padding: 10px 13px;
+  gap: 5px;
+  padding: 9px 12px;
+  box-shadow: var(--ws-raised-edge);
 }
 .home > svg {
   width: 32px;
   height: 32px;
   padding: 6px;
   border-radius: 50%;
-  background: #5266ec;
+  background: #0875df;
   color: white;
 }
 .title {
@@ -69,7 +69,7 @@
 .railMain > button:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .actionsToggle {
   position: absolute;
-  top: 10px;
+  top: 14px;
   right: 54px;
   width: 30px;
   height: 30px;
@@ -89,7 +89,7 @@
 .managementPanel {
   composes: popover from "./WorkspaceAppearance.module.css";
   position: absolute;
-  top: 46px;
+  top: 50px;
   right: 15px;
   z-index: 5;
   width: min(284px, calc(100% - 30px));
@@ -116,7 +116,7 @@
   padding: 7px 10px;
   min-height: 38px;
   font-weight: 500;
-  border-radius: 9px;
+  border-radius: 14px;
   background: transparent;
 }
 .managementPanel .title { align-self: center; flex: 1; }

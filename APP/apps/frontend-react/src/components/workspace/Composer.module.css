@@ -1,7 +1,7 @@
 .composer {
   display: grid;
   gap: 6px;
-  padding: 10px 22px 18px;
+  padding: 12px 24px 20px;
   background: var(--bg-main);
 }
 
@@ -70,7 +70,8 @@
   content: '';
   position: absolute;
   inset: 0 0 0 48px;
-  background: var(--bg-main);
+  background: var(--bg-input);
+  box-shadow: var(--ws-raised-edge);
   border: 1px solid var(--line-strong);
   border-radius: 22px;
   pointer-events: none;
@@ -84,6 +85,8 @@
 .attachButton {
   width: 36px;
   height: 36px;
+  border: 0;
+  box-shadow: var(--ws-raised-edge);
   border-radius: 50%;
   padding: 0;
   background: var(--ws-control);

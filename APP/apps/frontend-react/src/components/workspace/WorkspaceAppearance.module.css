@@ -1,31 +1,33 @@
 /* Portals share the workspace palette without changing the surrounding application. */
 .surface, .floating {
   color-scheme: dark;
-  --bg-avatar: #515460;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, sans-serif;
+  --ws-raised-edge: inset 0 1px 0 rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 8%);
+  --bg-avatar: #595961;
   --bg-elevated: var(--ws-panel);
-  --ws-control: #1e1f23;
-  --ws-avatar: #677086;
+  --ws-control: #303033;
+  --ws-avatar: #636779;
   --bg-surface: var(--bg-main);
   --text-primary: var(--text-strong);
-  --bg-main: #242529;
-  --bg-sidebar: #1d1e21;
-  --bg-input: #2b2c30;
-  --bg-channel-active: #3c3f47;
-  --bg-channel-hover: #34353c;
-  --bg-subtle: #303136;
-  --bg-user-panel: var(--bg-sidebar);
+  --bg-main: #161617;
+  --bg-sidebar: #262628;
+  --bg-input: #252527;
+  --bg-channel-active: #49494d;
+  --bg-channel-hover: #39393c;
+  --bg-subtle: #303033;
+  --bg-user-panel: transparent;
   --bg-hover: var(--bg-channel-hover);
-  --text-strong: #f1f1f4;
-  --text-soft: #dee0e6;
-  --text-muted: #bfc0c8;
-  --text-dim: #acadb5;
-  --ws-card: #2c2d31;
-  --ws-server-selection: #344762;
-  --ws-bubble: #37383d;
-  --ws-own: #1961be;
-  --ws-link: #96c7ff;
-  --ws-panel: #2d2e33;
-  --accent: #286acc;
+  --text-strong: #f5f5f7;
+  --text-soft: #e3e3e7;
+  --text-muted: #c2c2ca;
+  --text-dim: #a4a4ae;
+  --ws-card: #37373a;
+  --ws-server-selection: #066bd4;
+  --ws-bubble: #303033;
+  --ws-own: #076acb;
+  --ws-link: #73baff;
+  --ws-panel: #303032;
+  --accent: #0871d8;
   --line-subtle: #ffffff17;
   --line-strong: #ffffff2a;
   color: var(--text-strong);
@@ -33,6 +35,7 @@
 [data-theme='light'] > .surface,
 :global(body:has([data-theme='light'])) .floating {
   color-scheme: light;
+  --ws-raised-edge: inset 0 1px 0 white, 0 2px 8px rgb(0 0 0 / 6%);
   --bg-main: #fff;
   --bg-avatar: #d4deef;
   --ws-control: #f0f1f4;
@@ -66,7 +69,6 @@
   --border-subtle: var(--line-subtle);
   --sheet-group: color-mix(in srgb, var(--text-strong) 6%, var(--ws-panel));
   --sheet-danger: #ff7973;
-  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, sans-serif;
 }
 :global(body:has([data-theme='light'])) .floating {
   --sheet-danger: #be2a28;
@@ -82,8 +84,14 @@
   composes: floating;
   background: var(--ws-panel);
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  box-shadow: 0 10px 32px rgb(0 0 0 / 25%);
+  border-radius: 20px;
+  box-shadow: var(--ws-raised-edge), 0 16px 44px rgb(0 0 0 / 26%);
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .popover {
+    background: color-mix(in srgb, var(--ws-panel) 86%, transparent);
+    backdrop-filter: blur(28px) saturate(145%);
+  }
 }
 
 .closeControl {

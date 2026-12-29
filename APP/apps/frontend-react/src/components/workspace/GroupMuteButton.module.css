@@ -1,6 +1,13 @@
 .button {
   composes: tool from "./ChannelTool.module.css";
 }
+.button > svg {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--ws-control);
+}
 .button:disabled {
   opacity: 0.6;
   cursor: wait;
