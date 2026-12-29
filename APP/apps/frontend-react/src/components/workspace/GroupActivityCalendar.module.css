@@ -2,6 +2,13 @@
   padding: 0 16px;
 }
 
+.heading {
+  min-height: 22px;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
 .label {
   margin: 0;
   font-size: 14px;
@@ -13,7 +20,8 @@
 
 .body {
   min-width: 0;
-  padding-top: 6px;
+  padding-top: 7px;
+  container-type: inline-size;
 }
 
 .weekdays {
@@ -32,26 +40,33 @@
 
 .months {
   display: flex;
-  gap: 18px;
+  gap: 14px;
   overflow-x: auto;
   align-items: start;
-  scroll-snap-type: x proximity;
+  scroll-snap-type: x mandatory;
   scrollbar-width: thin;
-  padding: 2px 2px 5px;
+  padding: 2px 0 4px;
 }
 
 .month {
   display: grid;
-  flex: 1 0 112px;
-  max-width: 182px;
+  flex: 0 0 calc((100% - 28px) / 3);
   gap: 3px;
   scroll-snap-align: start;
 }
 
+@container (max-width: 353px) {
+  .month { flex-basis: calc((100% - 14px) / 2); }
+}
+@container (max-width: 231px) {
+  .month { flex-basis: 100%; }
+}
+.month:only-child { max-width: 182px; }
 .monthLabel {
   color: var(--text-dim);
-  font-size: 10px;
-  line-height: 1.2;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .grid {
@@ -100,35 +115,49 @@
 }
 
 .level1 {
-  background: #0e4429;
+  background: color-mix(in srgb, #40c5a0 30%, var(--ws-panel));
 }
 
 .level2 {
-  background: #006d32;
+  background: color-mix(in srgb, #27b691 60%, var(--ws-panel));
 }
 
 .level3 {
-  background: #26a641;
+  background: #27b691;
 }
 
 .level4 {
-  background: #39d353;
+  background: #58e6b5;
 }
 
 .today {
-  box-shadow: 0 0 0 1px rgba(242, 243, 245, 0.7);
+  box-shadow: inset 0 0 0 1px var(--text-strong);
 }
 
+.step {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  background: var(--bg-hover);
+  color: var(--text-soft);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.step:disabled { opacity: .4; cursor: default; }
 .actions {
   display: flex;
-  padding-top: 9px;
+  gap: 5px;
+  align-items: center;
 }
 
 .actionButton {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--text-dim);
+  color: var(--ws-link);
   cursor: pointer;
   font-size: 11px;
 }
@@ -157,15 +186,11 @@
 }
 
 .tooltip {
+  composes: popover from "./WorkspaceAppearance.module.css";
   position: fixed;
   z-index: 1000;
   max-width: 220px;
   padding: 6px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
-  background: #111214;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  color: var(--text-soft);
   font-size: 11px;
   line-height: 1.5;
   pointer-events: none;

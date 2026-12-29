@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -114,6 +115,31 @@ export function GroupActivityCalendar({
   const visible = olderOpen ? months : recentMonths;
   const olderCount = olderMonths.length;
   const monthsRef = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ first: true, last: true });
+  useEffect(() => {
+    const row = monthsRef.current;
+    if (!row || !isActive) return;
+    const updateEdges = () => {
+      setEdges({
+        first: row.scrollLeft < 1,
+        last: row.scrollLeft + row.clientWidth >= row.scrollWidth - 1,
+      });
+    };
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateEdges) : null;
+    observer?.observe(row);
+    row.addEventListener('scroll', updateEdges);
+    updateEdges();
+    return () => {
+      observer?.disconnect();
+      row.removeEventListener('scroll', updateEdges);
+    };
+  }, [isActive, visible.length, groupId]);
+  const stepMonth = (direction: number) => {
+    const row = monthsRef.current;
+    if (!row || row.children.length < 2) return;
+    const step = row.children[1].getBoundingClientRect().left - row.children[0].getBoundingClientRect().left;
+    row.scrollBy({ left: step * direction, behavior: 'smooth' });
+  };
   useEffect(() => {
     const row = monthsRef.current;
     if (isActive && row) row.scrollLeft = olderOpen ? 0 : row.scrollWidth;
@@ -205,7 +231,34 @@ export function GroupActivityCalendar({
 
   return (
     <section className={styles.section} data-testid="group-activity">
-      <h3 className={styles.label}>{t('rightSidebar.activity')}</h3>
+      <div className={styles.heading}>
+        <h3 className={styles.label}>{t('rightSidebar.activity')}</h3>
+        <div className={styles.actions}>
+          {olderCount > 0 && (
+            <button
+              className={styles.actionButton}
+              type="button"
+              onClick={() => setOlderOpen((value) => !value)}
+            >
+              {olderOpen
+                ? t('rightSidebar.activityOlderCollapse', { count: olderCount })
+                : t('rightSidebar.activityOlder', { count: olderCount })}
+            </button>
+          )}
+          {(!edges.first || !edges.last) && (
+            <>
+              <button type="button" className={styles.step} disabled={edges.first}
+                aria-label={t('rightSidebar.previousMonth')} onClick={() => stepMonth(-1)}>
+                <IconChevronLeft size={15} aria-hidden />
+              </button>
+              <button type="button" className={styles.step} disabled={edges.last}
+                aria-label={t('rightSidebar.nextMonth')} onClick={() => stepMonth(1)}>
+                <IconChevronRight size={15} aria-hidden />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
       <div className={styles.body}>
         {activityQuery.isError ? (
           <div className={styles.status}>
@@ -225,19 +278,6 @@ export function GroupActivityCalendar({
             <div ref={monthsRef} className={styles.months}>
               {visible.map((monthInfo, index) => renderMonth(monthInfo, visible[index - 1]))}
             </div>
-            {olderCount > 0 ? (
-              <div className={styles.actions}>
-                <button
-                  className={styles.actionButton}
-                  type="button"
-                  onClick={() => setOlderOpen((value) => !value)}
-                >
-                  {olderOpen
-                    ? t('rightSidebar.activityOlderCollapse', { count: olderCount })
-                    : t('rightSidebar.activityOlder', { count: olderCount })}
-                </button>
-              </div>
-            ) : null}
           </>
         )}
       </div>

@@ -175,7 +175,6 @@ export function WorkspaceDialogs({
       {channelDialog.isOpen ? (
         <DialogFrame
           title={`频道设置 · ${group?.name ?? ''}`}
-          description="所有设置独立保存，修改后点击对应的保存按钮。"
           onClose={channelDialog.onClose}
           testId="channel-settings-dialog"
         >
@@ -523,9 +522,6 @@ export function WorkspaceDialogs({
                 </span>
               </div>
 
-              <button className={styles.logoutLink} type="button" onClick={onLogout}>
-                {t('common.logout')}
-              </button>
             </section>
 
             <section className={styles.languageSection}>
@@ -541,11 +537,9 @@ export function WorkspaceDialogs({
               </label>
             </section>
 
-            <section className={styles.passwordSection} aria-labelledby="change-password-title">
-              <div>
-                <h4 id="change-password-title">{t('account.passwordTitle')}</h4>
-                <p>{t('account.passwordDescription')}</p>
-              </div>
+            <details className={styles.passwordSection}>
+              <summary>{t('account.passwordTitle')}</summary>
+              <p>{t('account.passwordDescription')}</p>
               <form
                 className={styles.passwordForm}
                 onSubmit={(event) => {
@@ -605,7 +599,7 @@ export function WorkspaceDialogs({
                   </p>
                 ) : null}
               </form>
-            </section>
+            </details>
 
             <section className={styles.compactActivity} aria-label={t('account.activityTitle')}>
               <div className={styles.compactActivityTitle}>{t('account.activityTitle')}</div>
@@ -649,6 +643,9 @@ export function WorkspaceDialogs({
                 </dl>
               )}
             </section>
+            <button className={styles.logoutLink} type="button" onClick={onLogout}>
+              {t('common.logout')}
+            </button>
           </div>
         </DialogFrame>
       ) : null}

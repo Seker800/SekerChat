@@ -10,13 +10,9 @@
 }
 
 .dialog {
+  composes: sheet from "./WorkspaceAppearance.module.css";
   width: min(570px, 100%);
   overflow: hidden;
-  border: 1px solid var(--border, #303744);
-  border-radius: 14px;
-  color: var(--text-primary, #f5f7fb);
-  background: var(--surface-raised, #191e27);
-  box-shadow: 0 22px 64px rgb(0 0 0 / 40%);
 }
 
 .footer {
@@ -76,7 +72,6 @@
   font-size: 11px;
 }
 
-.closeButton,
 .iconButton,
 .shareToggle,
 .primaryButton {
@@ -87,19 +82,10 @@
 }
 
 .closeButton {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  color: var(--text-secondary, #9fa8b8);
-  background: transparent;
+  composes: closeControl from "./WorkspaceAppearance.module.css";
 }
 
-.closeButton:hover,
-.closeButton:focus-visible {
-  color: var(--text-primary, #f5f7fb);
-  background: rgb(255 255 255 / 6%);
-}
+
 
 .headerMeta {
   display: flex;
@@ -327,13 +313,13 @@
   min-width: 96px;
   padding: 7px 14px;
   color: white;
-  background: #5360df;
+  background: var(--accent);
   font-weight: 620;
 }
 
 .primaryButton:hover,
 .primaryButton:focus-visible {
-  background: #626fea;
+  background: var(--ws-own);
 }
 
 .closeButton:disabled,

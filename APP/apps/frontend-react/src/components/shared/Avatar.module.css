@@ -21,24 +21,22 @@
   flex-shrink: 0;
 }
 
-.onlineDot {
+.onlineDot, .dndDot {
   position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 10px;
-  height: 10px;
-  background: #22c55e;
-  border: 2px solid var(--bg-surface);
+  box-sizing: border-box;
+  top: -2px;
+  right: -2px;
+  width: clamp(12px, 41%, 18px);
+  aspect-ratio: 1;
+  background: #34cd78;
+  border: 2px solid var(--bg-surface, var(--bg-main));
   border-radius: 50%;
 }
-
-.dndDot {
+.dndDot { background: #f0ad3d; }
+.dndDot::after {
+  content: '';
   position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 10px;
-  height: 10px;
-  background: #eab308;
-  border: 2px solid var(--bg-surface);
-  border-radius: 50%;
+  inset: 42% 15%;
+  border-radius: 2px;
+  background: #382614;
 }

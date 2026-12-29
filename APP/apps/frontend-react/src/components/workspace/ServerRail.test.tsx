@@ -65,6 +65,14 @@ function renderServerRail({
 }
 
 describe('ServerRail', () => {
+  it('does not substitute a channel count for zero unread messages', () => {
+    renderServerRail();
+    const server = screen.getByTestId('server-rail-category');
+    expect(server.querySelector('[data-unread]')).toBeNull();
+    expect(server).not.toHaveTextContent('1');
+    expect(server).toHaveAttribute('title', '研发 · 0 条未读');
+  });
+
   it('reveals the create-server action from the collapsed section even without archives', () => {
     const onOpenCreateServer = vi.fn();
     renderServerRail({ onOpenCreateServer });
@@ -107,7 +115,8 @@ describe('ServerRail', () => {
       onSelect,
     });
 
-    fireEvent.click(screen.getByTestId('server-archive-toggle'));
+    fireEvent.click(screen.getByTestId('server-management-toggle'));
+    expect(screen.getByRole('button', { name: '新建 Server' })).toBeVisible();
     fireEvent.click(screen.getByTitle('旧项目 · 已归档'));
 
     expect(onSelect).toHaveBeenCalledWith('server-archived');
@@ -155,7 +164,7 @@ describe('ServerRail', () => {
     };
     renderServerRail({ archivedServers: [archivedServer], onOpenCategorySettings, onSelect });
 
-    fireEvent.click(screen.getByTestId('server-archive-toggle'));
+    fireEvent.click(screen.getByTestId('server-management-toggle'));
     const archivedButton = screen.getByTitle('旧项目 · 已归档');
     fireEvent.mouseDown(archivedButton, { button: 0, ctrlKey: true, clientX: 20, clientY: 30 });
     fireEvent.click(archivedButton);
@@ -263,7 +272,6 @@ describe('ServerRail', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '隐藏 Server' }));
     expect(onHideServer).toHaveBeenCalledWith(expect.objectContaining({ id: 'server-unjoined' }));
 
-    fireEvent.click(screen.getByTestId('server-archive-toggle'));
     fireEvent.contextMenu(screen.getByTitle('旧项目 · 已归档'));
     fireEvent.click(screen.getByRole('menuitem', { name: '隐藏 Server' }));
     expect(onHideServer).toHaveBeenCalledWith(expect.objectContaining({ id: 'server-archived' }));

@@ -36,15 +36,13 @@
 }
 
 .panel {
-  background: var(--bg-primary);
-  border-radius: 12px;
+  composes: sheet from "../workspace/WorkspaceAppearance.module.css";
   width: 480px;
   max-width: 90vw;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.24);
 }
 
 .header {
@@ -61,13 +59,7 @@
 }
 
 .closeBtn {
-  background: none;
-  border: none;
-  font-size: 24px;
-  line-height: 1;
-  cursor: pointer;
-  color: var(--text-secondary);
-  padding: 0 4px;
+  composes: closeControl from "../workspace/WorkspaceAppearance.module.css";
 }
 
 .cropArea {

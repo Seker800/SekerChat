@@ -51,7 +51,7 @@ for (const width of [1440, 760]) {
     });
     await page.reload();
     if (width < 800) await page.getByTestId('sidebar-toggle-button').click();
-    await page.getByTestId('server-archive-toggle').click();
+    await page.getByTestId('server-management-toggle').click();
     await page.getByTitle('恢复测试 · 已归档').click();
     await page.getByTitle('恢复测试 · 已归档').click({ button: 'right' });
     await page.getByText('打开 server 设置', { exact: true }).click();

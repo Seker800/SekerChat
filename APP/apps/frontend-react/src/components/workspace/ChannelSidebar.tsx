@@ -1,6 +1,6 @@
 import { UnreadBadge } from './UnreadBadge';
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
-import { IconChartBar, IconClock, IconCloud, IconNews, IconPhoto, IconPlus } from '@tabler/icons-react';
+import { IconChartBar, IconChevronRight, IconClock, IconCloud, IconNews, IconPhoto, IconPlus } from '@tabler/icons-react';
 import type { IconProps } from '@tabler/icons-react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
 import type { GroupResponse } from '../../lib/groups-api';
@@ -466,7 +466,6 @@ export function ChannelSidebar({
                           {t('navigation.packaged')}
                         </span>
                       ) : null}
-                      <span>{t('navigation.memberCount', { count: group.memberCount ?? group.members.length })}</span>
                       <span className={styles.groupMetaTime}>
                         {formatRelativeTime(group.updatedAt, language)}
                       </span>
@@ -477,37 +476,15 @@ export function ChannelSidebar({
         </div>
         {!isDMMode && sortedArchivedGroups.length ? (
           <>
-            <div
-              className={styles.sectionTitle}
-              style={{
-                cursor: 'pointer',
-                userSelect: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
-              onClick={() => setArchivedExpanded((v) => !v)}
+            <button
+              type="button"
+              className={styles.disclosure}
+              aria-expanded={archivedExpanded}
+              onClick={() => setArchivedExpanded((value) => !value)}
             >
-              <svg
-                width="10"
-                height="10"
-                viewBox="0 0 10 10"
-                style={{
-                  transform: archivedExpanded ? 'rotate(0deg)' : 'rotate(-90deg)',
-                  transition: 'transform 0.15s',
-                }}
-              >
-                <path
-                  d="M3 1L8 5L3 9"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <IconChevronRight size={14} aria-hidden />
               {t('navigation.archived', { count: sortedArchivedGroups.length })}
-            </div>
+            </button>
             {archivedExpanded ? (
               <div className={styles.groupList}>
                 {sortedArchivedGroups.map((group) => {
@@ -532,7 +509,6 @@ export function ChannelSidebar({
                             {t('navigation.packaged')}
                           </span>
                         ) : null}
-                        <span>{t('navigation.memberCount', { count: group.memberCount ?? group.members.length })}</span>
                         <span className={styles.groupMetaTime}>
                           {formatRelativeTime(group.updatedAt, language)}
                         </span>
@@ -547,37 +523,15 @@ export function ChannelSidebar({
 
         {canAccessAllChannels && discoverableGroups && discoverableGroups.length > 0 ? (
           <>
-            <div
-              className={styles.sectionTitle}
-              style={{
-                cursor: 'pointer',
-                userSelect: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
-              onClick={() => setDiscoverableExpanded((v) => !v)}
+            <button
+              type="button"
+              className={styles.disclosure}
+              aria-expanded={discoverableExpanded}
+              onClick={() => setDiscoverableExpanded((value) => !value)}
             >
-              <svg
-                width="10"
-                height="10"
-                viewBox="0 0 10 10"
-                style={{
-                  transform: discoverableExpanded ? 'rotate(0deg)' : 'rotate(-90deg)',
-                  transition: 'transform 0.15s',
-                }}
-              >
-                <path
-                  d="M3 1L8 5L3 9"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <IconChevronRight size={14} aria-hidden />
               {t('navigation.notJoined', { count: discoverableGroups.length })}
-            </div>
+            </button>
             {discoverableExpanded ? (
               <div className={styles.groupList}>
                 {discoverableGroups.map((group) => {
@@ -588,7 +542,7 @@ export function ChannelSidebar({
                       key={group.id}
                       className={`${styles.groupRow} ${selectedGroupId === group.id ? styles.groupRowActive : ''}`}
                       onClick={() => onSelectGroup(group.id)}
-                      title={`${group.name} · ${t('navigation.memberCount', { count: group.memberCount ?? 0 })}`}
+                      title={group.name}
                     >
                       <div className={styles.groupRowHeader}>
                         <strong className={styles.groupName}>
@@ -597,9 +551,6 @@ export function ChannelSidebar({
                       </div>
                       <div className={styles.currentThreadMeta}>
                         {renderWorkStatus(workState?.status)}
-                        <span>
-                          {t('navigation.memberCount', { count: group.memberCount ?? 0 })}
-                        </span>
                       </div>
                     </button>
                   );

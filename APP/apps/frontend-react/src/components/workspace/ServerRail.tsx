@@ -1,4 +1,4 @@
-import { IconArchive, IconChevronDown, IconDots } from '@tabler/icons-react';
+import { IconDots } from '@tabler/icons-react';
 import { UnreadBadge } from './UnreadBadge';
 import { useCallback, useRef, useState } from 'react';
 import { Avatar } from '../shared/Avatar';
@@ -49,7 +49,6 @@ export function ServerRail({
     x: number;
     y: number;
   } | null>(null);
-  const [archiveOpen, setArchiveOpen] = useState(false);
   const railRef = useRef<HTMLDivElement>(null);
   const [serverActionsExpanded, setServerActionsExpanded] = useState(false);
   const { markSecondaryClick, shouldSuppressClick } = useSecondaryClickGuard();
@@ -92,6 +91,7 @@ export function ServerRail({
       <button
         className={styles.actionsToggle}
         type="button"
+        data-testid="server-management-toggle"
         aria-controls="server-rail-actions"
         aria-expanded={serverActionsExpanded}
         aria-label={
@@ -132,10 +132,13 @@ export function ServerRail({
               </svg>
               {t('serverRail.create')}
             </button>
-            {unjoinedServers.length > 0 ? (
-              <>
-                <div className={styles.railSectionLabel}>{t('serverRail.unjoined')}</div>
-                {unjoinedServers.map((server) => (
+            {[
+              { items: archivedServers, label: t('serverRail.archived') },
+              { items: unjoinedServers, label: t('serverRail.unjoined') },
+            ].map(({ items, label }) => items.length > 0 ? (
+              <div className={styles.managementGroup} key={label}>
+                <div className={styles.railSectionLabel}>{label}</div>
+                {items.map((server) => (
                   <button
                     key={server.id}
                     aria-current={!isDMMode && server.id === selectedServerId ? 'page' : undefined}
@@ -160,19 +163,19 @@ export function ServerRail({
                       markSecondaryClick();
                       setMenuState({ server, x: event.clientX, y: event.clientY });
                     }}
-                    title={`${server.name} · ${t('serverRail.unjoined')}`}
+                    title={`${server.name} · ${label}`}
                   >
                     <Avatar
                       avatarUrl={server.avatarUrl}
                       name={server.name}
-                      size={31}
+                      size={32}
                       accessToken={accessToken}
                     />
                     <span className={styles.title}>{server.name}</span>
                   </button>
                 ))}
-              </>
-            ) : null}
+              </div>
+            ) : null)}
           </div>
         ) : null}
         <button
@@ -227,75 +230,18 @@ export function ServerRail({
               markSecondaryClick();
               setMenuState({ server, x: event.clientX, y: event.clientY });
             }}
-            title={`${server.name} · ${t('serverRail.activeChannels', { count: server.activeCount })}`}
+            title={`${server.name} · ${t('serverRail.unread', { count: server.unreadCount })}`}
           >
             <Avatar
               avatarUrl={server.avatarUrl}
               name={server.name}
-              size={31}
+              size={32}
               accessToken={accessToken}
             />
             <span className={styles.title}>{server.name}</span>
-            {!server.unreadCount && <span className={styles.count}>{server.activeCount}</span>}
             <UnreadBadge count={server.unreadCount} className={styles.badge} />
           </button>
         ))}
-        {archivedServers.length > 0 && (
-          <>
-            <button
-              type="button"
-              className={styles.archiveToggle}
-              data-testid="server-archive-toggle"
-              aria-expanded={archiveOpen}
-              aria-controls="archived-servers"
-              onClick={() => setArchiveOpen(!archiveOpen)}
-            >
-              <IconArchive size={16} aria-hidden />
-              <span>{t('serverRail.archived')}</span>
-              <span className={styles.count}>{archivedServers.length}</span>
-              <IconChevronDown size={14} aria-hidden />
-            </button>
-            <div id="archived-servers" hidden={!archiveOpen} className={styles.archiveList}>
-              {archiveOpen &&
-                archivedServers.map((server) => (
-                  <button
-                    key={server.id}
-                    aria-current={!isDMMode && server.id === selectedServerId ? 'page' : undefined}
-                    className={`${styles.button} ${styles.buttonArchived} ${!isDMMode && server.id === selectedServerId ? styles.buttonActive : ''}`}
-                    data-testid="server-rail-hidden-item"
-                    onMouseDown={(event) => {
-                      if (!event.ctrlKey || event.button !== 0) return;
-                      event.preventDefault();
-                      markSecondaryClick();
-                      setMenuState({ server, x: event.clientX, y: event.clientY });
-                    }}
-                    onClick={(event) => {
-                      if (shouldSuppressClick()) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        return;
-                      }
-                      onSelect(server.id);
-                    }}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      markSecondaryClick();
-                      setMenuState({ server, x: event.clientX, y: event.clientY });
-                    }}
-                    title={`${server.name} · ${t('serverRail.archived')}`}
-                  >
-                    <Avatar
-                      avatarUrl={server.avatarUrl}
-                      name={server.name}
-                      size={31}
-                      accessToken={accessToken}
-                    />
-                    <span className={styles.title}>{server.name}</span>
-                  </button>
-                ))}
-            </div>
-          </>
-        )}
       </div>
 
       <ContextMenu

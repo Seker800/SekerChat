@@ -670,6 +670,20 @@ describe('WorkspaceShell missing server recovery', () => {
     });
   });
 
+  it('keeps joined archived channels read-only without offering to rejoin', () => {
+    mockUseWorkspaceShellModel.mockImplementation(() =>
+      createModel({
+        selectedGroup: { ...baseGroup, archivedAt: '2026-04-02T00:00:00.000Z' },
+        isSelectedGroupMember: true,
+        canJoinAnyGroup: true,
+      }),
+    );
+    renderShell({ initialPath: '/groups/group-1' });
+    expect(screen.getByTestId('channel-readonly-bar')).toHaveTextContent('已归档');
+    expect(screen.queryByTestId('composer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '加入频道' })).not.toBeInTheDocument();
+  });
+
   it('renders an unjoined channel for an admin with no joined groups', () => {
     mockUseWorkspaceShellModel.mockImplementation(() =>
       createModel({

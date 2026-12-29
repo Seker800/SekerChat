@@ -66,8 +66,8 @@ export function StartDMDialog({
       >
         <div className={styles.header}>
           <h3 className={styles.title}>新建私聊</h3>
-          <button className={styles.closeButton} type="button" onClick={onClose}>
-            关闭
+          <button className={styles.closeButton} type="button" aria-label="关闭" onClick={onClose}>
+            ×
           </button>
         </div>
         <div className={styles.searchArea}>

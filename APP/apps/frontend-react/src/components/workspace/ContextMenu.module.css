@@ -1,12 +1,9 @@
 .menu {
+  composes: popover from "./WorkspaceAppearance.module.css";
   position: fixed;
   min-width: 188px;
   max-width: min(280px, calc(100vw - 24px));
   padding: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.28);
-  border-radius: 10px;
-  background: #111214;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
   z-index: 60;
 }
 
@@ -20,7 +17,7 @@
 
 .item {
   width: 100%;
-  min-height: 32px;
+  min-height: 35px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -32,21 +29,21 @@
   padding: 0 10px;
   text-align: left;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .item:hover {
-  background: rgba(88, 101, 242, 0.18);
+  background: var(--bg-hover);
   color: var(--text-strong);
 }
 
 .itemDanger {
-  color: #ffb3b8;
+  color: var(--sheet-danger);
 }
 
 .itemDanger:hover {
   background: rgba(242, 63, 67, 0.18);
-  color: #ffd4d7;
+  color: var(--sheet-danger);
 }
 
 .itemDisabled,

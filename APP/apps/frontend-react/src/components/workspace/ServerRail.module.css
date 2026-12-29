@@ -28,8 +28,7 @@
 }
 .home,
 .button,
-.addButton,
-.archiveToggle {
+.addButton {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -56,19 +55,33 @@
 }
 .title {
   overflow: hidden;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   text-overflow: ellipsis;
 }
-.count {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-dim);
+.button, .home {
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-height: 78px;
+  padding: 6px 8px;
+  border-radius: 15px;
+  font-size: 13px;
 }
+.title { max-width: 100%; line-height: 18px; }
+.managementGroup {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.managementGroup .button { min-height: 68px; }
 .buttonActive {
   background: var(--ws-server-selection);
 }
 .buttonActive,
-.buttonActive .count,
 .buttonActive > svg {
   color: white;
 }
@@ -79,8 +92,16 @@
 }
 .badge {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 8px;
+  right: 9px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 12px;
+  color: white;
+  background: #da3648;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
 }
 .actionsToggle {
   position: absolute;
@@ -100,23 +121,6 @@
 .actionsToggle[aria-expanded='true'] {
   background: var(--bg-channel-hover);
 }
-.archiveList[hidden] {
-  display: none;
-}
-.archiveToggle[aria-expanded='true'] > svg:last-child {
-  transform: rotate(180deg);
-}
-.archiveToggle {
-  grid-column: 1 / -1;
-  background: transparent;
-  height: 30px;
-  font-size: 12px;
-  padding: 0 9px;
-  color: var(--text-muted);
-}
-.archiveToggle:hover {
-  background: var(--bg-channel-hover);
-}
 .archiveList,
 .railSectionLabel,
 .addButton {
@@ -129,7 +133,6 @@
   justify-content: center;
   height: 34px;
 }
-.addButton:disabled,
-.buttonArchived {
+.addButton:disabled {
   opacity: 0.65;
 }

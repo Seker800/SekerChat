@@ -1,13 +1,8 @@
 import { IconDownload, IconShare3 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { FileIcon } from './FileIcon';
+import { formatFileSize } from './formatFileSize';
 import styles from './message-stream.module.css';
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 type FileAttachmentCardProps = {
   filename: string;

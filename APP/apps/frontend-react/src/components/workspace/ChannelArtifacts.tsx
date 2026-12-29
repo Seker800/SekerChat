@@ -1,3 +1,4 @@
+import { formatFileSize } from './formatFileSize';
 import { useRef } from 'react';
 import { IconCloudUpload, IconRefresh, IconPlus, IconFile, IconX } from '@tabler/icons-react';
 import type { GroupArtifactResponse } from '../../lib/messages-files-api';
@@ -31,7 +32,7 @@ interface Props {
   groupId: string;
   accessToken: string;
   artifacts: ArtifactsPanelModel;
-  isMember: boolean;
+  canContribute: boolean;
   canManageArtifacts: boolean;
   isArtifactDropActive: boolean;
   onArtifactDropHandled?: () => void;
@@ -39,7 +40,7 @@ interface Props {
 
 function ArtifactActions({
   artifacts,
-  isMember,
+  canContribute,
   mediaInputId,
   fileInputId,
   busy,
@@ -47,7 +48,7 @@ function ArtifactActions({
   isNarrowViewport,
 }: {
   artifacts: ArtifactsPanelModel;
-  isMember: boolean;
+  canContribute: boolean;
   mediaInputId: string;
   fileInputId: string;
   busy: boolean;
@@ -58,6 +59,7 @@ function ArtifactActions({
   return (
     <div className={styles.sectionHead}>
       <span className={styles.sectionLabel}>{t('rightSidebar.artifacts')}</span>
+      {artifacts.items.length > 0 && <span className={styles.artifactCount}>{artifacts.items.length}</span>}
       <div className={styles.sectionActions}>
         <button
           className={styles.addBtn}
@@ -74,7 +76,7 @@ function ArtifactActions({
         </button>
         <label
           className={styles.addBtn}
-          style={{ display: isMember && (isNarrowViewport || artifacts.items.length > 0) ? undefined : 'none' }}
+          style={{ display: canContribute && (isNarrowViewport || artifacts.items.length > 0) ? undefined : 'none' }}
           aria-disabled={uploadDisabled}
           data-disabled={uploadDisabled}
           htmlFor={uploadDisabled ? undefined : mediaInputId}
@@ -98,7 +100,7 @@ function ArtifactActions({
         {isNarrowViewport ? (
           <label
             className={styles.filePill}
-            style={{ display: isMember ? undefined : 'none' }}
+            style={{ display: canContribute ? undefined : 'none' }}
             aria-disabled={uploadDisabled}
             data-disabled={uploadDisabled}
             htmlFor={uploadDisabled ? undefined : fileInputId}
@@ -127,7 +129,7 @@ export function ChannelArtifacts({
   groupId,
   accessToken,
   artifacts,
-  isMember,
+  canContribute,
   canManageArtifacts,
   isArtifactDropActive,
   onArtifactDropHandled,
@@ -135,7 +137,7 @@ export function ChannelArtifacts({
   const { t } = useTranslation();
   const uploadInput = useRef<HTMLInputElement>(null);
   const busy = artifacts.isUploading || Boolean(artifacts.pendingDeleteArtifactId);
-  const uploadDisabled = artifacts.isLocked || busy;
+  const uploadDisabled = !canContribute || artifacts.isLocked || busy;
   const isNarrowViewport = useMediaQuery('(max-width: 880px)');
   function pickFiles(event: React.ChangeEvent<HTMLInputElement>) {
     artifacts.onPick(Array.from(event.currentTarget.files ?? []));
@@ -159,7 +161,7 @@ export function ChannelArtifacts({
   }
   function handleArtifactDrop(event: React.DragEvent<HTMLDivElement>) {
     const hasFiles = Array.from(event.dataTransfer?.types ?? []).includes('Files');
-    if (!hasFiles || !isMember) {
+    if (!hasFiles || !canContribute) {
       return;
     }
     event.preventDefault();
@@ -175,7 +177,7 @@ export function ChannelArtifacts({
     <div className={styles.sectionFlat}>
       <ArtifactActions
         artifacts={artifacts}
-        isMember={isMember}
+        canContribute={canContribute}
         mediaInputId={mediaInputId}
         fileInputId={fileInputId}
         busy={busy}
@@ -199,7 +201,7 @@ export function ChannelArtifacts({
         multiple
         accept={isNarrowViewport ? 'image/*,video/*' : undefined}
         className={styles.fileInput}
-        style={{ display: isMember ? undefined : 'none' }}
+        style={{ display: canContribute ? undefined : 'none' }}
         disabled={uploadDisabled}
         onChange={pickFiles}
       />
@@ -210,14 +212,14 @@ export function ChannelArtifacts({
         multiple={fileInputMultiple}
         accept={fileInputAccept}
         className={styles.fileInput}
-        style={{ display: isMember ? undefined : 'none' }}
+        style={{ display: canContribute ? undefined : 'none' }}
         disabled={uploadDisabled}
         onChange={pickFiles}
       />
       <div
         className={`${styles.artifactDropZone} ${isArtifactDropActive ? styles.artifactDropZoneActive : ''}`}
         hidden={
-          !isMember || artifacts.isLocked || (artifacts.items.length > 0 && !isArtifactDropActive)
+          !canContribute || artifacts.isLocked || (artifacts.items.length > 0 && !isArtifactDropActive)
         }
         onDragOver={(event) => {
           const hasFiles = Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -262,6 +264,7 @@ export function ChannelArtifacts({
                 <button
                   className={`${styles.artifactNameBtn} ${artifact.fileExists === false ? styles.artifactNameBroken : ''}`}
                   type="button"
+                  title={artifact.originalName}
                   onClick={() => handleDownloadArtifact(artifact)}
                   disabled={artifact.isOptimistic}
                 >
@@ -270,7 +273,7 @@ export function ChannelArtifacts({
                 <span>
                   {artifact.isOptimistic
                     ? `${artifact.optimisticLabel || t('rightSidebar.processing')} · ${artifact.mimeType}`
-                    : artifact.mimeType}
+                    : formatFileSize(artifact.size)}
                 </span>
               </div>
 
@@ -278,7 +281,7 @@ export function ChannelArtifacts({
                 className={styles.artifactDeleteBtn}
                 type="button"
                 disabled={
-                  artifact.isOptimistic || !canManageArtifacts || !isMember || uploadDisabled
+                  artifact.isOptimistic || !canManageArtifacts || !canContribute || uploadDisabled
                 }
                 onClick={() => artifacts.onDelete(artifact.id)}
                 title={
@@ -302,10 +305,10 @@ export function ChannelArtifacts({
             </div>
           ))}
         </div>
-      ) : !isMember ? (
+      ) : !canContribute ? (
         <p className={styles.subtle}>{t('rightSidebar.empty')}</p>
       ) : null}
-      {isMember && (artifacts.items.length > 0 || artifacts.isLocked) && (
+      {canContribute && (artifacts.items.length > 0 || artifacts.isLocked) && (
         <div className={styles.confirmFooter}>
           <button
             className={`${styles.confirmBtn} ${artifacts.isLocked ? styles.confirmBtnActive : ''}`}

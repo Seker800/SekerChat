@@ -263,7 +263,7 @@ test.describe('review web smoke', () => {
   test('captures the sidebar density and truncation baseline', async ({ page }) => {
     await expect(page.getByTestId('server-rail-category').first()).toHaveAttribute(
       'title',
-      /运维 · 1 个活跃频道/,
+      /运维 · \d+ 条未读/,
     );
     await expect(page.getByTestId('groups-sidebar')).toHaveScreenshot('workspace-sidebar.png', {
       animations: 'disabled',
@@ -631,6 +631,11 @@ test.describe('review web smoke', () => {
     await expect(dialog.getByRole('textbox', { name: '输入昵称' })).toHaveValue('管理员');
     await expect(dialog.getByText('admin@local.invalid')).toBeVisible();
     await expect(dialog.getByRole('button', { name: '退出登录' })).toBeVisible();
+    const password = dialog.locator('input[autocomplete="current-password"]');
+    await expect(password).toBeHidden();
+    await dialog.locator('summary').click();
+    await expect(password).toBeVisible();
+    await dialog.locator('summary').click();
     await expect(dialog.getByText('我的在线时长')).toBeVisible();
     await expect(dialog.getByText('今日在线时长')).toBeVisible();
     await expect(dialog.getByText('1小时50分')).toBeVisible();
@@ -1085,10 +1090,14 @@ test('aligns avatars with sender names and confines Markdown to both bubbles', a
     for (const [i, card] of (await cards.all()).entries()) {
       const avatar = card.locator('[class*="avatarColumn"]');
       await expect(avatar).toBeVisible();
-      const icon = await avatar.boundingBox();
-      const sender = await card.locator('[class*="sender"]').boundingBox();
-      expect(Math.abs(icon!.y - sender!.y)).toBeLessThan(3);
-      expect(icon!.x > sender!.x).toBe(i === 1);
+      // Read both positions in one layout pass while the virtual list anchors after resize.
+      const positions = await card.evaluate((row) => {
+        const icon = row.querySelector('[class*="avatarColumn"]')!.getBoundingClientRect();
+        const sender = row.querySelector('[class*="sender"]')!.getBoundingClientRect();
+        return { offset: Math.abs(icon.y - sender.y), right: icon.x > sender.x };
+      });
+      expect(positions.offset).toBeLessThan(3);
+      expect(positions.right).toBe(i === 1);
       expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
     }
   }

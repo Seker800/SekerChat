@@ -1,5 +1,5 @@
-/* Keep the workspace palette local. Portaled dialogs and specialty pages own their themes. */
-.surface {
+/* Portals share the workspace palette without changing the surrounding application. */
+.surface, .floating {
   color-scheme: dark;
   --bg-avatar: #515460;
   --bg-elevated: var(--ws-panel);
@@ -30,7 +30,8 @@
   --line-strong: #ffffff2a;
   color: var(--text-strong);
 }
-[data-theme='light'] > .surface {
+[data-theme='light'] > .surface,
+:global(body:has([data-theme='light'])) .floating {
   color-scheme: light;
   --bg-main: #fff;
   --bg-avatar: #d4deef;
@@ -54,4 +55,52 @@
   --accent: #086acb;
   --line-subtle: #10152518;
   --line-strong: #10152533;
+}
+
+.floating {
+  --text-secondary: var(--text-muted);
+  --bg-primary: var(--ws-panel);
+  --surface-raised: var(--ws-panel);
+  --surface: var(--bg-input);
+  --border: var(--line-strong);
+  --border-subtle: var(--line-subtle);
+  --sheet-group: color-mix(in srgb, var(--text-strong) 6%, var(--ws-panel));
+  --sheet-danger: #ff7973;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, sans-serif;
+}
+:global(body:has([data-theme='light'])) .floating {
+  --sheet-danger: #be2a28;
+}
+.sheet {
+  composes: floating;
+  background: var(--ws-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  box-shadow: 0 24px 72px rgb(0 0 0 / 32%);
+}
+.popover {
+  composes: floating;
+  background: var(--ws-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 10px 32px rgb(0 0 0 / 25%);
+}
+
+.closeControl {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--text-muted);
+  background: var(--sheet-group);
+  font: 18px/1 system-ui, sans-serif;
+}
+.closeControl:hover, .closeControl:focus-visible {
+  color: var(--text-strong);
+  background: var(--bg-hover);
 }

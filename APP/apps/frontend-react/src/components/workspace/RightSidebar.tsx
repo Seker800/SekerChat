@@ -1,4 +1,4 @@
-import { IconChevronDown, IconUserPlus } from '@tabler/icons-react';
+import { IconChevronDown, IconLayoutDashboard, IconUserPlus } from '@tabler/icons-react';
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
@@ -194,6 +194,22 @@ export function RightSidebar({
 
   return (
     <>
+      {!group.isDM && (
+        <button
+          className={styles.overviewToggle}
+          data-testid="open-info-sidebar-button"
+          type="button"
+          aria-label={t(isOpen ? 'rightSidebar.collapseOverview' : 'rightSidebar.overview')}
+          title={t(isOpen ? 'rightSidebar.collapseOverview' : 'rightSidebar.overview')}
+          aria-expanded={isOpen}
+          aria-controls="channel-overview"
+          onClick={onToggle}
+        >
+          <IconLayoutDashboard size={16} aria-hidden />
+          {t('rightSidebar.overviewShort')}
+          <IconChevronDown size={14} aria-hidden />
+        </button>
+      )}
       <div className={styles.roster} data-dm={group.isDM} data-testid="members-surface">
         {!isMember &&
         !group.isDM &&
@@ -249,19 +265,6 @@ export function RightSidebar({
       </div>
       {!group.isDM ? (
         <>
-          <button
-            className={styles.overviewToggle}
-            data-testid="open-info-sidebar-button"
-            type="button"
-            aria-label={t(isOpen ? 'rightSidebar.collapseOverview' : 'rightSidebar.overview')}
-            title={t(isOpen ? 'rightSidebar.collapseOverview' : 'rightSidebar.overview')}
-            aria-expanded={isOpen}
-            aria-controls="channel-overview"
-            onClick={onToggle}
-          >
-            <IconChevronDown size={20} stroke={1.8} aria-hidden />
-            {t('rightSidebar.overviewShort')}
-          </button>
           <div className={styles.overview} id="channel-overview" hidden={!isOpen}>
             {currentUserRole === 'SUPER_ADMIN' && isMember ? (
               <TaskSection
@@ -274,10 +277,11 @@ export function RightSidebar({
             ) : null}
 
             <ChannelArtifacts
+              key={group.id}
               groupId={group.id}
               accessToken={resolvedAccessToken}
               artifacts={artifacts}
-              isMember={isMember}
+              canContribute={isMember && !group.archivedAt}
               canManageArtifacts={canManageArtifacts}
               isArtifactDropActive={isArtifactDropActive}
               onArtifactDropHandled={onArtifactDropHandled}

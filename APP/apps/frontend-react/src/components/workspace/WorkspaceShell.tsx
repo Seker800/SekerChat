@@ -144,11 +144,13 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   const [userAvatarFile, setUserAvatarFile] = useState<File | null>(null);
   const [attendanceReminderRequest, setAttendanceReminderRequest] =
     useState<AttendanceReminderRequest | null>(null);
+  const selectedGroupArchived = Boolean(model.selectedGroup?.archivedAt);
+  const canCompose = model.isSelectedGroupMember && !selectedGroupArchived;
   const userAvatarInputRef = useRef<HTMLInputElement | null>(null);
   const { isFileDragActive, clearFileDragState, handleMessageDrop, handleMessageDragOver } =
     useWorkspaceFileDrop(
       model.composer.onPickAttachments,
-      !model.isDmSpecialPage && model.isSelectedGroupMember,
+      !model.isDmSpecialPage && canCompose,
     );
 
   const handleUserAvatarCropSave = useCallback(
@@ -178,6 +180,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   const artifactAction = useMemo(
     () => ({
       isEnabled:
+        !selectedGroupArchived &&
         Boolean(model.isSelectedGroupMember || model.isSuperAdmin) &&
         isPackagingWorkStatus(
           model.workState?.status ?? model.selectedGroup?.workState?.status,
@@ -189,6 +192,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
       onAdd: model.artifacts.onAddFromMessage,
     }),
     [
+      selectedGroupArchived,
       model.isSelectedGroupMember,
       model.isSuperAdmin,
       model.workState?.status,
@@ -202,10 +206,9 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   );
 
   const hasSelectedGroup = Boolean(model.selectedGroup);
-  const selectedGroupArchived = Boolean(model.selectedGroup?.archivedAt);
   const canManageFileShare = useCallback(
-    () => model.isSelectedGroupMember && hasSelectedGroup && !selectedGroupArchived,
-    [model.isSelectedGroupMember, hasSelectedGroup, selectedGroupArchived],
+    () => canCompose && hasSelectedGroup,
+    [canCompose, hasSelectedGroup],
   );
 
   const setReplyToMessageId = model.setReplyToMessageId;
@@ -647,17 +650,17 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                 onRetryPendingUpload={model.retryPendingUpload}
                 onRetryPendingMessage={model.retryFailedMessage}
               />
-              {model.isSelectedGroupMember ? (
+              {canCompose ? (
                 <Composer {...model.composer} />
               ) : (
                 <div className={styles.readOnlyBar} data-testid="channel-readonly-bar">
                   <span>
-                    {model.selectedGroup?.archivedAt
+                    {selectedGroupArchived
                       ? '该频道已归档，只读。'
                       : '你尚未加入该频道，加入后可参与讨论。'}
                   </span>
-                  {model.canJoinAnyGroup &&
-                  (!model.selectedGroup?.archivedAt || currentUser.role === 'SUPER_ADMIN') ? (
+                  {!model.isSelectedGroupMember && model.canJoinAnyGroup &&
+                  (!selectedGroupArchived || currentUser.role === 'SUPER_ADMIN') ? (
                     <button
                       type="button"
                       onClick={model.onJoinCurrentGroup}

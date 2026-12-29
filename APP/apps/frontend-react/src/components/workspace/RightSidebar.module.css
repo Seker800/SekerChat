@@ -1,4 +1,5 @@
 .roster {
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 0;
@@ -49,9 +50,23 @@
   width: 260px;
 }
 .overviewToggle {
-  composes: tool from "./ChannelTool.module.css";
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 18px;
+  padding: 7px 10px;
+  background: var(--ws-card);
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
 }
-.overviewToggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.overviewToggle:hover { background: var(--bg-hover); }
+.overviewToggle[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--ws-link) 13%, transparent);
+  color: var(--ws-link);
+}
+.overviewToggle[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
 .overview:not([hidden]) {
   display: grid;
   grid-auto-flow: column;
@@ -61,13 +76,13 @@
   min-width: 0;
   border-radius: 16px;
   background: var(--ws-panel);
-  padding: 16px 0;
+  padding: 14px 0;
 }
 .overview > * {
   min-width: 0;
   padding: 0 16px;
   overflow: auto;
-  max-height: 184px;
+  max-height: 186px;
   scrollbar-width: thin;
 }
 .overview > * + * {
@@ -80,10 +95,12 @@
     order: 2;
     max-width: 100%;
     flex-basis: 100%;
+    margin-inline-start: 0;
   }
 }
 @media (max-width: 760px) {
   .overview:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
     grid-auto-flow: row;
     gap: 16px;
   }
@@ -94,6 +111,8 @@
 
 .sectionFlat {
   overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
 }
 
 .sectionLabel {
@@ -320,9 +339,17 @@
 }
 .artifactDropZoneActive { border-radius: 12px; }
 .uploadSurface:disabled { opacity: 0.6; cursor: default; }
+.artifactCount {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
 .artifactList {
-  display: grid;
-  gap: 4px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  min-height: 36px;
 }
 
 .confirmBtn {
@@ -376,17 +403,18 @@
 }
 
 .artifactRow {
-  background: var(--bg-main);
+  color: var(--ws-link);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
+  min-height: 37px;
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--line-subtle);
 }
 
 .artifactRow:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-hover);
 }
 
 .artifactRowPending {
@@ -396,12 +424,16 @@
 
 .artifactCopy {
   min-width: 0;
-  display: grid;
-  gap: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   flex: 1;
 }
 
 .artifactCopy span {
+  flex-shrink: 0;
+  max-width: 44%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -450,7 +482,11 @@
   opacity: 0;
 }
 
-.artifactRow:hover .artifactDeleteBtn {
+.artifactDeleteBtn:disabled { display: none; }
+@media (hover: none) {
+  .artifactDeleteBtn { opacity: 1; }
+}
+.artifactRow:is(:hover, :focus-within) .artifactDeleteBtn {
   opacity: 1;
 }
 

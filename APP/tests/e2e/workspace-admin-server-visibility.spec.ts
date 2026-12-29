@@ -165,7 +165,6 @@ test('ADMIN discovers unjoined and archived servers from the server rail', async
   await expect(page.locator('textarea').first()).toBeVisible();
   await page.screenshot({ path: 'test-results/admin-server-joined.png', fullPage: true });
 
-  await page.getByTestId('server-archive-toggle').click();
   await page.getByTitle('归档项目 · 已归档').click();
   await expect(page).toHaveURL(/\/groups\/remote-archived$/);
   await expect(
