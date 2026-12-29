@@ -414,8 +414,8 @@ export function useWorkspaceShellModel({
       dialogs.setConfirmDialog({
         title: group.archivedAt ? '取消归档频道' : '归档频道',
         description: group.archivedAt
-          ? `确认恢复频道「${group.name}」为可协作状态？`
-          : `确认将频道「${group.name}」归档为只读？`,
+          ? `确认恢复频道「${group.name}」为可协作状态？恢复后将清空当前工作状态。`
+          : `确认将频道「${group.name}」归档为只读？频道中的文件分享链接将失效。`,
         confirmLabel: group.archivedAt ? '取消归档' : '确认归档',
         isDanger: !group.archivedAt,
         onConfirm: () => {

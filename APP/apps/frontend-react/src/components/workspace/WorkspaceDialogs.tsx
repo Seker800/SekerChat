@@ -423,14 +423,9 @@ export function WorkspaceDialogs({
             </>
           }
         >
-          <div className={styles.section}>
-            <p className={styles.sectionCopy}>
-              危险操作会继续保留确认层，避免把真正执行直接塞进右键菜单。
-            </p>
-            {confirmDialog.isDanger ? (
-              <p className={styles.dangerNote}>确认后会立即生效。</p>
-            ) : null}
-          </div>
+          {confirmDialog.isDanger ? (
+            <p className={styles.dangerNote}>确认后会立即生效。</p>
+          ) : null}
         </DialogFrame>
       ) : null}
 

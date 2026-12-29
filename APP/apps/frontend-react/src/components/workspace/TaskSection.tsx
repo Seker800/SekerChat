@@ -35,7 +35,7 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
   const tasksQuery = useQuery({
     queryKey,
     queryFn: () => listTasks(resolvedAccessToken, group.id),
-    enabled: isActive && !group.archivedAt,
+    enabled: isActive,
     staleTime: 30_000,
   });
 
@@ -90,8 +90,9 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
     >
       <button
         className={styles.checkbox}
+        disabled={Boolean(group.archivedAt)}
         type="button"
-        title={task.completed ? '取消完成' : '标记完成'}
+        title={group.archivedAt ? undefined : task.completed ? '取消完成' : '标记完成'}
         onClick={() =>
           toggleMutation.mutate({ taskId: task.id, completed: !task.completed })
         }
@@ -101,7 +102,7 @@ export function TaskSection({ group, accessToken, currentUserId, isActive = true
       <div className={styles.taskBody}>
         <span className={styles.taskContent}>{task.content}</span>
       </div>
-      {task.createdBy.id === currentUserId ? (
+      {!group.archivedAt && task.createdBy.id === currentUserId ? (
         <button
           className={styles.deleteBtn}
           type="button"

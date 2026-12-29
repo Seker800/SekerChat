@@ -65,22 +65,18 @@ export function useMessageScrollAnchor({
     markProgrammaticScroll(reason);
   }, [markProgrammaticScroll]);
 
-  const scrollStreamToBottom = useCallback((force = false) => {
+  const scrollStreamToBottom = useCallback((initial = false) => {
     const element = streamRef.current;
+    if (!element || modeRef.current !== 'PinnedToBottom') return;
 
-    if (!element) {
-      return;
-    }
-
-    if (!force && modeRef.current !== 'PinnedToBottom') {
-      return;
-    }
-
-    window.requestAnimationFrame(() => {
+    const pin = () => {
       if (element !== streamRef.current || modeRef.current !== 'PinnedToBottom') return;
       writeScrollTop(element, element.scrollHeight, 'latest-edge');
-      modeRef.current = 'PinnedToBottom';
-    });
+    };
+    // Allow initial rows to mount. Subsequent size changes must pin during
+    // layout, before media observers measure a transient viewport.
+    if (initial) window.requestAnimationFrame(pin);
+    else pin();
   }, [writeScrollTop]);
 
   const settleOlderLoad = useCallback(() => {

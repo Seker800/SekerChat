@@ -73,7 +73,7 @@ test.describe('review web smoke', () => {
     await expect(page.getByRole('dialog', { name: '新建 Server' })).toBeVisible();
   });
 
-  test('returns from management to the first active channel when archived data is listed first', async ({
+  test('returns from management to the inbox without including archived channels', async ({
     page,
   }) => {
     const activeGroups = await page.evaluate(async () => {
@@ -99,8 +99,11 @@ test.describe('review web smoke', () => {
     await page.reload();
     await page.getByRole('link', { name: '返回频道' }).click();
 
-    await expect(page).toHaveURL(/\/groups$/);
-    await expect(page.locator('[data-group-id="group-1"]')).toBeVisible();
+    await expect(page).toHaveURL(/\/dm\/__dm_(attendance|album)__$/);
+    const inbox = page.getByTestId('category-group-list');
+    await expect(inbox.locator('[data-group-id="archived-group"]')).toHaveCount(0);
+    await inbox.locator('[data-group-id="group-1"]').click();
+    await expect(page).toHaveURL(/groups\/group-1\?from=inbox$/);
     await expect(page.getByPlaceholder('发送消息到 #值班提醒群')).toBeVisible();
   });
 
@@ -773,10 +776,10 @@ test.describe('review web smoke', () => {
     expect(attendanceBounds).not.toBeNull();
     expect(monthlyReportBounds).not.toBeNull();
     expect(driveBounds).not.toBeNull();
-    expect(monthlyReportBounds!.x).toBe(attendanceBounds!.x);
-    expect(driveBounds!.x).toBe(attendanceBounds!.x);
-    expect(monthlyReportBounds!.y).toBeGreaterThan(attendanceBounds!.y);
-    expect(driveBounds!.y).toBeGreaterThan(monthlyReportBounds!.y);
+    expect(monthlyReportBounds!.y).toBe(attendanceBounds!.y);
+    expect(driveBounds!.y).toBe(attendanceBounds!.y);
+    expect(monthlyReportBounds!.x).toBeGreaterThan(attendanceBounds!.x);
+    expect(driveBounds!.x).toBeGreaterThan(monthlyReportBounds!.x);
     await sidebar.screenshot({
       path: testInfo.outputPath('dm-sidebar.png'),
       animations: 'disabled',

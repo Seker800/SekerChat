@@ -293,8 +293,6 @@ export function getDefaultRolePermissions(): RolePermissions {
       'create_group',
       'invite_members',
       'remove_members',
-      'archive_group',
-      'view_archived_channels',
     ],
     CLI_BOT: [
       'create_group',

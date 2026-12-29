@@ -125,6 +125,9 @@ export function useManagePanel({
         current ? patchGroup(current) : current,
       );
       acknowledgeSavedFields(submitted.groupId, submitted);
+      // The server may archive or restore a channel as part of this status change.
+      void queryClient.invalidateQueries({ queryKey: ['groups'] });
+      void queryClient.invalidateQueries({ queryKey: ['group', submitted.groupId] });
       onSuccess('工作状态已保存。');
     },
     onError: (error) => onError(error instanceof Error ? error.message : '保存工作状态失败。'),

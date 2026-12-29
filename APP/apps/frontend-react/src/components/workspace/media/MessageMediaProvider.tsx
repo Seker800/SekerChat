@@ -46,9 +46,9 @@ function getPriority(element: Element, root: HTMLElement): MediaLoadPriority | n
 export function MessageMediaProvider({ children, rootRef, scopeKey }: MessageMediaProviderProps) {
   const scheduler = useMemo(() => new MessageMediaScheduler(), [scopeKey]);
   const observerRef = useRef<IntersectionObserver | null>(null);
-  const pendingEntriesRef = useRef(new Map<Element, IntersectionObserverEntry>());
   const pendingFrameRef = useRef<number | null>(null);
   const registrationsRef = useRef(new Map<Element, ScheduledMediaLoad & {
+    observed?: boolean;
     cancelQueued?: () => void;
   }>());
   const schedule = useMemo<ScheduleMediaLoad>(() => (load) => {
@@ -76,19 +76,19 @@ export function MessageMediaProvider({ children, rootRef, scopeKey }: MessageMed
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === 'undefined') return undefined;
 
+    // Observer entries can describe the old virtual layout. Reconcile mounted
+    // shells against the current pane after its scroll position settles.
     const flushEntries = () => {
       pendingFrameRef.current = null;
-      const entries = [...pendingEntriesRef.current.values()];
-      pendingEntriesRef.current.clear();
-      for (const entry of entries) {
-        const registration = registrationsRef.current.get(entry.target);
-        if (!registration) continue;
-        registration.cancelQueued?.();
-        registration.cancelQueued = undefined;
-        if (!entry.isIntersecting) continue;
-
+      for (const registration of registrationsRef.current.values()) {
+        if (!registration.observed) continue;
         const priority = getPriority(registration.element, root);
-        if (!priority) continue;
+        if (!priority) {
+          registration.cancelQueued?.();
+          registration.cancelQueued = undefined;
+          continue;
+        }
+        if (registration.cancelQueued) continue;
         registration.cancelQueued = scheduler.enqueue({
           ...registration,
           priority,
@@ -96,25 +96,34 @@ export function MessageMediaProvider({ children, rootRef, scopeKey }: MessageMed
         });
       }
     };
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) pendingEntriesRef.current.set(entry.target, entry);
-      if (pendingFrameRef.current === null) {
-        pendingFrameRef.current = window.requestAnimationFrame(() => {
-          pendingFrameRef.current = window.requestAnimationFrame(flushEntries);
-        });
+    const scheduleCheck = () => {
+      if (pendingFrameRef.current !== null) window.cancelAnimationFrame(pendingFrameRef.current);
+      pendingFrameRef.current = window.requestAnimationFrame(() => {
+        pendingFrameRef.current = window.requestAnimationFrame(flushEntries);
+      });
+    };
+    const observer = new IntersectionObserver(entries => {
+      for (const { target } of entries) {
+        const registration = registrationsRef.current.get(target);
+        if (registration) registration.observed = true;
       }
+      scheduleCheck();
     }, {
       root,
       rootMargin: `${PREFETCH_VIEWPORT_RATIO * 100}% 0px 0px 0px`,
       threshold: 0,
     });
+    root.addEventListener('scroll', scheduleCheck, { passive: true });
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleCheck);
+    resize?.observe(root);
     observerRef.current = observer;
     for (const element of registrationsRef.current.keys()) observer.observe(element);
 
     return () => {
       observer.disconnect();
       observerRef.current = null;
-      pendingEntriesRef.current.clear();
+      root.removeEventListener('scroll', scheduleCheck);
+      resize?.disconnect();
       if (pendingFrameRef.current !== null) {
         window.cancelAnimationFrame(pendingFrameRef.current);
         pendingFrameRef.current = null;

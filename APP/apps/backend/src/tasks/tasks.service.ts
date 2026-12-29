@@ -27,12 +27,16 @@ function noteContent(content: string) {
 export class TasksService {
   constructor(private readonly prismaService: PrismaService) {}
 
-  private async noteScope(userId: string, groupId: string) {
+  private async noteScope(userId: string, groupId: string, access: 'read' | 'write') {
     const member = await this.prismaService.groupMember.findFirst({
       where: {
         groupId,
         userId,
-        group: { isDM: false },
+        group: {
+          isDM: false,
+          ...(access === 'write' ? { archivedAt: null } : {}),
+          OR: [{ serverId: null }, { server: { hiddenAt: null } }],
+        },
         user: { role: 'SUPER_ADMIN', isBot: false, disabledAt: null },
       },
       select: { userId: true },
@@ -42,7 +46,7 @@ export class TasksService {
   }
 
   async listTasks(userId: string, groupId: string) {
-    const scope = await this.noteScope(userId, groupId);
+    const scope = await this.noteScope(userId, groupId, 'read');
     return this.prismaService.privateNote.findMany({
       where: scope,
       select: noteSelect,
@@ -51,7 +55,7 @@ export class TasksService {
   }
 
   async createTask(userId: string, groupId: string, content: string) {
-    const scope = await this.noteScope(userId, groupId);
+    const scope = await this.noteScope(userId, groupId, 'write');
     return this.prismaService.privateNote.create({
       data: { ...scope, content: noteContent(content) },
       select: noteSelect,
@@ -59,7 +63,7 @@ export class TasksService {
   }
 
   async updateTask(userId: string, groupId: string, taskId: string, dto: UpdateTaskDto) {
-    const scope = await this.noteScope(userId, groupId);
+    const scope = await this.noteScope(userId, groupId, 'write');
     const [note] = await this.prismaService.privateNote.updateManyAndReturn({
       where: { ...scope, id: taskId },
       data: {
@@ -75,7 +79,7 @@ export class TasksService {
   }
 
   async deleteTask(userId: string, groupId: string, taskId: string) {
-    const scope = await this.noteScope(userId, groupId);
+    const scope = await this.noteScope(userId, groupId, 'write');
     const { count } = await this.prismaService.privateNote.deleteMany({
       where: { ...scope, id: taskId },
     });

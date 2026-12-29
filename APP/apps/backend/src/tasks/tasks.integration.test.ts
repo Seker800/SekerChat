@@ -70,6 +70,14 @@ test(
       const reopened = await service.updateTask(owner, group, note.id, { completed: false });
       assert.equal(reopened.completed, false);
       assert.equal(reopened.completedAt, null);
+      await service.updateTask(owner, group, note.id, { content: 'edited privately' });
+      await db.group.update({ where: { id: group }, data: { archivedAt: new Date() } });
+      assert.equal((await service.listTasks(owner, group))[0]?.content, 'edited privately');
+      assert.deepEqual(await service.listTasks(other, group), []);
+      await assert.rejects(service.createTask(owner, group, 'blocked'), ForbiddenException);
+      await assert.rejects(service.updateTask(owner, group, note.id, { completed: true }), ForbiddenException);
+      await assert.rejects(service.deleteTask(owner, group, note.id), ForbiddenException);
+      await db.group.update({ where: { id: group }, data: { archivedAt: null } });
       await service.deleteTask(owner, group, note.id);
       assert.deepEqual(await service.listTasks(owner, group), []);
       assert.equal(await db.message.count({ where: { groupId: group } }), 0);
