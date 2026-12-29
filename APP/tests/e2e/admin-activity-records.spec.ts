@@ -89,7 +89,7 @@ test('admin attendance compares check-in and online averages', async ({ page }) 
   await page.goto('/admin');
   await page.getByRole('button', { name: '出勤', exact: true }).click();
 
-  const section = page.locator('section', { hasText: '查看所有成员签到与在线时长统计' });
+  const section = page.locator('section').filter({ has: page.getByTestId('attendance-checkIn-table') });
   await expect(section.getByRole('heading', { name: '出勤', exact: true })).toBeVisible();
   await expect(section.getByText('签到', { exact: true })).toBeVisible();
   await expect(section.getByText('在线', { exact: true })).toBeVisible();

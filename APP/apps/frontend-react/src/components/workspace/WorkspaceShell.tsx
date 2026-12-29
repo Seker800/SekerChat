@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { BROWSER_COOKIE_CREDENTIAL } from '../../lib/api-core';
-import { fetchSystemConfig } from '../../lib/system-config-api';
+import { fetchSystemConfig, type SystemConfig } from '../../lib/system-config-api';
 import { uploadUserAvatar } from '../../lib/groups-api';
 import { resetOwnCheckInTodayForDev } from '../../lib/attendance-api';
 import { ServerRail } from './ServerRail';
@@ -73,6 +73,25 @@ function messageReadingState(model: ReturnType<typeof useWorkspaceShellModel>) {
   };
 }
 
+function workspacePermissions(role: string, config?: SystemConfig) {
+  const rolePermissions = config ? config.rolePermissions ?? getDefaultRolePermissions() : {};
+  const canCreateGroup = hasSystemPermission(rolePermissions, role, 'create_group');
+  const canManageGroupSettings = hasSystemPermission(
+    rolePermissions,
+    role,
+    'manage_group_settings',
+  );
+  const canCreateServer = canCreateGroup && canManageGroupSettings;
+  const canViewArchive = hasSystemPermission(rolePermissions, role, 'view_archived_channels');
+  const isSubscriptionAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
+  const canManageSubscriptions =
+    isSubscriptionAdmin &&
+    hasSystemPermission(rolePermissions, role, 'manage_subscription_posts');
+  const canManageAlbum = hasSystemPermission(rolePermissions, role, 'manage_album');
+  return { rolePermissions, canCreateGroup, canManageGroupSettings, canCreateServer,
+    canViewArchive, canManageSubscriptions, canManageAlbum };
+}
+
 export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   const { t } = useTranslation();
   const [light, toggleLight] = useWorkspaceFlag('light');
@@ -95,7 +114,9 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
     staleTime: 30 * 1000,
     enabled: true,
   });
-  const rolePermissions = systemConfigQuery.data?.rolePermissions ?? getDefaultRolePermissions();
+  const { rolePermissions, canCreateGroup, canManageGroupSettings, canCreateServer,
+    canViewArchive, canManageSubscriptions, canManageAlbum } =
+    workspacePermissions(currentUser.role, systemConfigQuery.data);
   const model = useWorkspaceShellModel({
     accessToken,
     currentUser,
@@ -129,17 +150,6 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
     selectedGroupId: model.selectedGroupId,
     refreshGroupList: model.refreshGroupList,
   });
-  const canCreateGroup = hasSystemPermission(rolePermissions, currentUser.role, 'create_group');
-  const canManageGroupSettings = hasSystemPermission(
-    rolePermissions,
-    currentUser.role,
-    'manage_group_settings',
-  );
-  const isSubscriptionAdmin = currentUser.role === 'ADMIN' || currentUser.role === 'SUPER_ADMIN';
-  const canManageSubscriptions =
-    isSubscriptionAdmin &&
-    hasSystemPermission(rolePermissions, currentUser.role, 'manage_subscription_posts');
-  const canManageAlbum = hasSystemPermission(rolePermissions, currentUser.role, 'manage_album');
   const albumUpdateStatusQuery = useAlbumUpdateStatus(accessToken, mode === 'dm');
   const [userAvatarFile, setUserAvatarFile] = useState<File | null>(null);
   const [attendanceReminderRequest, setAttendanceReminderRequest] =
@@ -337,13 +347,13 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
         </div>
         <ServerRail
           servers={model.serverRailItems}
-          archivedServers={model.archivedServerRailItems}
+          archivedServers={canViewArchive ? model.archivedServerRailItems : []}
           unjoinedServers={model.unjoinedServerRailItems}
           selectedServerId={model.selectedServerId}
           accessToken={accessToken}
           isDMMode={mode === 'dm'}
           dmUnreadCount={model.dmUnreadCount}
-          canCreateServers={canCreateGroup}
+          canCreateServers={canCreateServer}
           canManageServerSettings={canManageGroupSettings}
           canHideServer={model.isSuperAdmin}
           onOpenDM={() => {
@@ -362,7 +372,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           serverName={model.selectedServerName}
           serverOptions={model.serverOptions}
           groups={model.serverGroups}
-          archivedGroups={model.archivedServerGroups}
+          archivedGroups={canViewArchive ? model.archivedServerGroups : []}
           selectedGroupId={model.selectedGroupId}
           selectedSpecialPageId={model.isDmSpecialPage ? model.selectedGroupId : ''}
           albumHasUpdates={albumUpdateStatusQuery.data?.hasUpdates ?? false}
@@ -387,7 +397,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           onStartNewDM={model.onStartNewDM}
           onCreateNewChannel={canCreateGroup ? model.onCreateNewChannel : undefined}
           workStatusDefs={systemConfigQuery.data?.workStatusDefs}
-          rolePermissions={systemConfigQuery.data?.rolePermissions}
+          rolePermissions={rolePermissions}
           currentUserRolePermissions={rolePermissions}
           currentUserIsDnd={isDnd}
           onDndChanged={setDndOverride}
@@ -418,16 +428,16 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
           <section className={styles.emptyMain}>
             <h2>欢迎使用 SekerChat</h2>
             <p>
-              {canCreateGroup
+              {canCreateServer
                 ? '你还没有加入任何 server，创建一个吧。'
                 : '你还没有加入任何 server，且当前角色没有创建权限。'}
             </p>
             <button
               className={styles.createFirstButton}
               onClick={model.openServerCreateDialog}
-              disabled={!canCreateGroup}
+              disabled={!canCreateServer}
             >
-              {canCreateGroup ? '创建第一个 Server' : '暂无创建 Server 权限'}
+              {canCreateServer ? '创建第一个 Server' : '暂无创建 Server 权限'}
             </button>
           </section>
         ) : showInitialServerLoadingState ? (
@@ -599,7 +609,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                     else if (tone === 'error') model.showErrorNotice(text);
                     else model.showInfoNotice(text);
                   }}
-                  rolePermissions={systemConfigQuery.data?.rolePermissions}
+                  rolePermissions={rolePermissions}
                   currentUserRole={currentUser.role}
                 />
               ) : null}
@@ -675,8 +685,12 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
         group={model.selectedGroup}
         currentUser={currentUser}
         manage={model.manage}
-        channelDialog={model.channelDialog}
-        serverDialog={model.serverDialog}
+        channelDialog={{ ...model.channelDialog, isOpen: canManageGroupSettings && model.channelDialog.isOpen }}
+        serverDialog={{
+          ...model.serverDialog,
+          isOpen: model.serverDialog.isOpen &&
+            (model.serverDialog.mode === 'create' ? canCreateServer : canManageGroupSettings),
+        }}
         memberDialog={model.memberDialog}
         confirmDialog={model.confirmDialog}
         userSettingsDialog={model.userSettingsDialog}

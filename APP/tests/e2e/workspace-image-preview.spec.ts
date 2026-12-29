@@ -453,11 +453,7 @@ test('reserves image attachment shell height from metadata before the image fini
   expect(shellBox.width).toBeLessThan(140);
 });
 
-// Each consecutive outgoing image now has its own sender row.
-for (const { height, newest } of [
-  { height: 720, newest: ['11', '10', '9'] },
-  { height: 960, newest: ['11', '10', '9', '8'] },
-]) {
+for (const height of [720, 960]) {
   test(`loads stable thumbnails newest first and reuses them at ${height}px height`, async ({
     page,
   }) => {
@@ -517,6 +513,23 @@ for (const { height, newest } of [
     });
 
     await page.goto('/groups/group-1');
+    const stream = page.getByTestId('workspace-surface');
+    await expect(page.getByTestId('image-attachment-shell')).toHaveCount(imageMessages.length);
+    await expect(page.locator('img[alt="image-11.png"]')).toBeInViewport();
+    await expect.poll(() => stream.evaluate(root =>
+      root.scrollHeight - root.scrollTop - root.clientHeight,
+    )).toBeLessThanOrEqual(1);
+    // Use the actual half-viewport prefetch boundary, including the packing controls.
+    const newest = await stream.evaluate(root => {
+      const bounds = root.getBoundingClientRect();
+      return Array.from(root.querySelectorAll('[data-testid="image-attachment-shell"]'))
+        .flatMap((shell, index) =>
+          shell.getBoundingClientRect().bottom >= bounds.top - bounds.height / 2 ? [String(index)] : [])
+        .reverse();
+    });
+    expect(newest[0]).toBe('11');
+    expect(newest.length).toBeGreaterThan(1);
+    expect(newest.length).toBeLessThan(imageMessages.length);
     await expect(page.locator('img[alt^="image-"]')).toHaveCount(newest.length);
 
     expect(

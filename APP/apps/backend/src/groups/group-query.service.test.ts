@@ -343,7 +343,7 @@ test('listGroups excludes channels whose Server is hidden while keeping legacy u
     isDM: false,
     members: { some: { userId: 'user-1' } },
     archivedAt: null,
-    AND: [{ OR: [{ serverId: null }, { server: { hiddenAt: null } }] }],
+    AND: [{ OR: [{ serverId: null }, { server: { hiddenAt: null, archivedAt: null } }] }],
   });
 });
 

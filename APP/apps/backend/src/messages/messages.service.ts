@@ -487,6 +487,7 @@ export class MessagesService {
       groupId,
       'message_access_denied',
       canReadAllNonDmGroups,
+      effectiveRole ? await this.permissionService.hasPermission(effectiveRole, 'view_archived_channels') : false,
     );
   }
 

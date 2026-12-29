@@ -42,7 +42,12 @@ export class GroupQueryService {
           },
         },
         ...(canViewArchived ? {} : { archivedAt: null }),
-        AND: [{ OR: [{ serverId: null }, { server: { hiddenAt: null } }] }],
+        AND: [{
+          OR: [
+            { serverId: null },
+            { server: { hiddenAt: null, ...(canViewArchived ? {} : { archivedAt: null }) } },
+          ],
+        }],
       },
       orderBy: [{ archivedAt: 'asc' }, { updatedAt: 'desc' }],
       select: view === 'summary' ? groupSummarySelect(userId) : groupWithMembersSelect,
@@ -137,6 +142,17 @@ export class GroupQueryService {
 
     if (!group) {
       throw new NotFoundException('Group not found.');
+    }
+
+    if (group.archivedAt || group.server?.archivedAt) {
+      // Mutation callbacks reload the channel without supplying a role.
+      const viewerRole = role ?? (await this.prismaService.user.findUnique({
+        where: { id: userId },
+        select: { role: true },
+      }))?.role;
+      if (!viewerRole || !(await this.permissionService.hasPermission(viewerRole, 'view_archived_channels'))) {
+        throw new ForbiddenException('Group access denied.');
+      }
     }
 
     // Full-access admins still cannot view non-member DM metadata (matches assertReadableGroupMembership)

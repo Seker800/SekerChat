@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -43,7 +44,18 @@ export class GroupChannelService {
 
     await this.permissionService.assertPermission(actor.role, 'create_group');
 
-    const server = await this.serversService.resolveServer(serverInput);
+    // Resolving a name can create a Server. Channel-only creators may target existing Servers.
+    let target = serverInput;
+    if (!serverInput.serverId && !(await this.permissionService.hasPermission(actor.role, 'manage_group_settings'))) {
+      const name = this.serversService.normalizeName(serverInput.category);
+      const existing = await this.prismaService.server.findFirst({
+        where: { OR: [{ name }, { nameClaims: { some: { name } } }] },
+        select: { id: true },
+      });
+      if (!existing) throw new ForbiddenException('Server creation requires management permission.');
+      target = { serverId: existing.id };
+    }
+    const server = await this.serversService.resolveServer(target);
 
     const group = await this.prismaService.group.create({
       data: {

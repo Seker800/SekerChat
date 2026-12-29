@@ -79,7 +79,9 @@ export function ServerRail({
     };
   }, [serverActionsExpanded, menuState]);
 
-  const menuItems: ContextMenuItem[] = menuState
+  const hasServerActions = canCreateServers || canManageServerSettings || canHideServer;
+  const showManagement = hasServerActions || archivedServers.length > 0 || unjoinedServers.length > 0;
+  const menuItems: ContextMenuItem[] = menuState && hasServerActions
     ? [
         {
           key: 'create-server',
@@ -112,20 +114,22 @@ export function ServerRail({
   return (
     <aside className={styles.rail}>
       <div ref={managementRef}>
-        <button
-          ref={toggleRef}
-          className={styles.actionsToggle}
-          type="button"
-          data-testid="server-management-toggle"
-          aria-controls="server-rail-actions"
-          aria-expanded={serverActionsExpanded}
-          aria-label={t('serverRail.manageServers')}
-          onClick={() => setServerActionsExpanded((expanded) => !expanded)}
-          title={t('serverRail.manageServers')}
-        >
-          <IconDots size={18} aria-hidden />
-        </button>
-        {serverActionsExpanded ? (
+        {showManagement && (
+          <button
+            ref={toggleRef}
+            className={styles.actionsToggle}
+            type="button"
+            data-testid="server-management-toggle"
+            aria-controls="server-rail-actions"
+            aria-expanded={serverActionsExpanded}
+            aria-label={t('serverRail.manageServers')}
+            onClick={() => setServerActionsExpanded((expanded) => !expanded)}
+            title={t('serverRail.manageServers')}
+          >
+            <IconDots size={18} aria-hidden />
+          </button>
+        )}
+        {showManagement && serverActionsExpanded ? (
           <div id="server-rail-actions" className={styles.managementPanel} role="group" aria-label={t('serverRail.title')}>
             <button
               className={styles.addButton}

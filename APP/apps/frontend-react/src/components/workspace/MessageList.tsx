@@ -6,6 +6,7 @@ import {
   useCallback,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type RefCallback,
   type RefObject,
@@ -266,9 +267,13 @@ export function MessageList({
       navigationRef.current = null;
     };
   }, [messages, rows, navigationRef, virtualized, virtualizer]);
+  const packaging = Boolean(artifactAction?.isEnabled);
+  const previousPackaging = useRef(packaging);
   useLayoutEffect(() => {
-    if (virtualized) onMessageContentResized();
-  }, [totalSize, virtualized, onMessageContentResized]);
+    // Packaging controls can change every attachment's height after the first render.
+    if (virtualized || previousPackaging.current !== packaging) onMessageContentResized();
+    previousPackaging.current = packaging;
+  }, [totalSize, virtualized, packaging, onMessageContentResized]);
   const renderRow = (row: (typeof rows)[number] | undefined) => {
     if (!row) return null;
     if (row.kind === 'history')

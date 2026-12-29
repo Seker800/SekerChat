@@ -102,7 +102,7 @@ export const resources = {
         closeDm: '关闭私聊',
         current: '当前',
         openChannelSettings: '打开频道设置',
-        adjustCategory: '所属分类调整',
+        adjustCategory: '移动到 Server',
         adjustStatus: '调整工作状态',
         archiveChannel: '归档频道',
         unarchiveChannel: '取消归档',

@@ -112,3 +112,25 @@ test('super admin self-join keeps the ADMIN role even when archived', async () =
   assert.equal(createdMemberships.length, 1);
   assert.equal(createdMemberships[0].role, 'ADMIN');
 });
+
+test('a channel creator can target existing Servers but cannot create one by name', async () => {
+  const targets: string[] = [];
+  const service = new GroupChannelService(
+    { server: { findFirst: async ({ where }: { where: { OR: { name: string }[] } }) =>
+      where.OR[0].name === 'known' ? { id: 'known-id' } : null } } as never,
+    { assertPermission: async () => {}, hasPermission: async () => false } as never,
+    {} as never, {} as never, {} as never, {} as never, {} as never,
+    {
+      normalizeName: (name: string) => name,
+      resolveServer: async ({ serverId }: { serverId: string }) => {
+        targets.push(serverId);
+        throw new Error('existing Server reached');
+      },
+    } as never,
+  );
+  const actor = { role: 'MEMBER', sub: 'member' } as never;
+  await assert.rejects(service.createGroup(actor, 'channel', { category: 'new' }), /management permission/);
+  await assert.rejects(service.createGroup(actor, 'channel', { category: 'known' }), /existing Server reached/);
+  await assert.rejects(service.createGroup(actor, 'channel', { serverId: 'known-id' }), /existing Server reached/);
+  assert.deepEqual(targets, ['known-id', 'known-id']);
+});

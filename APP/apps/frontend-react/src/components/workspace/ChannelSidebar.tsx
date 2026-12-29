@@ -205,19 +205,17 @@ export function ChannelSidebar({
     const canManageCategory = hasSystemPermission(rp, currentUser.role, 'manage_group_settings');
     const canArchive = hasSystemPermission(rp, currentUser.role, 'archive_group');
 
-    const actions: ContextMenuItem[] = [
-      {
+    const actions: ContextMenuItem[] = [];
+    if (canManageCategory) {
+      actions.push({
         key: 'open-channel-settings',
         label: t('navigation.openChannelSettings'),
         onSelect: () => onOpenChannelSettings(menuState.group.id),
-      },
-    ];
-
-    if (canManageCategory) {
+      });
       actions.push({
         key: 'adjust-category' as const,
         label: t('navigation.adjustCategory'),
-        separatorBefore: true,
+        separatorBefore: actions.length > 0,
         onSelect: () => {},
         subItems: serverOptions.map((server) => ({
           key: `set-server-${server.id}`,
@@ -234,7 +232,7 @@ export function ChannelSidebar({
         key: 'adjust-status' as const,
         label: t('navigation.adjustStatus'),
         hint: currentStatus,
-        separatorBefore: true,
+        separatorBefore: actions.length > 0,
         onSelect: () => {},
         subItems: statusNames.map((status) => ({
           key: `set-status-${status}`,
@@ -251,7 +249,7 @@ export function ChannelSidebar({
         key: 'archive-group' as const,
         label: isArchived ? t('navigation.unarchiveChannel') : t('navigation.archiveChannel'),
         danger: !isArchived,
-        separatorBefore: true,
+        separatorBefore: actions.length > 0,
         onSelect: () => onRequestArchiveGroup(menuState.group.id),
       });
     }

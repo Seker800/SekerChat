@@ -45,7 +45,7 @@ export function useMessageScrollAnchor({
   const currentSignature = useMemo(() => signatureFromMessages(messages), [messages]);
   const previousSignatureRef = useRef<MessageListSignature>(currentSignature);
   const hasScrolledInitialViewRef = useRef(false);
-  const latestScrollWriteRef = useRef<{ reason: ScrollWriteReason } | null>(null);
+  const latestScrollWriteRef = useRef<{ reason: ScrollWriteReason; top?: number } | null>(null);
   const loadRequestIdRef = useRef(0);
   const lastMessage = messages.at(-1) ?? null;
   const lastMessageId = lastMessage?.id ?? '';
@@ -53,17 +53,16 @@ export function useMessageScrollAnchor({
     lastMessage?.senderId === currentUserId && Boolean(lastMessage.isSending);
 
   const markProgrammaticScroll = useCallback((reason: ScrollWriteReason) => {
-    latestScrollWriteRef.current = { reason };
+    const write = { reason, top: streamRef.current?.scrollTop };
+    latestScrollWriteRef.current = write;
     window.requestAnimationFrame(() => {
-      if (latestScrollWriteRef.current?.reason === reason) {
-        latestScrollWriteRef.current = null;
-      }
+      if (latestScrollWriteRef.current === write) latestScrollWriteRef.current = null;
     });
   }, []);
 
   const writeScrollTop = useCallback((element: HTMLElement, value: number, reason: ScrollWriteReason) => {
-    markProgrammaticScroll(reason);
     element.scrollTop = value;
+    markProgrammaticScroll(reason);
   }, [markProgrammaticScroll]);
 
   const scrollStreamToBottom = useCallback((force = false) => {
@@ -133,7 +132,9 @@ export function useMessageScrollAnchor({
 
     const programmaticWrite = latestScrollWriteRef.current;
     if (programmaticWrite) {
-      if (modeRef.current === 'PinnedToBottom' && !isAtLatestEdge(element)) {
+      // A layout change between the write and scroll event is not a user scroll.
+      if (modeRef.current === 'PinnedToBottom' && element.scrollTop !== programmaticWrite.top &&
+          !isAtLatestEdge(element)) {
         modeRef.current = 'BrowsingHistory';
       }
       return;

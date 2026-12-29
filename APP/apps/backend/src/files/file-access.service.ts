@@ -35,6 +35,7 @@ export class FileAccessService {
       groupId,
       'file_access_denied',
       canReadAllNonDmGroups,
+      user?.role ? await this.permissionService.hasPermission(user?.role, 'view_archived_channels') : false,
     );
     const file = await this.prismaService.fileObject.findFirst({
       where: { id: fileId, groupId },

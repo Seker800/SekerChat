@@ -29,3 +29,22 @@ test('a participant can read a DM while missing groups and missing permissions r
   assert.equal(hasSystemPermission({ MEMBER: ['manage_system_config'] }, 'MEMBER', 'manage_system_config'), true);
   assert.equal(hasSystemPermission(null, 'SUPER_ADMIN', 'manage_system_config'), true);
 });
+
+test('archive restrictions apply to both membership and directory reads', async () => {
+  for (const canViewArchived of [false, true]) {
+    const filters: Record<string, unknown>[] = [];
+    const record = async ({ where }: { where: Record<string, unknown> }) => {
+      filters.push(where);
+      return null;
+    };
+    await assert.rejects(assertReadableGroupMembership(
+      { group: { findFirst: record, findUnique: record } } as never,
+      { warn: () => {} } as never, 'viewer', 'channel', 'denied', true, canViewArchived,
+    ), ForbiddenException);
+    assert.equal(filters.length, 2);
+    for (const filter of filters) {
+      assert.equal('archivedAt' in filter, !canViewArchived);
+      assert.equal('OR' in filter, !canViewArchived);
+    }
+  }
+});

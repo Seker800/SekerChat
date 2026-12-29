@@ -76,6 +76,56 @@ function imageSources(attachment: NonNullable<MessageResponse['attachment']>) {
   };
 }
 
+function MessageReadReceipt({
+  messageId, receipt, receiptContainerRef, isReceiptActive, onSetActiveReceiptMessageId,
+  accessToken, language,
+}: Pick<MessageItemProps, 'receiptContainerRef' | 'isReceiptActive' | 'onSetActiveReceiptMessageId' | 'accessToken'> & {
+  messageId: string;
+  receipt: MessageResponse['readReceipt'];
+  language: 'zh-CN' | 'en';
+}) {
+  if (!receipt || receipt.totalRecipients <= 0) return null;
+  return (
+    <div
+      ref={receiptContainerRef}
+      className={styles.receiptRow}
+      onMouseEnter={() => onSetActiveReceiptMessageId(messageId)}
+      onMouseLeave={(event) => {
+        if (!event.currentTarget.contains(document.activeElement)) {
+          onSetActiveReceiptMessageId(null);
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          onSetActiveReceiptMessageId(null);
+        }
+      }}
+    >
+      <button
+        className={styles.receiptTrigger}
+        type="button"
+        onFocus={() => onSetActiveReceiptMessageId(messageId)}
+        onClick={() => onSetActiveReceiptMessageId(messageId)}
+        aria-haspopup="dialog"
+        aria-expanded={isReceiptActive}
+        aria-label={readReceiptAriaLabel(receipt, language)}
+        style={{
+          '--receipt-progress': `${100 * receipt.readCount / receipt.totalRecipients}%`,
+        } as React.CSSProperties}
+      >
+        {isReadReceiptComplete(receipt) ? (
+          <span className={styles.receiptCheckBadge} aria-hidden="true">✓</span>
+        ) : (
+          <span className={styles.receiptRing} aria-hidden="true" />
+        )}
+      </button>
+      {isReceiptActive ? (
+        <ReadReceiptPopover receipt={receipt} accessToken={accessToken} />
+      ) : null}
+    </div>
+  );
+}
+
 export const MessageItem = memo(function MessageItem({
   accessToken,
   isReceiptActive,
@@ -215,73 +265,6 @@ export const MessageItem = memo(function MessageItem({
 
   const actions = item.revokedAt || item.type === 'system' ? null : (
     <div className={styles.actions}>
-      {isCurrentUserMessage &&
-      item.readReceipt &&
-      item.readReceipt.totalRecipients > 0 ? (
-        <div
-          ref={receiptContainerRef}
-          className={styles.receiptRow}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              onSetActiveReceiptMessageId(null);
-            }
-          }}
-        >
-          <button
-            className={styles.receiptTrigger}
-            type="button"
-            onMouseEnter={() => onSetActiveReceiptMessageId(item.id)}
-            onMouseLeave={() =>
-              onSetActiveReceiptMessageId((current) =>
-                current === item.id ? null : current,
-              )
-            }
-            onFocus={() => onSetActiveReceiptMessageId(item.id)}
-            onBlur={() =>
-              onSetActiveReceiptMessageId((current) =>
-                current === item.id ? null : current,
-              )
-            }
-            aria-haspopup="dialog"
-            aria-expanded={isReceiptActive}
-            aria-label={readReceiptAriaLabel(item.readReceipt, language)}
-            title={readReceiptAriaLabel(item.readReceipt, language)}
-            style={
-              {
-                '--receipt-progress': `${
-                  item.readReceipt.totalRecipients > 0
-                    ? (item.readReceipt.readCount / item.readReceipt.totalRecipients) *
-                      100
-                    : 0
-                }%`,
-              } as React.CSSProperties
-            }
-          >
-            {isReadReceiptComplete(item.readReceipt) ? (
-              <span className={styles.receiptCheckBadge} aria-hidden="true">
-                <span className={styles.receiptCheckmark}>✓</span>
-              </span>
-            ) : (
-              <span className={styles.receiptRing} aria-hidden="true" />
-            )}
-          </button>
-          {isReceiptActive ? (
-            <div
-              onMouseEnter={() => onSetActiveReceiptMessageId(item.id)}
-              onMouseLeave={() =>
-                onSetActiveReceiptMessageId((current) =>
-                  current === item.id ? null : current,
-                )
-              }
-            >
-              <ReadReceiptPopover
-                receipt={item.readReceipt}
-                accessToken={accessToken}
-              />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
       {!item.isSending ? (
         <button
           className={styles.actionButton}
@@ -325,6 +308,17 @@ export const MessageItem = memo(function MessageItem({
           <div className={styles.systemBody}>{item.text}</div>
         ) : (
           <>
+            {isCurrentUserMessage && !item.revokedAt && !item.isSending && !isEditing ? (
+              <MessageReadReceipt
+                messageId={item.id}
+                receipt={item.readReceipt}
+                receiptContainerRef={receiptContainerRef}
+                isReceiptActive={isReceiptActive}
+                onSetActiveReceiptMessageId={onSetActiveReceiptMessageId}
+                accessToken={accessToken}
+                language={language}
+              />
+            ) : null}
             {isCompact ? actions : (
               <div className={styles.meta}>
                 <span className={styles.sender}>{senderLabel(item)}</span>
