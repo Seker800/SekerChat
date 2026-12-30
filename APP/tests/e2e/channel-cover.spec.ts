@@ -61,7 +61,7 @@ for (const role of ['SUPER_ADMIN', 'ADMIN']) {
   });
 }
 
-test('covers fade into the sidebar and use the theme foreground in both themes', async ({
+test('covers preserve original colors above the caption in both themes', async ({
   page,
 }, testInfo) => {
   const covered = {
@@ -83,10 +83,11 @@ test('covers fade into the sidebar and use the theme foreground in both themes',
   for (const theme of ['dark', 'light']) {
     if (theme === 'light') await page.getByTitle('切换浅色外观').click();
     await page.mouse.move(0, 0);
-    const foreground = theme === 'dark' ? 'rgb(245, 245, 247)' : 'rgb(32, 33, 38)';
+    const foreground = 'rgb(255, 255, 255)';
     await expect(row.getByText(covered.name)).toHaveCSS('color', foreground);
     await expect(row.locator('time')).toHaveCSS('color', foreground);
-    await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(row).toHaveCSS('background-color', 'rgb(16, 18, 22)');
+    await expect(row.locator('img')).toHaveCSS('filter', 'none');
     await expect(row.locator('img')).toHaveCSS('mask-image', /linear-gradient/);
     const ring = () => row.evaluate(node => getComputedStyle(node).boxShadow);
     const initial = await ring();

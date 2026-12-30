@@ -46,15 +46,19 @@ onMounted(load);
     <div class="wrap">
       <header>
         <div>
-          <small>SekerChat　/　UI LAB</small>
+          <small>SekerChat / UI LAB</small>
           <h1>频道头图 <span>3:1</span></h1>
         </div>
         <button class="theme" @click="light = !light">{{ light ? '切换深色' : '切换浅色' }}</button>
       </header>
       <nav aria-label="预览方式">
         <button :aria-pressed="!zoom" @click="zoom = ''">并排对比</button>
-        <button v-for="v in variants" :key="v.id" :aria-pressed="zoom === v.id"
-          @click="zoom = v.id">{{ v.title }}</button>
+        <button
+v-for="v in variants" :key="v.id" :aria-pressed="zoom === v.id"
+          @click="zoom = v.id"
+>
+{{ v.title }}
+</button>
       </nav>
       <p>点击频道可同步选中，再点取消。仅预览，不修改频道。</p>
       <p v-if="loading">正在加载频道…</p>
@@ -65,8 +69,10 @@ onMounted(load);
       <div v-else class="columns" :class="{ single: zoom }">
         <section v-for="(v, i) in variants" v-show="!zoom || zoom === v.id" :key="v.id" :class="v.id">
           <h2><span>0{{ i + 1 }}</span>{{ v.title }}<small>{{ v.reference }}</small></h2>
-          <button v-for="g in groups" :key="g.id" class="channel" :aria-pressed="selected === g.id"
-            @click="selected = selected === g.id ? '' : g.id">
+          <button
+v-for="g in groups" :key="g.id" class="channel" :aria-pressed="selected === g.id"
+            @click="selected = selected === g.id ? '' : g.id"
+>
             <div class="picture">
               <span v-if="broken.has(g.id)">图片加载失败</span>
               <img v-else :src="imageUrl(g)" alt="" @error="broken.add(g.id)" />

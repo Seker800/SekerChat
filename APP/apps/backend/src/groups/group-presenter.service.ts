@@ -16,6 +16,12 @@ export interface GroupSerializePrefetch {
   userDisplayNames: Map<string, string>;
 }
 
+function serializeGroupCover({ isDM, coverMessage }: GroupListItem) {
+  if (isDM || !coverMessage || coverMessage.revokedAt) return null;
+  const file = coverMessage.attachmentFile;
+  return file ? { fileId: file.id, hasThumbnail: Boolean(file.thumbnailStorageKey) } : null;
+}
+
 @Injectable()
 export class GroupPresenter {
   /**
@@ -82,9 +88,6 @@ export class GroupPresenter {
       ? group.members.find((member) => member.user.id !== currentUserId)?.user
       : null;
     const dmPartnerName = dmPartner?.displayName ?? dmPartner?.email;
-    const cover = group.isDM || group.coverMessage?.revokedAt
-      ? null
-      : group.coverMessage?.attachmentFile;
     const latestMsg = group.latestMessage ?? null;
 
     const confirmedByDisplayName = group.artifactsConfirmedByUserId
@@ -95,7 +98,7 @@ export class GroupPresenter {
 
     return {
       id: group.id,
-      coverImage: cover ? { fileId: cover.id, hasThumbnail: Boolean(cover.thumbnailStorageKey) } : null,
+      coverImage: serializeGroupCover(group),
       name: dmPartnerName ?? group.name,
       category: serverName,
       serverId: group.serverId,

@@ -123,6 +123,11 @@ function NavigationTools({ model, inInbox, canCreateGroup, light, toggleLight }:
   );
 }
 
+function canSetGroupCover(isSuperAdmin: boolean, group: GroupResponse | null | undefined) {
+  return isSuperAdmin && group && !group.isDM && !group.archivedAt &&
+    !group.server?.archivedAt && !group.categoryArchivedAt;
+}
+
 export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   const { t } = useTranslation();
   const [light, toggleLight] = useWorkspaceFlag('light');
@@ -628,9 +633,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                 onEditMessage={model.onEditMessage}
                 onRevokeMessage={model.onRevokeMessage}
                 onSetGroupCover={
-                  model.isSuperAdmin && model.selectedGroup && !model.selectedGroup.isDM &&
-                  !model.selectedGroup.archivedAt && !model.selectedGroup.server?.archivedAt &&
-                  !model.selectedGroup.categoryArchivedAt && !coverMutation.isPending
+                  canSetGroupCover(model.isSuperAdmin, model.selectedGroup) && !coverMutation.isPending
                     ? (messageId) => coverMutation.mutate({ groupId: model.selectedGroupId, messageId })
                     : undefined
                 }
