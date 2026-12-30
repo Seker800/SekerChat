@@ -1,30 +1,34 @@
 package com.sekerchat.android
 
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,9 +40,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.ui.ChatIcons
 import com.sekerchat.android.feature.attendance.AttendanceScreen
 import com.sekerchat.android.feature.channels.ChannelListScreen
 import com.sekerchat.android.feature.channels.DIRECT_MESSAGE_FILTER
@@ -75,59 +91,24 @@ internal fun HomeScaffold(
             .onSuccess { needsCheckIn = it.status == "NOT_CHECKED_IN" }
     }
 
+    val backdrop = rememberLayerBackdrop()
+    val conversations = !managingServers && tab in 0..1
     Scaffold(
         bottomBar = {
-            NavigationBar(
-                modifier = Modifier
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.background.copy(alpha = 0f),
-                                MaterialTheme.colorScheme.background,
-                            ),
-                        ),
-                    )
-                    .navigationBarsPadding().padding(horizontal = 18.dp, vertical = 8.dp)
-                    .shadow(8.dp, RoundedCornerShape(40.dp)).clip(RoundedCornerShape(40.dp)),
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                tonalElevation = 0.dp,
-            ) {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { managingServers = false; onTabChange(0) },
-                    icon = { TabIcon(Icons.Default.Forum, showDot = hasUnread) },
-                    label = { Text("频道") },
-                    colors = navItemColors(),
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { managingServers = false; onTabChange(1) },
-                    icon = { TabIcon(Icons.Default.People, showDot = hasDirectUnread) },
-                    label = { Text("私聊") },
-                    colors = navItemColors(),
-                )
-                NavigationBarItem(
-                    selected = tab == 2,
-                    onClick = { managingServers = false; onTabChange(2) },
-                    icon = { TabIcon(Icons.Default.Checklist, showDot = needsCheckIn) },
-                    label = { Text("打卡") },
-                    colors = navItemColors(),
-                )
-                NavigationBarItem(
-                    selected = tab == 3,
-                    onClick = { managingServers = false; onTabChange(3) },
-                    icon = { TabIcon(Icons.Default.Settings, showDot = false) },
-                    label = { Text("我的") },
-                    colors = navItemColors(),
-                )
+            WorkspaceDock(backdrop.takeIf { conversations }, tab, listOf(hasUnread, hasDirectUnread, needsCheckIn, false)) {
+                managingServers = false
+                onTabChange(it)
             }
         },
     ) { padding ->
         // Let cover art scroll behind the floating bar. Keep the last row fully reachable.
-        val conversations = !managingServers && (tab == 0 || tab == 1)
         val insets = if (conversations) PaddingValues(top = padding.calculateTopPadding()) else padding
-        Box(modifier = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(padding)) {
+        val source = if (conversations && android.os.Build.VERSION.SDK_INT >= 31) {
+            Modifier.layerBackdrop(backdrop)
+        } else {
+            Modifier
+        }
+        Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(padding).then(source)) {
             when {
                 managingServers -> ServersScreen(
                     container = container,
@@ -174,23 +155,73 @@ internal fun HomeScaffold(
 }
 
 
-@Composable
-private fun navItemColors() = androidx.compose.material3.NavigationBarItemDefaults.colors(
-    selectedIconColor = MaterialTheme.colorScheme.primary,
-    selectedTextColor = MaterialTheme.colorScheme.primary,
-    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+private val destinations = listOf(
+    "频道" to ChatIcons.channels, "私聊" to ChatIcons.chat,
+    "打卡" to ChatIcons.calendar, "我的" to ChatIcons.person,
 )
 
-/** Tab icon with the unread red dot, the way a messenger marks "something is waiting". */
+@Composable
+private fun WorkspaceDock(
+    backdrop: LayerBackdrop?,
+    selected: Int,
+    badges: List<Boolean>,
+    onSelect: (Int) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < 0.5f
+    val tint = colors.surface.copy(alpha = if (dark) 0.73f else 0.78f)
+    val glass = if (backdrop != null && android.os.Build.VERSION.SDK_INT >= 31) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { CircleShape },
+            effects = {
+                blur(14.dp.toPx())
+                lens(10.dp.toPx(), 14.dp.toPx())
+            },
+            onDrawSurface = { drawRect(tint) },
+        )
+    } else {
+        Modifier.shadow(8.dp, CircleShape).background(colors.surface, CircleShape)
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0.34f to colors.background.copy(alpha = 0f), 0.66f to colors.background))
+            .navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp)
+            .then(glass).clip(CircleShape).padding(5.dp),
+    ) {
+        val width = maxWidth / destinations.size
+        val left by animateDpAsState(width * selected, spring(0.78f, 460f))
+        Box(
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(left.roundToPx(), 0) }.width(width).height(54.dp)
+                .background(colors.onSurface.copy(alpha = if (dark) 0.13f else 0.085f), CircleShape),
+        )
+        Row(Modifier.selectableGroup()) {
+            destinations.forEachIndexed { index, (title, icon) ->
+                val active = selected == index
+                val foreground by animateColorAsState(if (active) colors.primary else colors.onSurface)
+                Column(
+                    Modifier.weight(1f).height(54.dp).clip(CircleShape)
+                        .selectable(active, role = Role.Tab) { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides foreground) {
+                        TabIcon(icon, badges[index])
+                        Text(title, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun TabIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     showDot: Boolean,
 ) {
     androidx.compose.foundation.layout.Box {
-        Icon(icon, contentDescription = null)
+        Icon(icon, contentDescription = if (showDot) "有新动态" else null)
         if (showDot) {
             androidx.compose.foundation.layout.Box(
                 modifier = Modifier

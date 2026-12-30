@@ -1,38 +1,38 @@
 package com.sekerchat.android.feature.messages
 
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -51,8 +51,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,6 +64,8 @@ import com.sekerchat.android.core.data.TimelineItem
 import com.sekerchat.android.core.model.Attachment
 import com.sekerchat.android.core.model.Message
 import com.sekerchat.android.core.realtime.RealtimeState
+import com.sekerchat.android.core.ui.ChatIcons
+import com.sekerchat.android.core.ui.GlassButton
 import com.sekerchat.android.core.ui.LoadingBox
 import com.sekerchat.android.core.ui.LocalChatColors
 import com.sekerchat.android.core.ui.SlideAlertDialog
@@ -245,15 +249,15 @@ fun MessageScreen(
         }
 
     val attachEntries = listOf(
-        AttachmentMenuAction(Icons.Default.PhotoLibrary, "相册") {
+        AttachmentMenuAction(Icons.Outlined.PhotoLibrary, "相册") {
             photoPicker.launch(
                 androidx.activity.result.PickVisualMediaRequest(
                     androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
                 ),
             )
         },
-        AttachmentMenuAction(Icons.Default.Folder, "文件") { filePicker.launch("*/*") },
-        AttachmentMenuAction(Icons.Default.ContentPaste, "粘贴") {
+        AttachmentMenuAction(Icons.Outlined.Folder, "文件") { filePicker.launch("*/*") },
+        AttachmentMenuAction(Icons.Outlined.ContentPaste, "粘贴") {
             val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
             val uri = clipboard?.primaryClip
                 ?.takeIf { it.itemCount > 0 }
@@ -276,39 +280,40 @@ fun MessageScreen(
         containerColor = LocalChatColors.current.listBackground,
         topBar = {
             CenterAlignedTopAppBar(
+                modifier = Modifier.padding(horizontal = 6.dp),
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = LocalChatColors.current.listBackground,
+                ),
                 title = {
-                    Row(
-                        modifier = Modifier.clickable(onClickLabel = "打开频道详情", onClick = onOpenGroupSettings),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        Modifier.heightIn(min = 48.dp).clickable(
+                            onClickLabel = "打开频道详情", onClick = onOpenGroupSettings,
+                        ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(
-                            text = state.groupName.ifBlank { "频道" },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                        if (state.muted) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                Icons.Default.NotificationsOff,
-                                contentDescription = "已静音",
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                state.groupName.ifBlank { "频道" }, fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold, lineHeight = 22.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Icon(ChatIcons.next, null, Modifier.size(15.dp))
+                            if (state.muted) Icon(Icons.Default.NotificationsOff, "已静音", Modifier.size(15.dp))
+                        }
+                        if (state.members.isNotEmpty()) {
+                            Text(
+                                "${state.members.size} 位成员", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1,
                             )
                         }
                     }
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+                navigationIcon = { GlassButton(ChatIcons.back, "返回", onBack) },
                 actions = {
                     var toolsOpen by remember { mutableStateOf(false) }
-                    IconButton(onClick = { toolsOpen = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "频道工具")
-                    }
+                    GlassButton(ChatIcons.more, "频道工具") { toolsOpen = true }
                     SlideDropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("群产物") },
@@ -417,7 +422,7 @@ fun MessageScreen(
                                     is TimelineItem.Confirmed -> MessageBubble(
                                         message = entry.message,
                                         showSender = row.showSender,
-                                        maxBubbleWidth = (screenWidth * 0.62f).coerceAtMost(560.dp),
+                                        maxBubbleWidth = (screenWidth * 0.74f).coerceAtMost(560.dp),
                                         isMine = entry.message.senderId == state.currentUserId,
                                         resolveUrl = container.files::resolveUrl,
                                         onOpenImage = { viewing = it },
@@ -550,7 +555,8 @@ private fun RealtimeBanner(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier
@@ -562,8 +568,8 @@ private fun RealtimeBanner(
             Text(
                 text = when {
                     syncing -> "正在同步最新消息…"
-                    connecting -> "正在重新连接…点这里立即同步"
-                    else -> "实时连接已断开，新消息可能延迟 · 点这里同步"
+                    connecting -> "正在重连 · 轻点同步"
+                    else -> "连接已断开，新消息可能延迟 · 轻点同步"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,

@@ -5,17 +5,16 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavType
@@ -64,12 +63,14 @@ internal fun WorkspaceRoot(
     // Coordinated horizontal push/pop without any alpha fade: the outgoing page slides fully, the
     // page underneath slides a third of the way the opposite direction (parallax). Fading is what
     // made two layers show through each other, so only translation is used here.
-    val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 280)
+    val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(
+        durationMillis = 340,
+        easing = androidx.compose.animation.core.CubicBezierEasing(0.24f, 0.84f, 0.28f, 1f),
+    )
     // Android 16 forces predictive back: the manifest opt-out is ignored, so the system animates
     // its own shrink. Taking over the gesture lets the page follow the finger with a slide instead.
     var gestureProgress by remember { mutableFloatStateOf(0f) }
-    val gestureWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val gestureDensity = androidx.compose.ui.platform.LocalDensity.current
+    val gestureWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
     val canGoBack = navController.currentBackStackEntry != null &&
         navController.previousBackStackEntry != null
     androidx.activity.compose.PredictiveBackHandler(enabled = canGoBack) { events ->
@@ -83,7 +84,7 @@ internal fun WorkspaceRoot(
     NavHost(
         modifier = androidx.compose.ui.Modifier.offset {
             androidx.compose.ui.unit.IntOffset(
-                (gestureProgress * with(gestureDensity) { gestureWidth.dp.toPx() }).toInt(),
+                (gestureProgress * gestureWidth).toInt(),
                 0,
             )
         },

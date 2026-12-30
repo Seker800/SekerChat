@@ -44,7 +44,7 @@ internal fun ChannelCover(group: Group, modifier: Modifier = Modifier, time: Str
         RemoteImage(url, null, Modifier.matchParentSize(), targetPx = 1080)
         Box(
             Modifier.matchParentSize().background(
-                Brush.verticalGradient(0.30f to Color.Transparent, 0.73f to Color(0x99050916), 1f to Color(0xE6050916)),
+                Brush.verticalGradient(0.36f to Color.Transparent, 0.74f to Color(0x99050916), 1f to Color(0xE6050916)),
             ),
         )
         Row(
@@ -57,13 +57,15 @@ internal fun ChannelCover(group: Group, modifier: Modifier = Modifier, time: Str
             }
             Text(
                 group.name, Modifier.weight(1f), color = Color.White,
-                fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+                fontWeight = FontWeight.Bold, fontSize = if (time == null) 22.sp else 18.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (time != null) {
                 Text(time, color = Color.White, fontSize = 12.sp, maxLines = 1)
                 if (group.unreadCount > 0) {
-                    Badge { Text(if (group.unreadCount > 99) "99+" else group.unreadCount.toString()) }
+                    Badge(containerColor = Color(0xFFE72844), contentColor = Color.White) {
+                        Text(if (group.unreadCount > 99) "99+" else group.unreadCount.toString(), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

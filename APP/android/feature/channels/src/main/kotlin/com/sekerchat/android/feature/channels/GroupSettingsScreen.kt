@@ -1,5 +1,6 @@
 package com.sekerchat.android.feature.channels
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,25 +8,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,13 +34,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.ui.Avatar
+import com.sekerchat.android.core.ui.ChatIcons
+import com.sekerchat.android.core.ui.GlassButton
 import com.sekerchat.android.core.ui.InlineNotice
 import com.sekerchat.android.core.ui.Panel
+import com.sekerchat.android.core.ui.PreferenceSwitch
 import com.sekerchat.android.core.ui.SlideAlertDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,12 +80,14 @@ fun GroupSettingsScreen(
     Scaffold(
         topBar = {
             androidx.compose.material3.CenterAlignedTopAppBar(
-                title = { Text(if (isDm) "会话设置" else "频道详情") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+                modifier = Modifier.padding(horizontal = 6.dp),
+                title = {
+                    Text(if (isDm) "会话设置" else "频道详情", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 },
+                navigationIcon = { GlassButton(ChatIcons.back, "返回", onBack) },
             )
         },
     ) { padding ->
@@ -96,16 +104,19 @@ fun GroupSettingsScreen(
             Spacer(Modifier.height(8.dp))
             if (group != null && !isDm) {
                 if (group.hasCover) ChannelCover(group)
-                Spacer(Modifier.height(12.dp))
-                androidx.compose.material3.Surface(shape = MaterialTheme.shapes.extraLarge) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = onOpenArtifacts) { Text("群产物") }
-                        TextButton(onClick = onOpenWorkState) { Text("工作状态") }
-                        TextButton(onClick = onOpenActivity) { Text("活跃日历") }
+                Text(
+                    "频道工具", modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 7.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Surface(shape = RoundedCornerShape(20.dp)) {
+                    Column {
+                        ToolRow(ChatIcons.box, "群产物", onOpenArtifacts)
+                        ToolRow(ChatIcons.activity, "工作状态", onOpenWorkState)
+                        ToolRow(ChatIcons.calendar, "活跃日历", onOpenActivity, last = true)
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(18.dp))
             Panel {
                 SettingRow(if (isDm) "会话名称" else "频道名称", group?.name ?: "") {
                     TextButton(onClick = { renameOpen = true }, enabled = group?.isAdmin == true) {
@@ -113,7 +124,7 @@ fun GroupSettingsScreen(
                     }
                 }
                 if (!isDm) {
-                    SettingRow("服务器图标", if (group?.serverId == null) "这个频道没有所属服务器" else "点右侧更换") {
+                    SettingRow("服务器图标", if (group?.serverId == null) "未关联服务器" else "") {
                         TextButton(
                             onClick = { iconPicker.launch("image/*") },
                             enabled = group?.serverId != null && !state.busy,
@@ -121,7 +132,7 @@ fun GroupSettingsScreen(
                     }
                 }
                 SettingRow("通知", if (group?.notificationsMuted == true) "已静音" else "正常提醒") {
-                    Switch(
+                    PreferenceSwitch(
                         checked = group?.notificationsMuted == false,
                         onCheckedChange = { viewModel.setMuted(!it) },
                         enabled = group != null,
@@ -129,7 +140,7 @@ fun GroupSettingsScreen(
                 }
                 if (!isDm) {
                     SettingRow("归档", if (group?.isArchived == true) "已归档" else "正常显示") {
-                        Switch(
+                        PreferenceSwitch(
                             checked = group?.isArchived == true,
                             onCheckedChange = { viewModel.setArchived(it) },
                             enabled = group != null,
@@ -292,18 +303,36 @@ private fun SettingRow(
     trailing: @Composable () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
+            if (subtitle.isNotBlank()) Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         trailing()
+    }
+}
+
+@Composable
+private fun ToolRow(icon: ImageVector, title: String, onClick: () -> Unit, last: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 54.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(title, Modifier.weight(1f).padding(start = 14.dp), fontSize = 16.sp)
+        Icon(ChatIcons.next, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (!last) {
+        HorizontalDivider(
+            Modifier.padding(start = 52.dp), thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+        )
     }
 }

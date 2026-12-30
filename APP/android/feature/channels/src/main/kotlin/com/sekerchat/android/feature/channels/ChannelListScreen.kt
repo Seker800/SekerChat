@@ -1,11 +1,7 @@
 package com.sekerchat.android.feature.channels
 
-import com.sekerchat.android.core.ui.CompactTabHeader
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -24,20 +20,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,12 +47,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,8 +65,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.model.ThemeMode
 import com.sekerchat.android.core.ui.Avatar
+import com.sekerchat.android.core.ui.ChatIcons
+import com.sekerchat.android.core.ui.CompactTabHeader
 import com.sekerchat.android.core.ui.EmptyBox
 import com.sekerchat.android.core.ui.ErrorBox
+import com.sekerchat.android.core.ui.GlassButton
 import com.sekerchat.android.core.ui.InlineNotice
 import com.sekerchat.android.core.ui.LoadingBox
 import com.sekerchat.android.core.ui.RefreshableStateBox
@@ -118,18 +118,14 @@ fun ChannelListScreen(
         topBar = {
             Column {
                 CompactTabHeader(if (direct) "私聊" else "SekerChat") {
-                    IconButton(onClick = { search = if (search == null) "" else null }) {
-                        Icon(if (search == null) Icons.Default.Search else Icons.Default.Close, "搜索会话")
+                    GlassButton(if (search == null) ChatIcons.search else Icons.Default.Close, "搜索会话") {
+                        search = if (search == null) "" else null
                     }
                     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                    IconButton(onClick = {
+                    GlassButton(if (dark) ChatIcons.sun else ChatIcons.moon, "切换深浅外观") {
                         scope.launch { container.settings.setThemeMode(if (dark) ThemeMode.Light else ThemeMode.Dark) }
-                    }) {
-                        Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "切换深浅外观")
                     }
-                    IconButton(onClick = onManageServers) {
-                        Icon(Icons.Default.Dns, "服务器管理与新建会话")
-                    }
+                    GlassButton(ChatIcons.more, "服务器管理与新建会话", onManageServers)
                 }
                 if (!direct) {
                     LazyRow(
@@ -137,14 +133,10 @@ fun ChannelListScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item {
-                            FilterChip(server == null, { onFilter(null) }, { Text("收件箱") }, shape = CircleShape)
+                            ServerPill("收件箱", server == null, inbox = true) { onFilter(null) }
                         }
                         items(state.servers, key = { it.id }) { entry ->
-                            FilterChip(
-                                server?.id == entry.id, { onFilter(entry.id) },
-                                { Text(entry.name, Modifier.widthIn(max = 170.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                shape = CircleShape,
-                            )
+                            ServerPill(entry.name, server?.id == entry.id) { onFilter(entry.id) }
                         }
                     }
                 }
@@ -297,16 +289,17 @@ private fun ConversationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface)
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(
             url = if (row.isDm) null else row.group.serverAvatarUrl,
-            name = if (row.isDm) row.title else (row.serverLabel ?: row.title),
+            name = row.title,
             size = 48.dp,
-            shape = CircleShape,
+            shape = if (row.isDm) CircleShape else RoundedCornerShape(14.dp),
         )
 
         Spacer(Modifier.width(12.dp))
@@ -316,7 +309,7 @@ private fun ConversationRow(
                 Text(
                     text = row.title,
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -373,5 +366,24 @@ private fun ConversationRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ServerPill(name: String, selected: Boolean, inbox: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(if (selected) colors.onSurface else colors.surface)
+    val foreground by animateColorAsState(if (selected) colors.surface else colors.onSurface)
+    Row(
+        Modifier.height(48.dp).clip(CircleShape).selectable(selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 5.dp).background(background, CircleShape).padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (inbox) Icon(ChatIcons.inbox, null, Modifier.size(17.dp), tint = foreground)
+        Text(
+            name, Modifier.widthIn(max = 170.dp), color = foreground, fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }

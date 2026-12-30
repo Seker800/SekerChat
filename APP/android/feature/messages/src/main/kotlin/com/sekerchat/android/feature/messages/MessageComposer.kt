@@ -2,7 +2,9 @@ package com.sekerchat.android.feature.messages
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,19 +16,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,14 +34,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sekerchat.android.core.model.GroupMember
 import com.sekerchat.android.core.ui.Avatar
-import com.sekerchat.android.core.ui.Avatar
+import com.sekerchat.android.core.ui.ChatIcons
+import com.sekerchat.android.core.ui.GlassButton
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -70,9 +73,8 @@ internal fun Composer(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onAttach) {
-                    Icon(Icons.Default.Add, contentDescription = "添加附件")
-                }
+                GlassButton(ChatIcons.add, "添加附件", onAttach)
+                Spacer(Modifier.width(6.dp))
                 // TextFieldValue keeps the caret; the draft itself stays a plain String upstream.
                 val field = remember { mutableStateOf(TextFieldValue(draft)) }
                 LaunchedEffect(draft) {
@@ -80,31 +82,53 @@ internal fun Composer(
                         field.value = field.value.copy(text = draft)
                     }
                 }
-                OutlinedTextField(
-                    value = field.value,
-                    onValueChange = { value ->
-                        field.value = value
-                        onCaretChange(value.selection.start)
-                        onDraftChange(value.text)
-                    },
-                    placeholder = { Text("发消息…") },
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 140.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                    ),
-                    trailingIcon = {
-                        IconButton(onClick = onSend, enabled = enabled && draft.isNotBlank()) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送")
+                val colors = MaterialTheme.colorScheme
+                val shape = RoundedCornerShape(25.dp)
+                val canSend = enabled && draft.isNotBlank()
+                Row(
+                    Modifier.weight(1f).shadow(4.dp, shape, spotColor = Color(0x30334362))
+                        .background(colors.surface, shape)
+                        .border(0.5.dp, colors.onSurface.copy(alpha = 0.09f), shape)
+                        .padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicTextField(
+                        value = field.value,
+                        onValueChange = { value ->
+                            field.value = value
+                            onDraftChange(value.text)
+                            onCaretChange(value.selection.start)
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 160.dp),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
+                        maxLines = 5,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                        decorationBox = { input ->
+                            Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                                if (field.value.text.isEmpty()) {
+                                    Text("发消息…", color = colors.onSurfaceVariant, fontSize = 16.sp)
+                                }
+                                input()
+                            }
+                        },
+                    )
+                    IconButton(onClick = onSend, enabled = canSend) {
+                        Box(
+                            Modifier.size(34.dp).background(
+                                if (canSend) colors.primary else colors.onSurface.copy(alpha = 0.10f),
+                                CircleShape,
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                ChatIcons.send, "发送", Modifier.size(21.dp),
+                                tint = if (canSend) colors.onPrimary else colors.onSurfaceVariant,
+                            )
                         }
-                    },
-                    maxLines = 5,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank()) onSend() }),
-                )
+                    }
+                }
             }
         }
     }

@@ -21,12 +21,13 @@ fun CompactTabHeader(
     actions: @Composable () -> Unit = {},
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().height(56.dp).padding(start = 18.dp, end = 4.dp),
+        modifier = modifier.fillMaxWidth().height(64.dp).padding(start = 17.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            fontSize = 26.sp,
+            fontSize = 29.sp,
+            letterSpacing = (-0.9).sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),

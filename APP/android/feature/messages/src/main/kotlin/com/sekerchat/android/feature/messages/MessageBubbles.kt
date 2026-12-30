@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,26 +38,18 @@ import androidx.compose.ui.unit.sp
 import com.sekerchat.android.core.data.PendingMessage
 import com.sekerchat.android.core.model.Attachment
 import com.sekerchat.android.core.model.Message
-import com.sekerchat.android.core.ui.SlideDropdownMenu
-import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.LocalChatColors
+import com.sekerchat.android.core.ui.SlideDropdownMenu
 import com.sekerchat.android.core.ui.messageText
 
 @Composable
 internal fun DaySeparator(label: String) {
     Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(12.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
+        Text(
+            label, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+        )
     }
 }
 
@@ -103,11 +94,17 @@ internal fun MessageBubble(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 14.dp)
+            .padding(top = if (showSender) 10.dp else 3.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.Bottom,
         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
     ) {
         if (!isMine) {
-            Avatar(url = message.sender?.avatarUrl, name = senderName, size = 40.dp)
+            if (showSender) {
+                Avatar(url = message.sender?.avatarUrl, name = senderName, size = 32.dp)
+            } else {
+                Spacer(Modifier.width(32.dp))
+            }
             Spacer(Modifier.width(8.dp))
         }
 
@@ -115,6 +112,7 @@ internal fun MessageBubble(
             if (!isMine && showSender) {
                 Text(
                     text = senderName,
+                    modifier = Modifier.padding(start = 10.dp, bottom = 3.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -144,7 +142,7 @@ internal fun MessageBubble(
                             onLongClick = { menuOpen = true },
                         )
                         .padding(
-                            horizontal = if (imageOnly) 0.dp else 12.dp,
+                            horizontal = if (imageOnly) 0.dp else 14.dp,
                             vertical = if (imageOnly) 0.dp else 9.dp,
                         ),
                 ) {
@@ -273,12 +271,6 @@ internal fun MessageBubble(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-        }
-
-        if (isMine) {
-            // Own messages carry the avatar on the right, the way the messenger does.
-            Spacer(Modifier.width(8.dp))
-            Avatar(url = message.sender?.avatarUrl, name = senderName, size = 40.dp)
         }
     }
 }

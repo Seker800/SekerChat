@@ -80,6 +80,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.backdrop)
     implementation(project(":core:data"))
     implementation(project(":core:ui"))
     implementation(project(":core:notifications"))

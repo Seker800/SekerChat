@@ -109,7 +109,7 @@ fun AttachmentMenu(
     }
 }
 
-/** WeChat-style attachment panel: icon tiles below the input bar, no title, no modal scrim. */
+/** Inline actions keep the draft visible while choosing an attachment. */
 @Composable
 fun AttachPanel(
     entries: List<AttachmentMenuAction>,
@@ -135,14 +135,14 @@ fun AttachPanel(
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = entry.icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp),
                     )
                 }
