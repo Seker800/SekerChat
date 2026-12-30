@@ -46,14 +46,6 @@
   color: var(--text-strong);
 }
 
-.channelRow:where(:has(> .channelCover:not([hidden]))) {
-  margin-block: 3px;
-  row-gap: 8px;
-  background: color-mix(in srgb, var(--text-strong) 7%, var(--bg-sidebar));
-  outline: 1px solid var(--line-subtle);
-  outline-offset: -1px;
-}
-
 :is(.channelRow, .specialTile, .disclosure):hover {
   background: var(--bg-channel-hover);
 }
@@ -437,11 +429,67 @@
   color: var(--text-strong);
 }
 
-.channelCover {
-  grid-column: 1 / -1;
-  margin: -7px -12px 0;
-  width: calc(100% + 24px);
+/* A failed image is hidden by the renderer and falls back to a regular row. */
+.channelRow:has(> .channelCover:not([hidden])) {
+  isolation: isolate;
   aspect-ratio: 3 / 1;
+  align-content: end;
+  margin-block: 4px;
+  background: #303238;
+  color: white;
+  font-weight: 600;
+  --cover-ring: transparent;
+}
+
+.channelCover,
+.channelRow:has(> .channelCover:not([hidden]))::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.channelCover {
+  z-index: -2;
   object-fit: cover;
-  border-radius: 12px 12px 0 0;
+  filter: saturate(.82);
+}
+
+/* Compress the image's tonal range, then protect the 40px caption independently. */
+.channelRow:has(> .channelCover:not([hidden]))::before {
+  content: '';
+  z-index: -1;
+  background:
+    linear-gradient(to top, rgb(0 0 0 / 84%), rgb(0 0 0 / 62%) 34px, transparent 74px),
+    rgb(44 48 56 / 28%);
+  box-shadow: 0 0 0 2px var(--cover-ring);
+}
+
+.channelRow:has(> .channelCover:not([hidden])) :is(.statusIcon, .confirmed, .groupMetaTime, .channelCount) {
+  color: white;
+}
+
+.channelRow:has(> .channelCover:not([hidden])) .channelCount {
+  background: var(--accent);
+  border-radius: 12px;
+  padding: 2px 7px;
+}
+
+.channelRow:has(> .channelCover:not([hidden])):hover {
+  --cover-ring: color-mix(in srgb, var(--text-strong) 40%, transparent);
+}
+
+.channelRow:has(> .channelCover:not([hidden]))[aria-current='page'] {
+  --cover-ring: var(--ws-link);
+}
+
+.channelRow:has(> .channelCover:not([hidden]))[aria-current='page'] .statusIcon {
+  background: var(--accent);
+}
+
+.channelRow:has(> .channelCover:not([hidden])):focus-visible {
+  outline-color: white;
+  outline-offset: -4px;
 }

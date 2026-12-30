@@ -52,12 +52,16 @@ for (const role of ['SUPER_ADMIN', 'ADMIN']) {
     const box = (await cover.boundingBox())!;
     expect(box.width).toBeCloseTo((await row.boundingBox())!.width, 0);
     expect(box.width / box.height).toBeCloseTo(3, 2);
-    expect(box.y + box.height).toBeLessThan((await row.getByText('值班提醒群').boundingBox())!.y);
+    const title = (await row.getByText('值班提醒群').boundingBox())!;
+    expect(title.y).toBeGreaterThan(box.y + box.height / 2);
+    expect(title.y + title.height).toBeLessThan(box.y + box.height);
+    expect((await row.boundingBox())!.height).toBeCloseTo(box.height, 0);
+    await expect(row).toHaveAttribute('aria-current', 'page');
     await sidebar.screenshot({ path: testInfo.outputPath('workspace-sidebar.png') });
   });
 }
 
-test('unselected covers keep a shared surface with the channel title in both themes', async ({
+test('bright covers keep the title legible inside the image in both themes', async ({
   page,
 }, testInfo) => {
   const covered = {
@@ -70,7 +74,7 @@ test('unselected covers keep a shared surface with the channel title in both the
   });
   await page.route('**/files/photo/thumbnail', route => route.fulfill({
     contentType: 'image/svg+xml',
-    body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#5865f2"/></svg>',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#fff"/></svg>',
   }));
   await page.goto('/groups/group-1');
   const row = page.getByTestId('channel-sidebar').locator(`[data-group-id="${covered.id}"]`);
@@ -79,11 +83,15 @@ test('unselected covers keep a shared surface with the channel title in both the
   for (const theme of ['dark', 'light']) {
     if (theme === 'light') await page.getByTitle('切换浅色外观').click();
     await page.mouse.move(0, 0);
-    await expect(row).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(row).toHaveCSS('outline-style', 'solid');
+    await expect(row.getByText(covered.name)).toHaveCSS('color', 'rgb(255, 255, 255)');
+    const overlay = () => row.evaluate(node => {
+      const style = getComputedStyle(node, '::before');
+      return { gradient: style.backgroundImage, ring: style.boxShadow };
+    });
+    const initial = await overlay();
+    expect(initial.gradient).toContain('linear-gradient');
     await row.screenshot({ path: testInfo.outputPath(`cover-${theme}.png`) });
-    const background = await row.evaluate(node => getComputedStyle(node).backgroundColor);
     await row.hover();
-    await expect(row).not.toHaveCSS('background-color', background);
+    expect((await overlay()).ring).not.toEqual(initial.ring);
   }
 });
