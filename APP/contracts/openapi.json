@@ -6269,6 +6269,100 @@
           "download-logs"
         ]
       }
+    },
+    "/api/mcp-access": {
+      "get": {
+        "operationId": "McpAccessController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "McpAccess"
+        ]
+      },
+      "post": {
+        "operationId": "McpAccessController_issue",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "McpAccess"
+        ]
+      }
+    },
+    "/api/mcp-access/{id}": {
+      "delete": {
+        "operationId": "McpAccessController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "McpAccess"
+        ]
+      }
+    },
+    "/api/mcp-access/actions/{id}/{decision}": {
+      "post": {
+        "operationId": "McpAccessController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "decision",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "McpAccess"
+        ]
+      }
     }
   },
   "info": {

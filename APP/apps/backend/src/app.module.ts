@@ -15,6 +15,7 @@ import { FilesModule } from './files/files.module';
 import { FileSharesModule } from './file-shares/file-shares.module';
 import { GroupsModule } from './groups/groups.module';
 import { LoginRiskModule } from './login-risk/login-risk.module';
+import { McpModule } from './mcp/mcp.module';
 import { MessagesModule } from './messages/messages.module';
 import { RetentionModule } from './messages/retention.module';
 import { TasksModule } from './tasks/tasks.module';
@@ -74,6 +75,7 @@ import { DownloadLogsModule } from './download-logs/download-logs.module';
     DriveModule,
     NetworkModule,
     DownloadLogsModule,
+    McpModule,
   ],
   controllers: [AppController, RealtimeController],
   providers: [

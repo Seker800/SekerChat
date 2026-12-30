@@ -73,6 +73,7 @@
 - [HTTP API Contract](./http-api-contract.md)
 - [Realtime Contract](./realtime-contract.md)
 - [API Capabilities Guide](./api-capabilities-guide.md)
+- [MCP 接入与跨设备交接](./mcp.md)
 - [Auth Client Contracts](./auth-client-contracts.md)
 - [Message History Scroll State Machine](./message-history-scroll-state-machine.md)
 

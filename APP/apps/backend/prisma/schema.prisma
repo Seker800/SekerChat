@@ -102,6 +102,7 @@ enum FileShareRevokedReason {
 }
 
 model User {
+  mcpGrants                  McpGrant[]
   id                         String                      @id @default(uuid())
   email                      String                      @unique
   displayName                String?
@@ -1048,4 +1049,42 @@ model FilePreviewJob {
 
   @@index([status, availableAt])
   @@index([status, lockedAt])
+}
+
+// Per-device delegation. Raw credentials are returned only at issuance.
+model McpGrant {
+  id          String         @id @default(uuid())
+  ownerId     String
+  owner       User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  tokenHash   String         @unique
+  authVersion Int
+  scopes      String[]
+  createdAt   DateTime       @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  actions     McpAction[]
+
+  @@index([ownerId, createdAt])
+}
+
+// Stable request IDs prevent a lost response from executing the same intent twice.
+model McpAction {
+  id          String    @id @default(uuid())
+  grantId     String
+  grant       McpGrant  @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  requestId   String
+  fingerprint String
+  kind        String
+  groupId     String?
+  preview     Json?
+  status      String
+  resultId    String?
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([grantId, requestId])
+  @@index([grantId, createdAt])
+  @@index([status, expiresAt])
 }

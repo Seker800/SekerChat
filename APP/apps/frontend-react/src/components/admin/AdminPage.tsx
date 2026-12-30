@@ -1,6 +1,6 @@
 import {
   IconArrowLeft, IconSettings, IconUsers, IconCalendarTime, IconFolders, IconTable, IconShield,
-  IconBan, IconBell, IconListCheck, IconDatabase, IconPuzzle,
+  IconBan, IconBell, IconListCheck, IconDatabase, IconPuzzle, IconPlug,
 } from '@tabler/icons-react';
 import { RetryNotice } from '../shared/RetryNotice';
 import { useEffect, useMemo, useState } from 'react';
@@ -15,6 +15,7 @@ import { fetchSystemConfig } from '../../lib/system-config-api';
 import { AccessControlSection } from './AccessControlSection';
 import { ArtifactsAdminSection } from './ArtifactsAdminSection';
 import { BanManagementSection } from './BanManagementSection';
+import { McpAccessSection } from './McpAccessSection';
 import { MessageRetentionSection } from './MessageRetentionSection';
 import { PermissionSection } from './PermissionSection';
 import { QuietHoursSection } from './QuietHoursSection';
@@ -31,6 +32,7 @@ type Tab =
   | 'message-storage'
   | 'access-control'
   | 'permissions'
+  | 'mcp'
   | 'extensions'
   | 'users'
   | 'attendance'
@@ -146,6 +148,7 @@ export function AdminPage() {
           { key: 'quiet-hours', label: '通知时段', icon: IconBell, permission: canManageSystemConfig },
           { key: 'work-statuses', label: '工作状态', icon: IconListCheck, permission: canManageSystemConfig },
           { key: 'message-storage', label: '消息与附件', icon: IconDatabase, permission: canManageSystemConfig },
+          { key: 'mcp', label: 'MCP 接入', icon: IconPlug, permission: currentUser.role === 'SUPER_ADMIN' },
           { key: 'extensions', label: '扩展', icon: IconPuzzle, permission: canManageSystemConfig },
         ],
       },
@@ -157,7 +160,7 @@ export function AdminPage() {
         items: group.items.filter((item) => item.permission),
       }))
       .filter((group) => group.items.length > 0);
-  }, [canManageSystemConfig, canViewUsers, canViewAttendance, canViewArtifacts, canManageBans]);
+  }, [canManageSystemConfig, canViewUsers, canViewAttendance, canViewArtifacts, canManageBans, currentUser.role]);
 
   const availableTabs = useMemo(
     () => navGroups.flatMap((group) => group.items.map(({ key, label }) => ({ key, label }))),
@@ -180,6 +183,8 @@ export function AdminPage() {
         return <UserManagementSection currentUser={currentUser} canManageRoles={canManageRoles} />;
       case 'artifacts':
         return <ArtifactsAdminSection canDeleteArtifacts={canDeleteArtifacts} />;
+      case 'mcp':
+        return <McpAccessSection />;
       case 'extensions':
         return <QqBridgeSection />;
       case 'bans':
