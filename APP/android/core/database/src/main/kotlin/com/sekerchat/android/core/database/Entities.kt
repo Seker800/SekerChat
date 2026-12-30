@@ -34,6 +34,8 @@ data class GroupEntity(
     val serverAvatarUrl: String?,
     val updatedAt: String?,
     val membersJson: String?,
+    val coverFileId: String? = null,
+    val coverHasThumbnail: Boolean? = null,
 )
 
 @Entity(

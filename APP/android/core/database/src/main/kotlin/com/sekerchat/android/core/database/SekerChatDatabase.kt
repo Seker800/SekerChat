@@ -17,7 +17,7 @@ import androidx.room.migration.Migration
         CurrentUserEntity::class,
         RemoteSnapshotEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class SekerChatDatabase : RoomDatabase() {
@@ -60,7 +60,14 @@ abstract class SekerChatDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6)
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE groups ADD COLUMN coverFileId TEXT")
+                db.execSQL("ALTER TABLE groups ADD COLUMN coverHasThumbnail INTEGER")
+            }
+        }
+
+        private val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         fun build(context: Context): SekerChatDatabase =
             Room.databaseBuilder(context, SekerChatDatabase::class.java, "sekerchat.db")

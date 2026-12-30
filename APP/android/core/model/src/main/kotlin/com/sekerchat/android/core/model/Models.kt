@@ -55,6 +55,9 @@ data class MessagePreview(
 )
 
 @kotlinx.serialization.Serializable
+data class GroupCover(val fileId: String, val hasThumbnail: Boolean = false)
+
+@kotlinx.serialization.Serializable
 data class Group(
     val id: String,
     val name: String = "",
@@ -73,6 +76,7 @@ data class Group(
     val memberCount: Int? = null,
     val isMember: Boolean = true,
     val members: List<GroupMember> = emptyList(),
+    val coverImage: GroupCover? = null,
 ) {
     val isArchived: Boolean get() = archivedAt != null
     val isAdmin: Boolean get() = currentUserRole == "ADMIN"

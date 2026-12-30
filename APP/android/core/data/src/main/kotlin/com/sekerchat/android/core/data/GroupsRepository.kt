@@ -1,5 +1,6 @@
 package com.sekerchat.android.core.data
 
+import com.sekerchat.android.core.model.GroupCover
 import com.sekerchat.android.core.database.GroupDao
 import com.sekerchat.android.core.database.GroupEntity
 import com.sekerchat.android.core.database.ServerDao
@@ -194,6 +195,7 @@ class GroupsRepository(
             )
         },
         serverAvatarUrl = groupEntity.serverAvatarUrl,
+        coverImage = groupEntity.coverFileId?.let { GroupCover(it, groupEntity.coverHasThumbnail == true) },
         archivedAt = groupEntity.archivedAt,
         currentUserRole = groupEntity.currentUserRole,
         unreadCount = groupEntity.unreadCount,
@@ -230,6 +232,8 @@ internal fun toGroupEntity(group: Group) = GroupEntity(
     currentUserRole = group.currentUserRole,
     memberCount = group.memberCount,
     serverAvatarUrl = group.serverAvatarUrl,
+    coverFileId = group.coverImage?.fileId,
+    coverHasThumbnail = group.coverImage?.hasThumbnail,
     updatedAt = group.updatedAt,
     membersJson = if (group.members.isEmpty()) {
         null
