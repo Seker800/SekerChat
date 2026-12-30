@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma, MessageType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkStatusConfigService } from '../system-config/work-status-config.service';
@@ -11,8 +11,25 @@ function page<T extends { id: string }>(rows: T[], limit: number) {
   };
 }
 function period(since?: string, until?: string) {
+  if (since && until && Date.parse(since) >= Date.parse(until))
+    throw new BadRequestException('起始时间必须早于结束时间。');
   return { ...(since && { gte: new Date(since) }), ...(until && { lt: new Date(until) }) };
 }
+
+const messageFields = {
+  id: true,
+  eventSequence: true,
+  groupId: true,
+  type: true,
+  senderId: true,
+  sender: { select: { displayName: true } },
+  text: true,
+  createdAt: true,
+  editedAt: true,
+  mentionedUserIds: true,
+  replyToMessageId: true,
+  attachmentFile: { select: { id: true, originalName: true, mimeType: true, size: true } },
+} satisfies Prisma.MessageSelect;
 
 @Injectable()
 export class McpQueriesService {
@@ -120,6 +137,120 @@ export class McpQueriesService {
     return { ...page(rows, limit), messageCountSince: since ?? null };
   }
 
+  async updates(
+    a: Access,
+    input: { since: string; until: string; serverId?: string; limit: number; cursor?: string },
+  ) {
+    const { since, until, limit, cursor, serverId } = input;
+    const range = period(since, until);
+    const messages = { revokedAt: null, type: { not: MessageType.SYSTEM }, createdAt: range };
+    const created = { createdAt: range };
+    const rows = await this.db.group.findMany({
+      where: {
+        AND: [
+          a.groups,
+          {
+            serverId,
+            ...(cursor && { id: { gt: cursor } }),
+            OR: [
+              created,
+              { archivedAt: range },
+              { artifactsConfirmedAt: range },
+              { messages: { some: messages } },
+              { workStateHistory: { some: created } },
+              { artifacts: { some: created } },
+            ],
+          },
+        ],
+      },
+      orderBy: { id: 'asc' },
+      take: limit + 1,
+      select: {
+        id: true,
+        name: true,
+        serverId: true,
+        createdAt: true,
+        archivedAt: true,
+        artifactsConfirmedAt: true,
+        workState: { select: { status: true, updatedAt: true } },
+        _count: {
+          select: {
+            messages: { where: messages },
+            workStateHistory: { where: created },
+            artifacts: { where: created },
+          },
+        },
+        messages: {
+          where: messages,
+          orderBy: { eventSequence: 'desc' },
+          take: 1,
+          select: { id: true, senderId: true, createdAt: true },
+        },
+        workStateHistory: {
+          where: created,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { id: true, fromStatus: true, toStatus: true, createdAt: true },
+        },
+        artifacts: {
+          where: created,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { id: true, originalName: true, createdAt: true },
+        },
+      },
+    });
+    return {
+      ...page(rows, limit),
+      since,
+      until,
+      coverage:
+        '按当前可见记录的新增时间统计，含当前确认和归档时间。非完整审计，不含编辑、撤回或删除历史。',
+    };
+  }
+
+  async messageContext(a: Access, groupId: string, messageId: string, radius: number) {
+    await this.access.group(a, groupId);
+    const where = { groupId, group: a.groups, revokedAt: null };
+    const anchor = await this.db.message.findFirst({
+      where: { ...where, id: messageId },
+      select: messageFields,
+    });
+    if (!anchor) throw new NotFoundException('原消息不可用');
+    const options = { select: messageFields, take: radius + 1 };
+    const [before, after, quoted] = await Promise.all([
+      this.db.message.findMany({
+        ...options,
+        where: { ...where, eventSequence: { lt: anchor.eventSequence } },
+        orderBy: { eventSequence: 'desc' },
+      }),
+      this.db.message.findMany({
+        ...options,
+        where: { ...where, eventSequence: { gt: anchor.eventSequence } },
+        orderBy: { eventSequence: 'asc' },
+      }),
+      anchor.replyToMessageId
+        ? this.db.message.findFirst({
+            where: { ...where, id: anchor.replyToMessageId },
+            select: messageFields,
+          })
+        : null,
+    ]);
+    const preview = (m: typeof anchor) => ({
+      ...m,
+      text: m.text?.slice(0, 1000) ?? null,
+      textTruncated: (m.text?.length ?? 0) > 1000,
+    });
+    return {
+      anchor,
+      quoted: quoted ? preview(quoted) : null,
+      before: before.slice(0, radius).reverse().map(preview),
+      after: after.slice(0, radius).map(preview),
+      moreBefore: before.length > radius,
+      moreAfter: after.length > radius,
+    };
+  }
+
   async messages(
     a: Access,
     input: {
@@ -147,20 +278,7 @@ export class McpQueriesService {
       where,
       orderBy: { eventSequence: 'desc' },
       take: limit + 1,
-      select: {
-        id: true,
-        eventSequence: true,
-        groupId: true,
-        type: true,
-        senderId: true,
-        sender: { select: { displayName: true } },
-        text: true,
-        createdAt: true,
-        editedAt: true,
-        mentionedUserIds: true,
-        replyToMessageId: true,
-        attachmentFile: { select: { id: true, originalName: true, mimeType: true, size: true } },
-      },
+      select: messageFields,
     });
     let chars = 0;
     const items = [];

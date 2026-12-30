@@ -160,8 +160,12 @@ export class McpActionsService {
     });
     if (!row) return replay(await this.db.mcpAction.findUniqueOrThrow({ where }));
     if (preview) return receipt(row);
+    if ('markdown' in input) {
+      return this.track(row, () =>
+        this.handoffs.save(a.ownerId, row.id, input.title, input.markdown),
+      );
+    }
     return this.execute(row, async () => {
-      if ('markdown' in input) return this.handoffs.save(a.ownerId, input.title, input.markdown);
       if ('content' in input) return this.notes.createTask(a.ownerId, input.groupId, input.content);
       if ('noteId' in input)
         return this.notes.updateTask(a.ownerId, input.groupId, input.noteId, {
@@ -207,25 +211,34 @@ export class McpActionsService {
           replyToMessageId: input.replyToMessageId,
           clientMessageId: row.id,
         });
+      if (current.version === undefined || current.archive === undefined)
+        throw new ConflictException();
       return this.ops.setGroupWorkState(
         user,
         input.groupId,
         { status: input.status, reason: input.reason },
-        { actorType: 'human_user' },
+        {
+          actorType: 'human_user',
+          expected: { version: current.version, archive: current.archive },
+        },
       );
     });
   }
 
   // Never retry an ambiguous downstream commit automatically.
   private async execute(row: McpAction, run: () => Promise<{ id: string }>) {
-    try {
+    return this.track(row, async () => {
       const result = await run();
-      return receipt(
-        await this.db.mcpAction.update({
-          where: { id: row.id },
-          data: { status: 'done', resultId: result.id },
-        }),
-      );
+      return this.db.mcpAction.update({
+        where: { id: row.id },
+        data: { status: 'done', resultId: result.id },
+      });
+    });
+  }
+
+  private async track(row: McpAction, run: () => Promise<McpAction>) {
+    try {
+      return receipt(await run());
     } catch (error) {
       await this.db.mcpAction.updateMany({
         where: { id: row.id, status: 'running' },

@@ -11,6 +11,8 @@ const db = new PrismaClient();
 const base = 'http://127.0.0.1:3100/api';
 const owner = randomUUID(),
   groupId = randomUUID(),
+  outsider = randomUUID(),
+  serverId = randomUUID(),
   dm = randomUUID(),
   other = randomUUID();
 const jwt = new JwtService({ secret: process.env.JWT_ACCESS_SECRET }).sign(
@@ -60,7 +62,7 @@ try {
     });
   assert.equal((await fetch(base + '/mcp', { method: 'POST' })).status, 401);
   const grant = await device('设备一', ['notes', 'handoffs', 'message', 'state', 'files']);
-  const second = await device('设备二', ['handoffs', 'notes']);
+  const second = await device('设备二', ['handoffs', 'notes', 'state']);
   const read = await device('只读', []);
   assert.equal((await web('', 'GET', undefined, grant.token)).status, 401);
   assert.equal(
@@ -75,8 +77,8 @@ try {
   const c1 = await connect(grant.token),
     c2 = await connect(second.token),
     c3 = await connect(read.token);
-  assert.equal((await c3.listTools()).tools.length, 4);
-  assert.equal((await c1.listTools()).tools.length, 14);
+  assert.equal((await c3.listTools()).tools.length, 6);
+  assert.equal((await c1.listTools()).tools.length, 17);
   const ctx = await call(c1, 'get_workspace_context');
   assert.equal(ctx.coverage.count, 1);
   assert.equal((await call(c1, 'get_channel_snapshots')).items[0].id, groupId);
@@ -102,6 +104,34 @@ try {
     ).isError,
   );
   assert.equal((await call(c2, 'list_private_notes', { groupId })).items.length, 1);
+  const pendingNotes = await call(c2, 'resume_work');
+  assert.deepEqual(
+    pendingNotes.notes.items.map((n) => n.id),
+    [completed.resultId],
+  );
+  assert.ok(!(await c3.listTools()).tools.some((t) => t.name === 'resume_work'));
+  await db.user.create({
+    data: { id: outsider, email: outsider + '@example.invalid', role: 'SUPER_ADMIN' },
+  });
+  await db.groupMember.create({ data: { groupId, userId: outsider } });
+  const otherJwt = new JwtService({ secret: process.env.JWT_ACCESS_SECRET }).sign(
+    { sub: outsider, authVersion: 0 },
+    { expiresIn: '5m' },
+  );
+  const otherGrant = await web(
+    '',
+    'POST',
+    { name: '隔离账号', days: 1, scopes: ['handoffs', 'notes'] },
+    otherJwt,
+  );
+  assert.equal(otherGrant.status, 201);
+  const isolated = await connect((await otherGrant.json()).token);
+  assert.equal((await call(isolated, 'resume_work')).notes.items.length, 0);
+  await db.server.create({ data: { id: serverId, name: serverId, hiddenAt: new Date() } });
+  await db.group.update({ where: { id: groupId }, data: { serverId } });
+  assert.equal((await call(c1, 'get_channel_snapshots')).items.length, 0);
+  assert.equal((await call(c2, 'resume_work')).notes.items.length, 0);
+  await db.group.update({ where: { id: groupId }, data: { serverId: null } });
   await call(c2, 'set_note_completed', {
     groupId,
     noteId: completed.resultId,
@@ -115,6 +145,37 @@ try {
     (await call(c2, 'read_handoff', { fileId: saved.resultId })).markdown,
     report.markdown,
   );
+  assert.equal((await call(isolated, 'list_handoffs')).items.length, 0);
+  assert.ok(
+    (await isolated.callTool({ name: 'read_handoff', arguments: { fileId: saved.resultId } }))
+      .isError,
+  );
+  const latest = await call(c2, 'resume_work');
+  assert.equal(latest.notes.items.length, 0);
+  assert.equal(latest.handoffs.items[0].id, saved.resultId);
+  assert.equal((await call(c2, 'list_handoffs', { query: '不存在的标题' })).items.length, 0);
+  const removed = await call(c1, 'save_handoff', {
+    ...report,
+    title: '临时报告',
+    requestId: randomUUID(),
+  });
+  const firstPage = await call(c2, 'list_handoffs', { limit: 1 });
+  assert.ok(firstPage.nextCursor);
+  assert.equal(
+    (await call(c2, 'list_handoffs', { limit: 1, cursor: firstPage.nextCursor })).items[0].id,
+    saved.resultId,
+  );
+  await db.$transaction(async (tx) => {
+    const deleted = await tx.driveEntry.delete({ where: { id: removed.resultId } });
+    await tx.drivePurgeJob.create({ data: { storageKey: deleted.storageKey } });
+  });
+  assert.deepEqual(
+    (await call(c2, 'list_handoffs', { limit: 1 })).items.map((f) => f.id),
+    [saved.resultId],
+  );
+  assert.ok(
+    (await c2.callTool({ name: 'read_handoff', arguments: { fileId: removed.resultId } })).isError,
+  );
   console.log('Private notes and MinIO handoff across independent clients OK');
   const message = { groupId, requestId: randomUUID(), text: '本地自动测试消息' };
   const pending = await call(c1, 'request_send_message', message);
@@ -122,6 +183,7 @@ try {
   assert.equal(await db.message.count({ where: { groupId } }), 0);
   const path = '/actions/' + pending.id + '/approve';
   assert.equal((await web(path, 'POST', undefined, grant.token)).status, 401);
+  assert.equal((await web(path, 'POST', undefined, otherJwt)).status, 409);
   const results = await Promise.all([web(path, 'POST'), web(path, 'POST')]);
   assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
   assert.equal(
@@ -130,14 +192,80 @@ try {
   );
   assert.equal((await call(c2, 'read_messages', { groupId })).items[0].text, message.text);
   assert.equal(await db.message.count({ where: { groupId } }), 1);
+  const anchor = (await call(c1, 'read_messages', { groupId })).items[0];
+  const quoted = await db.message.create({
+    data: { groupId, senderId: owner, type: 'TEXT', text: '跟进', replyToMessageId: anchor.id },
+  });
+  const context = await call(c2, 'get_message_context', { groupId, messageId: quoted.id });
+  assert.equal(context.quoted.id, anchor.id);
+  assert.equal(context.before[0].id, anchor.id);
+  assert.ok(
+    (
+      await c1.callTool({
+        name: 'get_message_context',
+        arguments: { groupId: dm, messageId: anchor.id },
+      })
+    ).isError,
+  );
+  await db.message.update({ where: { id: quoted.id }, data: { revokedAt: new Date() } });
+  assert.equal(
+    (await call(c2, 'get_message_context', { groupId, messageId: anchor.id })).after.length,
+    0,
+  );
+  assert.ok(
+    (
+      await c2.callTool({
+        name: 'get_message_context',
+        arguments: { groupId, messageId: quoted.id },
+      })
+    ).isError,
+  );
+  const window = {
+    since: new Date(Date.now() - 600000).toISOString(),
+    until: new Date(Date.now() + 1000).toISOString(),
+  };
+  const updates = await call(c3, 'get_channel_updates', window);
+  assert.deepEqual(
+    updates.items.map((g) => g.id),
+    [groupId],
+  );
+  assert.equal(updates.items[0]._count.messages, 1);
+  assert.equal(
+    (await call(c3, 'get_channel_updates', { ...window, until: anchor.createdAt })).items[0]?._count
+      .messages ?? 0,
+    0,
+  );
+  assert.ok(
+    (
+      await c3.callTool({
+        name: 'get_channel_updates',
+        arguments: { ...window, since: window.until },
+      })
+    ).isError,
+  );
+  console.log(
+    'Cross-device open notes, deleted handoffs, discussion context and channel updates OK',
+  );
   const status = ctx.statuses.find((s) => !s.isArchive);
   if (status) {
-    const change = await call(c1, 'request_work_state', {
-      groupId,
-      requestId: randomUUID(),
-      status: status.name,
-    });
-    assert.equal((await web('/actions/' + change.id + '/approve', 'POST')).status, 201);
+    for (const expectedCount of [1, 2]) {
+      const change = await call(c1, 'request_work_state', {
+        groupId,
+        requestId: randomUUID(),
+        status: status.name,
+      });
+      const competing = await call(c2, 'request_work_state', {
+        groupId,
+        requestId: randomUUID(),
+        status: status.name,
+        reason: '第二台设备',
+      });
+      const decisions = await Promise.all(
+        [change, competing].map((r) => web('/actions/' + r.id + '/approve', 'POST')),
+      );
+      assert.deepEqual(decisions.map((r) => r.status).sort(), [201, 409]);
+      assert.equal(await db.groupWorkStateHistory.count({ where: { groupId } }), expectedCount);
+    }
     assert.equal(
       (await call(c2, 'get_channel_records', { groupId, kind: 'history' })).items[0].toStatus,
       status.name,
@@ -186,7 +314,7 @@ try {
   const stale = await call(c1, 'request_send_message', { ...message, requestId: randomUUID() });
   await db.group.update({ where: { id: groupId }, data: { name: '重命名后的测试频道' } });
   assert.equal((await web('/actions/' + stale.id + '/approve', 'POST')).status, 409);
-  assert.equal(await db.message.count({ where: { groupId, type: 'TEXT' } }), 1);
+  assert.equal(await db.message.count({ where: { groupId, type: 'TEXT', revokedAt: null } }), 1);
   console.log('Attachment scope, recall, pagination, expiry and stale preview OK');
   const skip = await call(c1, 'request_send_message', { ...message, requestId: randomUUID() });
   assert.equal((await web('/actions/' + skip.id + '/reject', 'POST')).status, 201);
@@ -212,7 +340,8 @@ try {
     ).map((m) => m.id);
     await tx.outboxEvent.deleteMany({ where: { aggregateId: { in: [groupId, ...messageIds] } } });
     await tx.group.deleteMany({ where: { id: { in: [groupId, dm, other] } } });
-    await tx.user.deleteMany({ where: { id: owner } });
+    await tx.server.deleteMany({ where: { id: serverId } });
+    await tx.user.deleteMany({ where: { id: { in: [owner, outsider] } } });
   });
   await db.$disconnect();
 }

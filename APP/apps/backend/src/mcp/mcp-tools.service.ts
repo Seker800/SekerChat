@@ -50,19 +50,21 @@ export class McpToolsService {
         async (input): Promise<CallToolResult> => {
           try {
             const result = await run(schema.parse(input));
+            this.logger.log(JSON.stringify({ tool: name, grantId: a.grantId, success: true }));
             if (result instanceof ImageResult)
               return { content: [{ type: 'image', mimeType: result.mimeType, data: result.data }] };
             const text = JSON.stringify(result, (_, value) =>
               typeof value === 'bigint' ? value.toString() : value,
             );
-            this.logger.log(JSON.stringify({ tool: name, grantId: a.grantId, success: true }));
             return { content: [{ type: 'text', text }], structuredContent: JSON.parse(text) };
           } catch (error) {
             this.logger.warn(JSON.stringify({ tool: name, grantId: a.grantId, success: false }));
             const text =
               error instanceof HttpException && error.getStatus() < 500
                 ? error.message
-                : '操作未确认。写入请先查询原 requestId，勿换编号重试。';
+                : write
+                  ? '操作未确认。写入请先查询原 requestId，勿换编号重试。'
+                  : '查询失败，未能确认结果，请稍后重试。';
             return { isError: true, content: [{ type: 'text', text }] };
           }
         },
@@ -89,6 +91,24 @@ export class McpToolsService {
         limit,
       }),
       (input) => this.queries.snapshots(a, input),
+    );
+    tool(
+      'get_channel_updates',
+      '按固定时间窗批量查各频道新增消息、状态变化和产出计数及最近证据。左闭右开，翻页沿用起止时间。不涵盖删除、撤回、编辑。',
+      z.strictObject({
+        since: z.iso.datetime({ offset: true }),
+        until: z.iso.datetime({ offset: true }),
+        serverId: id.optional(),
+        limit,
+        cursor,
+      }),
+      (i) => this.queries.updates(a, i),
+    );
+    tool(
+      'get_message_context',
+      '读取指定消息全文、引用预览和前后讨论。相邻消息截断时可用其 ID 重新定位。',
+      z.strictObject({ groupId: id, messageId: id, radius: z.int().min(1).max(8).default(3) }),
+      (i) => this.queries.messageContext(a, i.groupId, i.messageId, i.radius),
     );
     tool(
       'read_messages',
@@ -125,28 +145,36 @@ export class McpToolsService {
         z.strictObject({ groupId: id, fileId: id, kind: z.enum(['attachment', 'artifact']) }),
         (i) => this.files.read(a, i.groupId, i.kind, i.fileId),
       );
+    if (a.scopes.includes('notes') || a.scopes.includes('handoffs')) {
+      tool(
+        'resume_work',
+        '跨设备接续：按授权返回所有已加入频道中本人的未完成备注及交接索引。两个列表独立翻页。',
+        z.strictObject({ limit, noteCursor: cursor, handoffCursor: cursor }),
+        async (i) => {
+          const [notes, handoffs] = await Promise.all([
+            a.scopes.includes('notes')
+              ? this.notes.pageNotes(a.ownerId, a.groups, {
+                  completed: false,
+                  limit: i.limit,
+                  cursor: i.noteCursor,
+                })
+              : null,
+            a.scopes.includes('handoffs')
+              ? this.handoffs.list(a.ownerId, i.handoffCursor, i.limit)
+              : null,
+          ]);
+          return { notes, handoffs, asOf: new Date() };
+        },
+      );
+    }
     if (a.scopes.includes('notes')) {
       tool(
         'list_private_notes',
-        '读取本人已加入频道的私人备注。',
-        z.strictObject({ groupId: id, limit, cursor }),
-        async ({ groupId, limit, cursor }) => {
-          await this.access.group(a, groupId);
-          const notes = await this.notes.listTasks(a.ownerId, groupId);
-          const start = cursor ? notes.findIndex((n) => n.id === cursor) + 1 : 0;
-          if (cursor && !start) throw new HttpException('无效的备注游标，请重新查询。', 400);
-          return {
-            nextCursor: start + limit < notes.length ? notes[start + limit - 1].id : null,
-            items: notes
-              .slice(start, start + limit)
-              .map(({ id, content, completed, createdAt, completedAt }) => ({
-                id,
-                content,
-                completed,
-                createdAt,
-                completedAt,
-              })),
-          };
+        '读取本人已加入频道的私人备注。可筛选完成状态，按创建时间倒序。',
+        z.strictObject({ groupId: id, limit, cursor, completed: z.boolean().optional() }),
+        async (i) => {
+          await this.access.group(a, i.groupId);
+          return this.notes.pageNotes(a.ownerId, a.groups, i);
         },
       );
       tool(
@@ -168,8 +196,12 @@ export class McpToolsService {
       tool(
         'list_handoffs',
         '本人各设备保存的交接文档索引，按新到旧。',
-        z.strictObject({ cursor, limit }),
-        (i) => this.handoffs.list(a.ownerId, i.cursor, i.limit),
+        z.strictObject({
+          cursor,
+          limit,
+          query: z.string().trim().min(1).max(100).optional().describe('按当前文件名筛选'),
+        }),
+        (i) => this.handoffs.list(a.ownerId, i.cursor, i.limit, i.query),
       );
       tool(
         'read_handoff',
