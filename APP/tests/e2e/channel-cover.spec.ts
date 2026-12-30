@@ -1,8 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { groupSummaries, installAuthenticatedAppWithOptions } from './fixtures/app-fixture';
 
-for (const role of ['SUPER_ADMIN', 'ADMIN']) {
-  test(`channel cover menu and sidebar for ${role}`, async ({ page }, testInfo) => {
+for (const [role, scope] of [
+  ['SUPER_ADMIN', 'active'],
+  ['SUPER_ADMIN', 'archived-channel'],
+  ['SUPER_ADMIN', 'archived-server'],
+  ['ADMIN', 'active'],
+  ['ADMIN', 'archived-channel'],
+]) {
+  test(`channel cover menu and sidebar for ${role} in ${scope}`, async ({ page }, testInfo) => {
     const createdAt = '2026-04-10T10:00:00.000Z';
     const groupId = 'group-1';
     const fileId = 'photo';
@@ -30,7 +36,20 @@ for (const role of ['SUPER_ADMIN', 'ADMIN']) {
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#5865f2"/><circle cx="400" cy="300" r="120" fill="#ffd93d"/></svg>',
     }));
+    const archived = scope !== 'active';
+    if (archived) {
+      const group = {
+        ...groupSummaries[0],
+        archivedAt: scope === 'archived-channel' ? createdAt : null,
+        categoryArchivedAt: scope === 'archived-server' ? createdAt : null,
+        server: { id: 'server-1', name: '运维', archivedAt: scope === 'archived-server' ? createdAt : null },
+        serverId: 'server-1',
+      };
+      await page.route('**/api/groups?*', route => route.fulfill({ json: [group] }));
+      await page.route('**/api/groups/group-1', route => route.fulfill({ json: group }));
+    }
     await page.goto('/groups/group-1');
+    if (archived) await expect(page.getByTestId('channel-readonly-bar')).toContainText('只读');
     await page.route('**/groups/group-1/cover/picture', async route => {
       expect(route.request().method()).toBe('PATCH');
       const group = await page.evaluate(async () => (await fetch('/api/groups/group-1')).json());
@@ -45,6 +64,10 @@ for (const role of ['SUPER_ADMIN', 'ADMIN']) {
     }
     await action.click();
     const sidebar = page.getByTestId('channel-sidebar');
+    if (archived) {
+      await expect(page.getByTestId('channel-readonly-bar')).toContainText('只读');
+      if (scope === 'archived-channel') await sidebar.getByRole('button', { name: /已归档/ }).click();
+    }
     const row = sidebar.locator('[data-group-id="group-1"]');
     const cover = row.locator('img');
     await expect(cover).toBeVisible();
@@ -95,4 +118,28 @@ test('covers preserve original colors above the caption in both themes', async (
     await row.hover();
     expect(await ring()).not.toEqual(initial);
   }
+});
+
+test('inbox shows the channel cover with unread count but keeps private conversations compact', async ({ page }, testInfo) => {
+  const channel = { ...groupSummaries[0], unreadCount: 7, coverImage: { fileId: 'photo', hasThumbnail: true } };
+  const dm = { ...channel, id: 'dm-1', isDM: true, name: '私聊测试', coverImage: null };
+  await installAuthenticatedAppWithOptions(page, {
+    groupsResponse: { status: 200, body: [channel] },
+    dmsResponse: { status: 200, body: [dm] },
+  });
+  await page.route('**/files/photo/thumbnail', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200"><rect width="600" height="200" fill="#527dcc"/></svg>',
+  }));
+  await page.goto('/dm/__dm_attendance__');
+  const sidebar = page.getByTestId('channel-sidebar');
+  const row = sidebar.locator('[data-group-id="group-1"]');
+  const cover = row.locator('img');
+  await expect(cover).toBeVisible();
+  await expect(row.locator('[data-unread="7"]')).toBeVisible();
+  await expect(sidebar.locator('[data-group-id="dm-1"]')).toHaveCSS('height', '42px');
+  await sidebar.screenshot({ path: testInfo.outputPath('inbox-sidebar.png') });
+  await row.click();
+  await expect(page).toHaveURL(/groups\/group-1\?from=inbox$/);
+  await expect(cover).toBeVisible();
 });

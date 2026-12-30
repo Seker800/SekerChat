@@ -104,8 +104,7 @@ export class GroupChannelService {
       where: {
         id: groupId,
         isDM: false,
-        archivedAt: null,
-        server: { archivedAt: null },
+        // Covers can change after archival without reopening the channel or its server.
         messages: {
           some: {
             id: messageId,
@@ -117,7 +116,7 @@ export class GroupChannelService {
       data: { coverMessageId: messageId },
     });
     if (!result.count) {
-      throw new BadRequestException('请选择未归档频道内有效的图片消息。');
+      throw new BadRequestException('请选择当前频道内有效的图片消息。');
     }
     await this.groupRealtimePublisher.publishGroupUpdated(groupId);
   }

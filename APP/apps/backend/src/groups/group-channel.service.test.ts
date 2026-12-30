@@ -139,7 +139,15 @@ test('setting a cover requires a super admin and only broadcasts a successful wr
   const published: string[] = [];
   let writes = 0;
   const service = new GroupChannelService(
-    { group: { updateMany: async () => ({ count: writes++ }) } } as never,
+    { group: {
+      async updateMany({ where, data }: { where: Record<string, unknown>; data: unknown }) {
+        assert.equal(where.isDM, false);
+        assert.equal('archivedAt' in where, false);
+        assert.equal('server' in where, false);
+        assert.deepEqual(data, { coverMessageId: 'image' });
+        return { count: writes++ };
+      },
+    } } as never,
     {} as never, {} as never, {} as never,
     { publishGroupUpdated: async (id: string) => published.push(id) } as never,
     {} as never, {} as never, {} as never,

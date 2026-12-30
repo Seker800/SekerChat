@@ -124,8 +124,11 @@ function NavigationTools({ model, inInbox, canCreateGroup, light, toggleLight }:
 }
 
 function canSetGroupCover(isSuperAdmin: boolean, group: GroupResponse | null | undefined) {
-  return isSuperAdmin && group && !group.isDM && !group.archivedAt &&
-    !group.server?.archivedAt && !group.categoryArchivedAt;
+  return isSuperAdmin && !!group && !group.isDM;
+}
+
+function isGroupArchived(group: GroupResponse | null | undefined) {
+  return Boolean(group?.archivedAt || group?.server?.archivedAt || group?.categoryArchivedAt);
 }
 
 export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
@@ -207,7 +210,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   const [userAvatarFile, setUserAvatarFile] = useState<File | null>(null);
   const [attendanceReminderRequest, setAttendanceReminderRequest] =
     useState<AttendanceReminderRequest | null>(null);
-  const selectedGroupArchived = Boolean(model.selectedGroup?.archivedAt);
+  const selectedGroupArchived = isGroupArchived(model.selectedGroup);
   const canCompose = model.isSelectedGroupMember && !selectedGroupArchived;
   const userAvatarInputRef = useRef<HTMLInputElement | null>(null);
   const { isFileDragActive, clearFileDragState, handleMessageDrop, handleMessageDragOver } =

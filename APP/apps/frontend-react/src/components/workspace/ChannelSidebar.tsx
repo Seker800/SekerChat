@@ -363,7 +363,7 @@ export function ChannelSidebar({
     const server = group.server?.name || group.category;
     const time = isDMMode ? conversationTime(group) : group.updatedAt;
     const title = group.isDM ? dmPreview(group) : isDMMode ? name + ' · ' + server : name;
-    const cover = !isDMMode && !group.isDM ? group.coverImage : null;
+    const cover = group.isDM ? null : group.coverImage;
     const row = (
       <button
         key={group.id}
