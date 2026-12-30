@@ -483,3 +483,67 @@
   outline-color: var(--text-strong);
   outline-offset: -4px;
 }
+
+/* Only the cover-preview build renders this switcher. */
+.coverPreview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--bg-subtle);
+  margin-bottom: 4px;
+}
+
+.coverPreview label {
+  position: relative;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 8px 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.coverPreview input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.coverPreview label:hover { background: var(--bg-channel-hover); }
+.coverPreview label:has(:checked) { color: white; background: var(--accent); }
+.coverPreview label:has(:focus-visible) { outline: 2px solid var(--ws-link); }
+
+.section:has(.coverPreview :is([value='image'], [value='expand']):checked)
+.channelRow:has(> .channelCover:not([hidden])) {
+  background: #101216;
+  color: white;
+  padding-block: 5px;
+}
+
+.section:has(.coverPreview :is([value='image'], [value='expand']):checked) .channelCover {
+  filter: none;
+  mask-image: linear-gradient(to top, rgb(255 255 255 / 12%), rgb(255 255 255 / 34%) 29px, white 49px);
+}
+
+.section:has(.coverPreview [value='center']:checked) .channelRow:has(> .channelCover:not([hidden])) {
+  align-content: center;
+}
+
+.section:has(.coverPreview [value='center']:checked) .channelCover {
+  mask-image: none;
+  opacity: .29;
+  filter: saturate(.7);
+}
+
+.section:has(.coverPreview [value='expand']:checked)
+.channelRow:not([aria-current='page']):has(> .channelCover:not([hidden])) {
+  height: 72px;
+  aspect-ratio: auto;
+}

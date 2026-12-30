@@ -435,6 +435,21 @@ export function ChannelSidebar({
   return (
     <aside className={styles.sidebar} data-testid="channel-sidebar" aria-label={isDMMode ? t('navigation.inbox') : serverName}>
       <div className={styles.section}>
+        {import.meta.env.MODE === 'cover-preview' && !isDMMode && (
+          <div className={styles.coverPreview} role="radiogroup" aria-label="头图布局">
+            {[
+              ['original', '当前'],
+              ['image', 'A 原图'],
+              ['center', 'B 居中'],
+              ['expand', 'C 展开'],
+            ].map(([value, label]) => (
+              <label key={value}>
+                <input type="radio" name="cover-layout" value={value} defaultChecked={value === 'image'} />
+                {label}
+              </label>
+            ))}
+          </div>
+        )}
         {isDMMode ? (
           <div className={styles.specialSection}>
             <div className={styles.specialGrid}>
