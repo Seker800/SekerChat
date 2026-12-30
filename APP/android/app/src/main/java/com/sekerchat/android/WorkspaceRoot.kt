@@ -173,6 +173,9 @@ internal fun WorkspaceRoot(
             val groupId = entry.arguments?.getString("groupId") ?: return@composable
             GroupSettingsScreen(
                 container = container,
+                onOpenArtifacts = { navController.navigate("groupArtifacts/$groupId") { launchSingleTop = true } },
+                onOpenWorkState = { navController.navigate("groupWorkState/$groupId") { launchSingleTop = true } },
+                onOpenActivity = { navController.navigate("groupActivity/$groupId") { launchSingleTop = true } },
                 groupId = groupId,
                 onBack = { navController.popBackStack() },
             )

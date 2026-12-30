@@ -1,13 +1,18 @@
 package com.sekerchat.android.feature.channels
 
+import com.sekerchat.android.core.ui.CompactTabHeader
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,20 +22,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -40,9 +51,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sekerchat.android.core.data.AppContainer
+import com.sekerchat.android.core.model.ThemeMode
 import com.sekerchat.android.core.ui.Avatar
 import com.sekerchat.android.core.ui.EmptyBox
 import com.sekerchat.android.core.ui.ErrorBox
@@ -62,43 +76,89 @@ import com.sekerchat.android.core.ui.RefreshableStateBox
 import com.sekerchat.android.core.ui.formatMessageTime
 import kotlinx.coroutines.launch
 
+internal fun visibleConversations(
+    rows: List<ChannelRowModel>,
+    direct: Boolean,
+    serverId: String?,
+    search: String?,
+): List<ChannelRowModel> {
+    val query = search.orEmpty().trim()
+    return rows.filter { row ->
+        row.isDm == direct &&
+            (direct || serverId == null || row.group.serverId == serverId) &&
+            row.title.contains(query, ignoreCase = true)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ChannelListScreen(
     container: AppContainer,
     filterKey: String?,
-    onClearFilter: () -> Unit,
+    bottomClearance: Dp,
+    onFilter: (String?) -> Unit,
+    onManageServers: () -> Unit,
     onOpenGroup: (String) -> Unit,
     onOpenGroupSettings: (String) -> Unit,
     viewModel: ChannelsViewModel = viewModel(factory = channelsViewModelFactory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val filterName = when {
-        filterKey == null -> null
-        filterKey == DIRECT_MESSAGE_FILTER -> "私聊"
-        else -> state.servers.firstOrNull { it.id == filterKey }?.name
-    }
-    val rows = remember(state.rows, filterKey, filterName) {
-        when {
-            filterName == null -> state.rows
-            filterKey == DIRECT_MESSAGE_FILTER -> state.rows.filter { it.isDm }
-            else -> state.rows.filter { it.group.serverId == filterKey }
-        }
+    val direct = filterKey == DIRECT_MESSAGE_FILTER
+    val server = state.servers.firstOrNull { it.id == filterKey }
+    var search by rememberSaveable(direct) { mutableStateOf<String?>(null) }
+    BackHandler(search != null) { search = null }
+    val rows = remember(state.rows, direct, server, search) {
+        visibleConversations(state.rows, direct, server?.id, search)
     }
     var actionTarget by remember { mutableStateOf<ChannelRowModel?>(null) }
     val sheetState = rememberModalBottomSheetState()
 
     Scaffold(
         topBar = {
-            com.sekerchat.android.core.ui.CompactTabHeader(
-                title = filterName ?: "频道",
-                actions = {
-                    if (filterName != null) {
-                        TextButton(onClick = onClearFilter) { Text("看全部") }
+            Column {
+                CompactTabHeader(if (direct) "私聊" else "SekerChat") {
+                    IconButton(onClick = { search = if (search == null) "" else null }) {
+                        Icon(if (search == null) Icons.Default.Search else Icons.Default.Close, "搜索会话")
                     }
-                },
-            )
+                    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    IconButton(onClick = {
+                        scope.launch { container.settings.setThemeMode(if (dark) ThemeMode.Light else ThemeMode.Dark) }
+                    }) {
+                        Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "切换深浅外观")
+                    }
+                    IconButton(onClick = onManageServers) {
+                        Icon(Icons.Default.Dns, "服务器管理与新建会话")
+                    }
+                }
+                if (!direct) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            FilterChip(server == null, { onFilter(null) }, { Text("收件箱") }, shape = CircleShape)
+                        }
+                        items(state.servers, key = { it.id }) { entry ->
+                            FilterChip(
+                                server?.id == entry.id, { onFilter(entry.id) },
+                                { Text(entry.name, Modifier.widthIn(max = 170.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                shape = CircleShape,
+                            )
+                        }
+                    }
+                }
+                search?.let { query ->
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    OutlinedTextField(
+                        value = query, onValueChange = { search = it }, singleLine = true,
+                        placeholder = { Text(if (direct) "搜索私聊" else "搜索当前列表中的频道") },
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(horizontal = 14.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(24.dp),
+                    )
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -127,24 +187,29 @@ fun ChannelListScreen(
                     rows.isEmpty() -> RefreshableStateBox {
                         EmptyBox(
                             when {
-                                filterName == null -> "还没有频道。下拉刷新试试。"
+                                !search.isNullOrBlank() -> "没有匹配的会话。"
+                                !direct && server == null -> "还没有频道。下拉刷新试试。"
                                 filterKey == DIRECT_MESSAGE_FILTER -> "还没有私聊会话。"
                                 else -> "这个服务器下还没有频道。"
                             },
                         )
                     }
 
-                    else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(rows, key = { it.group.id }) { row ->
-                            ConversationRow(
-                                row = row,
-                                onOpen = { onOpenGroup(row.group.id) },
-                                onLongPress = { actionTarget = row },
-                            )
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                            )
+                    else -> androidx.compose.runtime.key(direct, server?.id, search) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottomClearance + 8.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(rows, key = { it.group.id }) { row ->
+                                ConversationRow(
+                                    row = row,
+                                    onOpen = { onOpenGroup(row.group.id) },
+                                    onLongPress = { actionTarget = row },
+                                )
+                            }
                         }
                     }
                 }
@@ -221,15 +286,22 @@ private fun ConversationRow(
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
 ) {
+    if (row.group.hasCover) {
+        ChannelCover(
+            row.group,
+            Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+            time = formatMessageTime(row.time),
+        )
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(18.dp))
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Channels wear their server's icon (square); people stay round.
         Avatar(
             url = if (row.isDm) null else row.group.serverAvatarUrl,
             name = if (row.isDm) row.title else (row.serverLabel ?: row.title),

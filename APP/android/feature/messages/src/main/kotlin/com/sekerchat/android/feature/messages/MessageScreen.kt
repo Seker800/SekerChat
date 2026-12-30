@@ -1,15 +1,16 @@
 package com.sekerchat.android.feature.messages
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,14 +20,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,11 +37,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,10 +62,10 @@ import com.sekerchat.android.core.data.TimelineItem
 import com.sekerchat.android.core.model.Attachment
 import com.sekerchat.android.core.model.Message
 import com.sekerchat.android.core.realtime.RealtimeState
-import com.sekerchat.android.core.ui.SlideDropdownMenu
-import com.sekerchat.android.core.ui.SlideAlertDialog
 import com.sekerchat.android.core.ui.LoadingBox
 import com.sekerchat.android.core.ui.LocalChatColors
+import com.sekerchat.android.core.ui.SlideAlertDialog
+import com.sekerchat.android.core.ui.SlideDropdownMenu
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -111,6 +110,7 @@ fun MessageScreen(
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     var confirmRevoke by remember { mutableStateOf<Message?>(null) }
     var attachPanelOpen by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(attachPanelOpen) { attachPanelOpen = false }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var pendingSaveFile by remember { mutableStateOf<java.io.File?>(null) }
 
@@ -275,15 +275,19 @@ fun MessageScreen(
     Scaffold(
         containerColor = LocalChatColors.current.listBackground,
         topBar = {
-            androidx.compose.material3.CenterAlignedTopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.clickable(onClickLabel = "打开频道详情", onClick = onOpenGroupSettings),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = state.groupName.ifBlank { "频道" },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                         if (state.muted) {
                             Spacer(Modifier.width(6.dp))
                             Icon(
@@ -324,9 +328,6 @@ fun MessageScreen(
                             text = { Text("活跃日历") },
                             onClick = { toolsOpen = false; onOpenActivity() },
                         )
-                    }
-                    IconButton(onClick = onOpenGroupSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "频道设置")
                     }
                 },
             )

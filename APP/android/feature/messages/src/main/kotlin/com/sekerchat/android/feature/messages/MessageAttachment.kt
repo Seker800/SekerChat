@@ -102,13 +102,15 @@ internal fun AttachmentView(
             modifier = Modifier
                 .padding(bottom = 6.dp)
                 .widthIn(max = 260.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface)
                 .pointerInput(attachment.id) {
                     detectTapGestures(
                         onTap = { onOpenFile(attachment) },
                         onLongPress = { offset -> menuAnchor = offset },
                     )
                 }
-                .padding(vertical = 4.dp),
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -120,6 +122,7 @@ internal fun AttachmentView(
             Column {
                 Text(
                     text = attachment.originalName,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

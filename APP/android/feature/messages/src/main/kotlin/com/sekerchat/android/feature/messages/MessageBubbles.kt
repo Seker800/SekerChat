@@ -132,7 +132,11 @@ internal fun MessageBubble(
                             if (imageOnly) {
                                 Modifier
                             } else {
-                                Modifier.background(color = bubbleColor, shape = RoundedCornerShape(6.dp))
+                                Modifier.background(color = bubbleColor, shape = RoundedCornerShape(
+                                    topStart = 19.dp, topEnd = 19.dp,
+                                    bottomStart = if (isMine) 19.dp else 5.dp,
+                                    bottomEnd = if (isMine) 5.dp else 19.dp,
+                                ))
                             },
                         )
                         .combinedClickable(
@@ -287,8 +291,9 @@ internal fun PendingBubble(pending: PendingMessage, onRetry: () -> Unit) {
     ) {
         Column(horizontalAlignment = Alignment.End) {
             Surface(
-                color = LocalChatColors.current.ownBubble.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(8.dp),
+                color = LocalChatColors.current.ownBubble,
+                contentColor = LocalChatColors.current.ownText,
+                shape = RoundedCornerShape(18.dp),
             ) {
                 Text(
                     text = pending.text.ifBlank { pending.attachmentName ?: "附件" },

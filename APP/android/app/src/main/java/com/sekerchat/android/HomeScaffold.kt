@@ -1,18 +1,28 @@
 package com.sekerchat.android
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,15 +34,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.feature.attendance.AttendanceScreen
 import com.sekerchat.android.feature.channels.ChannelListScreen
+import com.sekerchat.android.feature.channels.DIRECT_MESSAGE_FILTER
 import com.sekerchat.android.feature.channels.ServersScreen
 import com.sekerchat.android.feature.settings.SettingsScreen
 import kotlinx.coroutines.launch
@@ -52,11 +61,14 @@ internal fun HomeScaffold(
     onChangeServer: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    // Server selection is a filter on the channel tab, not a place you navigate to.
+    // Keep the last server filter independent from the direct-message tab.
     var filterKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val groups by container.groups.observeGroups().collectAsStateWithLifecycle(emptyList())
-    val hasUnread = groups.any { !it.isArchived && it.unreadCount > 0 }
+    val hasUnread = groups.any { !it.isArchived && !it.isDM && it.unreadCount > 0 }
+    val hasDirectUnread = groups.any { !it.isArchived && it.isDM && it.unreadCount > 0 }
+    var managingServers by rememberSaveable { mutableStateOf(false) }
+    BackHandler(managingServers) { managingServers = false }
     var needsCheckIn by remember { mutableStateOf(false) }
     LaunchedEffect(tab) {
         runCatching { container.attendance.today() }
@@ -66,62 +78,84 @@ internal fun HomeScaffold(
     Scaffold(
         bottomBar = {
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                                MaterialTheme.colorScheme.background,
+                            ),
+                        ),
+                    )
+                    .navigationBarsPadding().padding(horizontal = 18.dp, vertical = 8.dp)
+                    .shadow(8.dp, RoundedCornerShape(40.dp)).clip(RoundedCornerShape(40.dp)),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
                 tonalElevation = 0.dp,
             ) {
                 NavigationBarItem(
                     selected = tab == 0,
-                    onClick = { onTabChange(0) },
+                    onClick = { managingServers = false; onTabChange(0) },
                     icon = { TabIcon(Icons.Default.Forum, showDot = hasUnread) },
                     label = { Text("频道") },
                     colors = navItemColors(),
                 )
                 NavigationBarItem(
                     selected = tab == 1,
-                    onClick = { onTabChange(1) },
-                    icon = { TabIcon(Icons.Default.People, showDot = false) },
-                    label = { Text("服务器") },
+                    onClick = { managingServers = false; onTabChange(1) },
+                    icon = { TabIcon(Icons.Default.People, showDot = hasDirectUnread) },
+                    label = { Text("私聊") },
                     colors = navItemColors(),
                 )
                 NavigationBarItem(
                     selected = tab == 2,
-                    onClick = { onTabChange(2) },
+                    onClick = { managingServers = false; onTabChange(2) },
                     icon = { TabIcon(Icons.Default.Checklist, showDot = needsCheckIn) },
                     label = { Text("打卡") },
                     colors = navItemColors(),
                 )
                 NavigationBarItem(
                     selected = tab == 3,
-                    onClick = { onTabChange(3) },
+                    onClick = { managingServers = false; onTabChange(3) },
                     icon = { TabIcon(Icons.Default.Settings, showDot = false) },
-                    label = { Text("设置") },
+                    label = { Text("我的") },
                     colors = navItemColors(),
                 )
             }
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when (tab) {
-                0 -> ChannelListScreen(
+        // Let cover art scroll behind the floating bar. Keep the last row fully reachable.
+        val conversations = !managingServers && (tab == 0 || tab == 1)
+        val insets = if (conversations) PaddingValues(top = padding.calculateTopPadding()) else padding
+        Box(modifier = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(padding)) {
+            when {
+                managingServers -> ServersScreen(
                     container = container,
-                    filterKey = filterKey,
-                    onClearFilter = { filterKey = null },
-                    onOpenGroup = onOpenGroup,
-                    onOpenGroupSettings = onOpenGroupSettings,
-                )
-
-                1 -> ServersScreen(
-                    container = container,
-                    activeFilter = filterKey,
+                    activeFilter = if (tab == 1) DIRECT_MESSAGE_FILTER else filterKey,
                     onSelectFilter = { key ->
-                        filterKey = if (filterKey == key) null else key
-                        onTabChange(0)
+                        managingServers = false
+                        if (key == DIRECT_MESSAGE_FILTER) {
+                            onTabChange(1)
+                        } else {
+                            filterKey = key
+                            onTabChange(0)
+                        }
                     },
                     onOpenGroup = onOpenGroup,
                     onOpenDiscover = onOpenDiscover,
                 )
 
-                2 -> AttendanceScreen(
+                conversations -> ChannelListScreen(
+                    bottomClearance = padding.calculateBottomPadding(),
+                    container = container,
+                    filterKey = if (tab == 1) DIRECT_MESSAGE_FILTER else filterKey,
+                    onFilter = { filterKey = it },
+                    onManageServers = { managingServers = true },
+                    onOpenGroup = onOpenGroup,
+                    onOpenGroupSettings = onOpenGroupSettings,
+                )
+
+                tab == 2 -> AttendanceScreen(
                     container = container,
                     onOpenTeamReport = onOpenAttendanceReport,
                 )
@@ -146,7 +180,7 @@ private fun navItemColors() = androidx.compose.material3.NavigationBarItemDefaul
     selectedTextColor = MaterialTheme.colorScheme.primary,
     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
 )
 
 /** Tab icon with the unread red dot, the way a messenger marks "something is waiting". */

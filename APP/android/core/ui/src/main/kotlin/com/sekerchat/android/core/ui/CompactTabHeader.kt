@@ -1,6 +1,6 @@
 package com.sekerchat.android.core.ui
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,35 +14,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * The one header every tab uses: a 44dp bar with the title centred and actions on the right,
- * matching the messenger layout. Deliberately not a Material TopAppBar (64dp with a leading title).
- */
 @Composable
 fun CompactTabHeader(
     title: String,
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit = {},
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(44.dp),
+    Row(
+        modifier = modifier.fillMaxWidth().height(56.dp).padding(start = 18.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            actions()
-        }
+        actions()
     }
 }

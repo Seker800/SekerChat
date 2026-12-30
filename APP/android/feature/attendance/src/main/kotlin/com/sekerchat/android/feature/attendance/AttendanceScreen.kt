@@ -1,11 +1,9 @@
 package com.sekerchat.android.feature.attendance
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,21 +11,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -44,6 +39,7 @@ import com.sekerchat.android.core.data.AppContainer
 import com.sekerchat.android.core.model.CheckInPanel
 import com.sekerchat.android.core.model.CheckInToday
 import com.sekerchat.android.core.ui.InlineNotice
+import com.sekerchat.android.core.ui.Panel
 import com.sekerchat.android.core.ui.formatMessageTime
 
 /**
@@ -93,7 +89,7 @@ fun AttendanceScreen(
             }
 
             if (state.monthly.isNotEmpty()) {
-                AttendanceCardBox {
+                Panel {
                     run {
                         Text("月度报表", style = MaterialTheme.typography.titleSmall)
                         state.monthly.take(6).forEach { report ->
@@ -123,24 +119,6 @@ fun AttendanceScreen(
 }
 
 private val AttendanceOnline = Color(0xFF77D5A5)
-private val AttendanceCheckIn = Color(0xFF9BB8ED)
-private val AttendanceAccent = Color(0xFF5264D9)
-private val AttendanceBorder = Color(0x17FFFFFF)
-private val AttendanceCard = Color(0xFF202226)
-
-/** Card chrome shared by the attendance board, mirroring the web dashboard. */
-@Composable
-private fun AttendanceCardBox(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AttendanceCard)
-            .border(1.dp, AttendanceBorder, RoundedCornerShape(14.dp))
-            .padding(16.dp),
-        content = content,
-    )
-}
 
 @Composable
 private fun TodayOverviewCard(
@@ -157,7 +135,7 @@ private fun TodayOverviewCard(
     }
     val canCheckIn = status == "NOT_CHECKED_IN"
 
-    AttendanceCardBox {
+    Panel {
         run {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -193,7 +171,7 @@ private fun TodayOverviewCard(
                     enabled = !busy && status != "CHECKED_OUT",
                     shape = RoundedCornerShape(50),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = AttendanceAccent,
+                        containerColor = MaterialTheme.colorScheme.primary,
                     ),
                 ) { Text(if (canCheckIn) "签到" else "签退") }
             }
@@ -224,7 +202,7 @@ private fun SummaryMatrixCard(panel: CheckInPanel?, today: CheckInToday?) {
         ),
     )
 
-    AttendanceCardBox {
+    Panel {
         run {
             Row {
                 Text(
@@ -267,7 +245,7 @@ private fun RecentRecordsCard(panel: CheckInPanel?) {
     val records = remember(panel) { panel?.recentRecords.orEmpty().takeLast(7).reversed() }
     if (records.isEmpty()) return
 
-    AttendanceCardBox {
+    Panel {
         run {
             Text(
                 text = "最近 7 天",
@@ -293,7 +271,7 @@ private fun RecentRecordsCard(panel: CheckInPanel?) {
                     Text(
                         text = shortClock(record.checkInAt) + " / " + shortClock(record.checkOutAt),
                         style = MaterialTheme.typography.bodySmall,
-                        color = AttendanceCheckIn,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1.6f),
                     )
                 }
