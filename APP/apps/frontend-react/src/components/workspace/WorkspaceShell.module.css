@@ -531,6 +531,13 @@
   line-height: 1.55;
 }
 
+.soundNotice {
+  top: 64px;
+  bottom: auto;
+  background: var(--bg-elevated);
+  color: var(--text-strong);
+}
+
 .noticesuccess {
   background: rgba(59, 165, 92, 0.18);
   color: #b4efc2;

@@ -1,9 +1,10 @@
 import { IconLayoutSidebar, IconMoon, IconSun, IconMessagePlus, IconPlus, IconX } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspaceFlag } from './useWorkspacePreferences';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { isSoundBlocked, subscribeSoundBlocked } from '../../utils/sound';
 import { useAuth } from '../../auth/AuthContext';
 import { BROWSER_COOKIE_CREDENTIAL } from '../../lib/api-core';
 import { fetchSystemConfig, type SystemConfig } from '../../lib/system-config-api';
@@ -199,6 +200,7 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
     },
   });
 
+  const soundBlocked = useSyncExternalStore(subscribeSoundBlocked, isSoundBlocked);
   const { isDnd, setDndOverride } = useWorkspaceRealtimeController({
     currentUser,
     groups: model.notificationGroups,
@@ -730,6 +732,10 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
       {model.notice ? (
         <div className={`${styles.notice} ${styles[`notice${model.notice.tone}`]}`}>
           {model.notice.text}
+        </div>
+      ) : soundBlocked && !isDnd ? (
+        <div role="status" className={`${appearance.surface} ${styles.notice} ${styles.soundNotice}`}>
+          {t('messages.enableSound')}
         </div>
       ) : null}
     </section>
