@@ -315,6 +315,10 @@ function ComposerView({
                 onPickAttachments(imageFiles);
               }}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                  return;
+                }
+
                 if (isMentionActive && mentionSuggestions && mentionSuggestions.length > 0) {
                   if (event.key === 'ArrowUp') {
                     event.preventDefault();

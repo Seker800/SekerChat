@@ -268,8 +268,33 @@ describe('Composer attachment picker', () => {
   });
 });
 
-describe('Composer draft mention completion', () => {
+describe('Composer keyboard shortcuts', () => {
   afterEach(cleanup);
+  it.each([{ isComposing: true }, { isComposing: false, keyCode: 229 }])(
+    'leaves Enter to the IME before sending on the next Enter (%j)',
+    (ime) => {
+      const onSend = vi.fn();
+      render(
+        <Composer
+          channelName="general"
+          text="输入ai"
+          isSending={false}
+          isUploading={false}
+          replyTarget={null}
+          onChange={() => undefined}
+          onClearReply={() => undefined}
+          onPickAttachments={() => undefined}
+          onSend={onSend}
+        />,
+      );
+      const input = screen.getByTestId('message-composer');
+      expect(fireEvent.keyDown(input, { key: 'Enter', ...ime })).toBe(true);
+      expect(onSend).not.toHaveBeenCalled();
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSend).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('uses shared member completion without submitting the draft', () => {
     const draftStore = createStore(() => ({ text: '' }));
     const onSend = vi.fn();
@@ -281,6 +306,8 @@ describe('Composer draft mention completion', () => {
     const input = screen.getByTestId('message-composer');
     fireEvent.change(input, { target: { value: '@同' } });
     expect(screen.getByTestId('mention-dropdown')).toHaveTextContent('同事');
+    expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(true);
+    expect(draftStore.getState().text).toBe('@同');
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(draftStore.getState().text).toBe('@同事 ');
     expect(onSend).not.toHaveBeenCalled();
