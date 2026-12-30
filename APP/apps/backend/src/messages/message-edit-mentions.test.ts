@@ -59,7 +59,6 @@ for (const [text, expected] of [
       { listMessageReceiptMembers: async () => [] } as never,
       { serializeMessage: async (value: unknown) => value } as never,
       {} as never,
-      {} as never,
       { enqueue: async () => undefined } as never,
       { hasPermission: async () => true } as never,
     );

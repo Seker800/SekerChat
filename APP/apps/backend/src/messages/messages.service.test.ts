@@ -2,9 +2,7 @@ import 'reflect-metadata';
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MessageType, Prisma } from '@prisma/client';
-import { BotAccessService } from '../common/bot-access.service';
 import { MessageApplicationService } from './message-application.service';
-import { MessageEventsService } from './message-events.service';
 import { MessageReadReceiptService } from './message-read-receipt.service';
 import { MessageSerializerService } from './message-serializer.service';
 import type { MessageReceiptMember } from './message-record.types';
@@ -33,7 +31,6 @@ function createService(deps: {
   filesService: object;
   realtimeService: object;
   avatarsService: object;
-  messageEventsService?: MessageEventsService;
   outboxWakeupService?: { notify: () => void };
 }) {
   const readReceiptService = new MessageReadReceiptService(
@@ -49,7 +46,6 @@ function createService(deps: {
     readReceiptService,
     serializerService,
     deps.realtimeService as never,
-    deps.messageEventsService ?? new MessageEventsService(),
   );
   const systemMessageService = new SystemMessageService(
     deps.prismaService as never,
@@ -66,7 +62,6 @@ function createService(deps: {
     systemMessageService,
     readReceiptService,
     serializerService,
-    new BotAccessService(deps.prismaService as never),
     (deps.outboxWakeupService ?? { notify: () => undefined }) as never,
     new MessageDeliveryIntents(),
     { hasPermission: async () => true } as never,
@@ -369,7 +364,6 @@ test('createMessage returns the existing message when clientMessageId wins a con
     {} as never,
     {} as never,
     {} as never,
-    { ensureTextMessageAccessAllowed: async () => undefined } as never,
     { notify: () => undefined } as never,
     new MessageDeliveryIntents(),
     { hasPermission: async () => true } as never,
@@ -384,92 +378,24 @@ test('createMessage returns the existing message when clientMessageId wins a con
   assert.equal(result.id, 'message-existing');
 });
 
-test('createMessage rejects dm bot messages when the sender is outside the allowlist', async () => {
-  const prismaService = {
-    group: {
-      findFirst: async () => ({
-        id: 'group-3',
-        archivedAt: null,
-        isDM: true,
-      }),
-    },
-    groupMember: {
-      findMany: async () => [
-        {
-          userId: 'bot-1',
-          user: {
-            email: 'openclaw@example.com',
-            displayName: 'OpenClaw',
-            role: 'CLI_BOT',
-            isBot: true,
-          },
-        },
-      ],
-    },
-    user: {
-      findUnique: async () => ({
-        botConfig: { allowedUserIds: ['user-2'] },
-        isBot: true,
-        role: 'CLI_BOT',
-      }),
-    },
-    $transaction: async <T>(
-      callback: (transaction: {
-        message: { create: (input: unknown) => Promise<T> };
-        fileObject: { update: (input: unknown) => Promise<void> };
-      }) => Promise<T>,
-    ) =>
-      callback({
-        message: {
-          create: async () =>
-            ({
-              id: 'message-group-2',
-              groupId: 'group-3',
-              senderId: 'user-1',
-              eventSequence: 46n,
-              type: MessageType.TEXT,
-              text: '@OpenClaw do this',
-              attachmentFileId: null,
-              mentionedUserIds: [],
-              replyToMessageId: null,
-              createdAt: new Date('2026-04-13T08:00:00.000Z'),
-              sender: {
-                id: 'user-1',
-                email: 'user-1@example.com',
-                displayName: 'User 1',
-              },
-              attachmentFile: null,
-              replyToMessage: null,
-            }) as T,
-        },
-        fileObject: { update: async () => undefined },
-      }),
-  };
-
+test('retired bot DMs reject both text and file messages before persistence', async () => {
   const service = createService({
-    prismaService,
-    filesService: {
-      assertAttachmentUsable: async () => {
-        throw new Error('attachment path should not be used for text messages');
+    prismaService: {
+      group: { findFirst: async () => ({ id: 'dm', archivedAt: null, isDM: true }) },
+      groupMember: {
+        findMany: async () => [{ userId: 'bot', user: { role: 'CLI_BOT', isBot: true } }],
       },
-      createFileAccessUrl: () => 'unused',
     },
-    realtimeService: {
-      emitMessageCreated: async () => undefined,
-    },
-    avatarsService: {
-      buildUserAvatarUrl: () => null,
-    },
+    filesService: {},
+    realtimeService: {},
+    avatarsService: {},
   });
-
-  await assert.rejects(
-    () =>
-      service.createMessage('user-1', 'group-3', {
-        type: CreateMessageType.TEXT,
-        text: 'hello bot',
-      }),
-    /This bot is not available for this user/,
-  );
+  for (const type of [CreateMessageType.TEXT, CreateMessageType.FILE]) {
+    await assert.rejects(
+      () => service.createMessage('user-1', 'dm', { type, text: 'hello' }),
+      /历史私聊仅供查看/,
+    );
+  }
 });
 
 test('listReminderEvents pulls notifications without loading read receipts', async () => {
@@ -601,7 +527,6 @@ test('listReminderEvents pulls notifications without loading read receipts', asy
     readReceiptService,
     serializerService,
     realtimeService as any,
-    new MessageEventsService(),
   );
 
   const systemMessageService = new SystemMessageService(
@@ -619,7 +544,6 @@ test('listReminderEvents pulls notifications without loading read receipts', asy
     systemMessageService,
     readReceiptService,
     serializerService,
-    new BotAccessService(prismaService as any),
     { notify: () => undefined } as any,
     new MessageDeliveryIntents(),
     { hasPermission: async () => true } as never,
@@ -687,7 +611,6 @@ test('serializeMessageForGroup uses pre-fetched receipt members when provided', 
     readReceiptService,
     serializerService,
     { emitMessageCreated: async () => undefined } as any,
-    new MessageEventsService(),
   );
 
   const service = new MessagesService(
@@ -698,7 +621,6 @@ test('serializeMessageForGroup uses pre-fetched receipt members when provided', 
     {} as any,
     readReceiptService,
     serializerService,
-    {} as any,
     { notify: () => undefined } as any,
     new MessageDeliveryIntents(),
     { hasPermission: async () => true } as never,
@@ -758,7 +680,6 @@ test('serializeMessageForGroup falls back to fetching receipt members when not p
     readReceiptService,
     serializerService,
     { emitMessageCreated: async () => undefined } as any,
-    new MessageEventsService(),
   );
 
   const service = new MessagesService(
@@ -769,7 +690,6 @@ test('serializeMessageForGroup falls back to fetching receipt members when not p
     {} as any,
     readReceiptService,
     serializerService,
-    {} as any,
     { notify: () => undefined } as any,
     new MessageDeliveryIntents(),
     { hasPermission: async () => true } as never,

@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { MessageType, OutboxEventStatus, type OutboxEvent } from '@prisma/client';
 import { UserMessageCreatedOutboxHandler } from './user-message-created-outbox.handler';
 
-test('user message outbox handler reloads committed state and delivers with the durable event id', async () => {
-  const delivered: Array<{ eventId: string; messageId: string; groupId: string }> = [];
+test('user message outbox handler reloads committed state and delivers without loading group members', async () => {
+  const delivered: Array<{ messageId: string; groupId: string }> = [];
   const message = {
     id: 'message-1',
     groupId: 'group-1',
@@ -23,23 +23,13 @@ test('user message outbox handler reloads committed state and delivers with the 
     attachmentFile: null,
     replyToMessage: null,
   };
-  const group = { id: 'group-1', isDM: false, members: [] };
   const handler = new UserMessageCreatedOutboxHandler(
     {
       message: { findUnique: async () => message },
-      group: { findUnique: async () => group },
     } as never,
     {
-      deliverUserMessageCreated: async (input: {
-        eventId: string;
-        message: { id: string };
-        group: { id: string };
-      }) => {
-        delivered.push({
-          eventId: input.eventId,
-          messageId: input.message.id,
-          groupId: input.group.id,
-        });
+      deliverUserMessageCreated: async (record: typeof message) => {
+        delivered.push({ messageId: record.id, groupId: record.groupId });
       },
     } as never,
   );
@@ -62,7 +52,6 @@ test('user message outbox handler reloads committed state and delivers with the 
   await handler.handle(event);
 
   assert.deepEqual(delivered, [{
-    eventId: event.id,
     messageId: 'message-1',
     groupId: 'group-1',
   }]);

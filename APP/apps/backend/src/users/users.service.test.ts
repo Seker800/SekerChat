@@ -218,7 +218,7 @@ test('updateUserRole rejects bot users', async () => {
 
   await assert.rejects(
     () => service.updateUserRole({ sub: 'admin-1', email: 'admin@example.com', role: 'SUPER_ADMIN' }, 'bot-1', 'ADMIN' as never),
-    (error: unknown) => error instanceof BadRequestException && error.message === 'Agent Bot 请在 Bot 管理中维护。',
+    (error: unknown) => error instanceof BadRequestException && error.message === '无法通过用户管理修改机器人账号。',
   );
 });
 
@@ -254,7 +254,7 @@ test('deleteUser rejects bot users', async () => {
 
   await assert.rejects(
     () => service.deleteUser({ sub: 'admin-1', email: 'admin@example.com', role: 'SUPER_ADMIN' }, 'bot-1'),
-    (error: unknown) => error instanceof BadRequestException && error.message === 'Agent Bot 请在 Bot 管理中维护。',
+    (error: unknown) => error instanceof BadRequestException && error.message === '无法通过用户管理修改机器人账号。',
   );
 });
 
@@ -361,7 +361,7 @@ test('setUserDisabled rejects bot users', async () => {
 
   await assert.rejects(
     () => service.setUserDisabled({ sub: 'admin-1', email: 'admin@example.com', role: 'SUPER_ADMIN' }, 'bot-1', true),
-    (error: unknown) => error instanceof BadRequestException && error.message === 'Agent Bot 请在 Bot 管理中维护。',
+    (error: unknown) => error instanceof BadRequestException && error.message === '无法通过用户管理修改机器人账号。',
   );
 });
 
@@ -380,16 +380,14 @@ test('listDMCandidates returns other enabled users only', async () => {
             avatarStorageKey: null,
             role: 'MEMBER',
             isBot: false,
-            botConfig: null,
           },
           {
             id: 'user-3',
             email: 'beta@example.com',
             displayName: null,
             avatarStorageKey: 'avatars/beta.png',
-            role: 'CLI_BOT',
-            isBot: true,
-            botConfig: { chatEnabled: true },
+            role: 'MEMBER',
+            isBot: false,
           },
           ]);
         },
@@ -416,10 +414,8 @@ test('listDMCandidates returns other enabled users only', async () => {
   assert.deepEqual(capturedWhere, {
     id: { not: 'user-1' },
     disabledAt: null,
-    OR: [
-      { isBot: false },
-      { role: 'CLI_BOT', isBot: true },
-    ],
+    isBot: false,
+    role: { not: 'CLI_BOT' },
   });
 
   assert.deepEqual(result, [

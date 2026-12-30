@@ -1,6 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
-import { isAgentBot } from '../common/bot-identity';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { AvatarsService } from '../avatars/avatars.service';
 import { hasSystemPermission } from '@sekerchat/shared';
@@ -55,15 +54,8 @@ export class UsersService {
           not: actor.sub,
         },
         disabledAt: null,
-        OR: [
-          {
-            isBot: false,
-          },
-          {
-            role: UserRole.CLI_BOT,
-            isBot: true,
-          },
-        ],
+        isBot: false,
+        role: { not: UserRole.CLI_BOT },
       },
       orderBy: [{ displayName: 'asc' }, { email: 'asc' }],
       select: {
@@ -71,28 +63,15 @@ export class UsersService {
         email: true,
         displayName: true,
         avatarStorageKey: true,
-        role: true,
-        isBot: true,
-        botConfig: true,
       },
     });
 
-    const isAdmin = actor.role === 'ADMIN' || actor.role === 'SUPER_ADMIN';
-
-    return users
-      .filter((user) => {
-        if (!isAgentBot(user)) return true;
-        if (isAdmin) return true;
-        const allowed = (user.botConfig as any)?.allowedUserIds as string[] | undefined;
-        if (!allowed || allowed.length === 0) return true;
-        return allowed.includes(actor.sub);
-      })
-      .map((user) => ({
-        id: user.id,
-        email: user.email,
-        displayName: user.displayName,
-        avatarUrl: this.avatarsService.buildUserAvatarUrl(user.id, user.avatarStorageKey),
-      }));
+    return users.map((user) => ({
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      avatarUrl: this.avatarsService.buildUserAvatarUrl(user.id, user.avatarStorageKey),
+    }));
   }
 
   async updateUserRole(actor: AuthenticatedUser, targetUserId: string, nextRole: UserRole) {
@@ -396,7 +375,7 @@ export class UsersService {
 
   private assertNotBotUser(targetUser: { role: UserRole; isBot?: boolean | null }) {
     if (targetUser.isBot || targetUser.role === UserRole.CLI_BOT) {
-      throw new BadRequestException('Agent Bot 请在 Bot 管理中维护。');
+      throw new BadRequestException('无法通过用户管理修改机器人账号。');
     }
   }
 }

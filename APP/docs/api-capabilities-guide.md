@@ -9,8 +9,6 @@
 - 健康检查：`GET /api/health`
 - 登录与会话：`/api/auth/*`
 - 用户：`/api/users`
-- Bot 管理：`/api/admin/bots`
-- 公开 bot 列表：`/api/bots`
 - 群组：`/api/groups`
 - 消息：`/api/groups/:groupId/messages`
 - 文件附件：`/api/groups/:groupId/files/*`
@@ -82,29 +80,9 @@ GET  /api/groups/:groupId/artifacts
 
 边界：
 
-- `Agent Bot` 不属于普通用户管理域
-- bot 的身份与配置修改必须走 `Bot 管理` 入口
+- 历史机器人账号保留用于识别消息作者，不能通过用户管理修改，也不再作为新私聊的候选人。
 
-### 3.4 Bot Admin
-
-- `GET /api/admin/bots`
-- `POST /api/admin/bots`
-- `PATCH /api/admin/bots/:botId`
-- `DELETE /api/admin/bots/:botId`
-- `POST /api/admin/bots/:botId/avatar`
-- `GET /api/bots`
-
-用途：
-
-- 管理 `Agent Bot` 的身份、配置和头像
-- 给聊天入口列出当前可见 bot
-
-边界：
-
-- `Agent Bot` 复用 `User` 模型，但不通过 `用户管理` 入口维护
-- 会改变 bot 身份或运行配置的动作，必须走 `/api/admin/bots/*`
-
-### 3.5 Groups
+### 3.4 Groups
 
 - `POST /api/groups`
 - `GET /api/groups`
@@ -128,7 +106,7 @@ GET  /api/groups/:groupId/artifacts
 - 分类
 - 当前用户角色
 
-### 3.6 Messages
+### 3.5 Messages
 
 - `GET /api/groups/:groupId/messages`
 - `POST /api/groups/:groupId/messages`
@@ -140,7 +118,7 @@ GET  /api/groups/:groupId/artifacts
 - 回复消息
 - mention 用户
 
-### 3.7 Files
+### 3.6 Files
 
 - `POST /api/groups/:groupId/files/upload`
 - `GET /api/groups/:groupId/files/:fileId`
@@ -150,7 +128,7 @@ GET  /api/groups/:groupId/artifacts
 
 - 聊天附件上传与下载
 
-### 3.8 Artifacts
+### 3.7 Artifacts
 
 - `GET /api/groups/:groupId/artifacts`
 - `POST /api/groups/:groupId/artifacts/upload`
@@ -163,7 +141,7 @@ GET  /api/groups/:groupId/artifacts
 - 保存群相关产物
 - 下载和删除群产物
 
-### 3.9 Group Work State
+### 3.8 Group Work State
 
 - `GET /api/groups/:groupId/work-state`
 - `PATCH /api/groups/:groupId/work-state`
@@ -173,7 +151,7 @@ GET  /api/groups/:groupId/artifacts
 - 读取当前群工作状态
 - 维护当前群工作状态与原因
 
-### 3.10 Realtime
+### 3.9 Realtime
 
 - `GET /api/realtime/events`
 

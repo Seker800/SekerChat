@@ -1,6 +1,6 @@
 import {
   IconArrowLeft, IconSettings, IconUsers, IconCalendarTime, IconFolders, IconTable, IconShield,
-  IconBan, IconBell, IconListCheck, IconDatabase, IconRobot, IconPuzzle,
+  IconBan, IconBell, IconListCheck, IconDatabase, IconPuzzle,
 } from '@tabler/icons-react';
 import { RetryNotice } from '../shared/RetryNotice';
 import { useEffect, useMemo, useState } from 'react';
@@ -22,7 +22,6 @@ import { UserManagementSection } from './UserManagementSection';
 import { WorkStatusSection } from './WorkStatusSection';
 import { AttendanceSection } from './AttendanceSection';
 import { QqBridgeSection } from '../extensions/qq-bridge/QqBridgeSection';
-import { BotSection } from './BotSection';
 import styles from './AdminPage.module.css';
 import { BROWSER_COOKIE_CREDENTIAL } from '../../lib/api-core';
 
@@ -33,7 +32,6 @@ type Tab =
   | 'access-control'
   | 'permissions'
   | 'extensions'
-  | 'bots'
   | 'users'
   | 'attendance'
   | 'artifacts'
@@ -148,7 +146,6 @@ export function AdminPage() {
           { key: 'quiet-hours', label: '通知时段', icon: IconBell, permission: canManageSystemConfig },
           { key: 'work-statuses', label: '工作状态', icon: IconListCheck, permission: canManageSystemConfig },
           { key: 'message-storage', label: '消息与附件', icon: IconDatabase, permission: canManageSystemConfig },
-          { key: 'bots', label: 'Bot', icon: IconRobot, permission: canManageSystemConfig },
           { key: 'extensions', label: '扩展', icon: IconPuzzle, permission: canManageSystemConfig },
         ],
       },
@@ -185,8 +182,6 @@ export function AdminPage() {
         return <ArtifactsAdminSection canDeleteArtifacts={canDeleteArtifacts} />;
       case 'extensions':
         return <QqBridgeSection />;
-      case 'bots':
-        return <BotSection />;
       case 'bans':
         return <BanManagementSection />;
       case 'attendance':

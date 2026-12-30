@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { GroupMemberRole, Prisma, UserRole } from '@prisma/client';
-import { isAgentBot } from '../common/bot-identity';
 import { PrismaService } from '../prisma/prisma.service';
 import { GroupPresenter, type GroupSerializePrefetch } from '../groups/group-presenter.service';
 import { loadLatestMessage, loadLatestMessages } from '../groups/group-latest-message';
@@ -35,11 +34,8 @@ export class DmService {
       throw new NotFoundException('DM target user not found.');
     }
 
-    if (
-      (targetUser.role === UserRole.CLI_BOT && !isAgentBot(targetUser)) ||
-      (targetUser.isBot && !isAgentBot(targetUser))
-    ) {
-      throw new BadRequestException('Legacy standalone bot does not support DM conversations.');
+    if (targetUser.isBot || targetUser.role === UserRole.CLI_BOT) {
+      throw new BadRequestException('机器人已停用，无法新建私聊。');
     }
 
     const dmKey = dmPairKey(userId, targetUserId);

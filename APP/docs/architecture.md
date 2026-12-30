@@ -4,7 +4,7 @@ This document is the architectural source of truth for the current application. 
 
 ## North star
 
-SekerChat remains a modular monolith. React provides the client, NestJS owns business rules, PostgreSQL is the business source of truth, and MinIO stores objects. Realtime delivery, bot calls, thumbnails, image analysis, and notifications are retryable effects; none of them may redefine whether a business write succeeded.
+SekerChat remains a modular monolith. React provides the client, NestJS owns business rules, PostgreSQL is the business source of truth, and MinIO stores objects. Realtime delivery, thumbnails, image analysis, and notifications are retryable effects; none of them may redefine whether a business write succeeded.
 
 The main workspace keeps four stable product regions: `server栏 / 频道栏 / 消息栏 / 信息栏`.
 
@@ -51,7 +51,7 @@ Business modules may publish through narrow ports. They must not depend on the c
 
 ### Message
 
-The API validates membership and content, commits the message and outbox event, then a worker publishes Realtime and bot effects. Reconnect-based query invalidation is the final consistency fallback.
+The API validates membership and content, commits the message and outbox event, then a worker broadcasts the committed message through Realtime. Reconnect-based query invalidation is the final consistency fallback.
 
 ### Upload
 

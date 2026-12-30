@@ -8,7 +8,6 @@ import {
 } from '@nestjs/common';
 import { MAX_WORKSPACE_BOOTSTRAP_MESSAGE_LIMIT } from '@sekerchat/shared';
 import { MessageType, Prisma } from '@prisma/client';
-import { BotAccessService } from '../common/bot-access.service';
 import { FilesService } from '../files/files.service';
 import { advanceGroupActivity, advanceMemberCursor } from '../groups/group-read-cursor';
 import { PrismaService } from '../prisma/prisma.service';
@@ -45,7 +44,6 @@ export class MessagesService {
     private readonly systemMessageService: SystemMessageService,
     private readonly readReceiptService: MessageReadReceiptService,
     private readonly serializerService: MessageSerializerService,
-    private readonly botAccessService: BotAccessService,
     private readonly outboxWakeupService: OutboxWakeupService,
     private readonly deliveryIntents: MessageDeliveryIntents,
     private readonly permissionService: PermissionService,
@@ -134,12 +132,6 @@ export class MessagesService {
   async createMessage(userId: string, groupId: string, dto: CreateMessageDto) {
     const text = dto.type === CreateMessageType.TEXT ? dto.text : undefined;
     const group = await this.getWritableGroupOrThrow(groupId, userId, text);
-
-    await this.botAccessService.ensureTextMessageAccessAllowed({
-      group,
-      actorUserId: userId,
-      text,
-    });
 
     await this.validatePayload(userId, groupId, dto);
     const mentionedUserIds = text ? this.collectMentionedUserIds(text, group.members) : [];
@@ -532,8 +524,7 @@ export class MessagesService {
       throw new BadRequestException('Archived group is read-only.');
     }
 
-    // Only mentions and DM bot authorization need other members' identities.
-    const members = text && (group.isDM || text.includes('@'))
+    const members = group.isDM || text?.includes('@')
       ? await this.prismaService.groupMember.findMany({
           where: { groupId },
           select: {
@@ -542,6 +533,9 @@ export class MessagesService {
           },
         })
       : [];
+    if (group.isDM && members.some(({ user }) => user.isBot || user.role === 'CLI_BOT')) {
+      throw new ForbiddenException('机器人已停用，历史私聊仅供查看。');
+    }
     return { ...group, members };
   }
 

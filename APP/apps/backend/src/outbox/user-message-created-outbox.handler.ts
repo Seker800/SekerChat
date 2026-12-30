@@ -26,35 +26,7 @@ export class UserMessageCreatedOutboxHandler {
       return;
     }
 
-    const group = await this.prismaService.group.findUnique({
-      where: { id: message.groupId },
-      select: {
-        id: true,
-        isDM: true,
-        members: {
-          select: {
-            userId: true,
-            user: {
-              select: {
-                email: true,
-                displayName: true,
-                role: true,
-                isBot: true,
-              },
-            },
-          },
-        },
-      },
-    });
-    if (!group) {
-      return;
-    }
-
-    await this.applicationService.deliverUserMessageCreated({
-      eventId: event.id,
-      group,
-      message,
-    });
+    await this.applicationService.deliverUserMessageCreated(message);
   }
 
   private parsePayload(payload: Prisma.JsonValue): UserMessageCreatedPayload {

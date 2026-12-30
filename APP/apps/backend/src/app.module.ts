@@ -9,7 +9,6 @@ import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { ArtifactsModule } from './artifacts/artifacts.module';
 import { AvatarsModule } from './avatars/avatars.module';
-import { BotsModule } from './bots/bots.module';
 import { EnvironmentConfigModule } from './config/environment-config.module';
 import { DmModule } from './dm/dm.module';
 import { FilesModule } from './files/files.module';
@@ -62,7 +61,6 @@ import { DownloadLogsModule } from './download-logs/download-logs.module';
     MessagesModule,
     QqBridgeModule,
     RetentionModule,
-    BotsModule,
     UploadsModule,
     TasksModule,
     RealtimeModule,
