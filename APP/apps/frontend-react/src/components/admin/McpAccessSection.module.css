@@ -14,8 +14,7 @@
   accent-color: var(--accent);
   margin: 0;
 }
-.panel code,
-.preview {
+.panel code {
   display: block;
   background: var(--bg-input);
   border-radius: 6px;
@@ -23,11 +22,6 @@
   color: var(--text-strong);
   white-space: pre-wrap;
   line-height: 1.6;
-}
-.preview {
-  max-height: 240px;
-  overflow: auto;
-  unicode-bidi: plaintext;
 }
 .options {
   display: grid;

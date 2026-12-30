@@ -6325,44 +6325,6 @@
           "McpAccess"
         ]
       }
-    },
-    "/api/mcp-access/actions/{id}/{decision}": {
-      "post": {
-        "operationId": "McpAccessController_decide",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "decision",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "McpAccess"
-        ]
-      }
     }
   },
   "info": {

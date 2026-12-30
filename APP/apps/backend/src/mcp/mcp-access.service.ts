@@ -6,16 +6,19 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PermissionService } from '../system-config/permission.service';
 import type { JwtPayload } from '../common/jwt-payload.interface';
 
+const readScope = z.enum(['allGroups', 'notes', 'handoffs', 'files']);
+export const readScopes = (scopes: string[]) =>
+  scopes.filter((s): s is z.infer<typeof readScope> => readScope.safeParse(s).success);
 export const grantSchema = z.strictObject({
   name: z.string().trim().min(1).max(60),
   days: z.int().min(1).max(90),
-  scopes: z.array(z.enum(['allGroups', 'notes', 'handoffs', 'message', 'state', 'files'])).max(6),
+  scopes: z.array(readScope).max(readScope.options.length),
 });
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export type Access = {
   grantId: string;
   ownerId: string;
-  scopes: string[];
+  scopes: z.infer<typeof readScope>[];
   groups: Prisma.GroupWhereInput;
 };
 
@@ -117,7 +120,7 @@ export class McpAccessService {
     return {
       grantId: grant.id,
       ownerId,
-      scopes,
+      scopes: readScopes(scopes),
       groups: {
         isDM: false,
         ...(!all && { members: { some: { userId: ownerId } } }),
@@ -130,31 +133,12 @@ export class McpAccessService {
     };
   }
 
-  async group(access: Access, id: string, write = false) {
+  async group(access: Access, id: string) {
     const group = await this.db.group.findFirst({
-      where: {
-        AND: [
-          access.groups,
-          { id },
-          ...(write
-            ? [
-                {
-                  archivedAt: null,
-                  members: { some: { userId: access.ownerId } },
-                  OR: [{ serverId: null }, { server: { archivedAt: null } }],
-                },
-              ]
-            : []),
-        ],
-      },
-      select: {
-        id: true,
-        name: true,
-        server: { select: { name: true } },
-        workState: { select: { status: true, updatedAt: true } },
-      },
+      where: { AND: [access.groups, { id }] },
+      select: { id: true },
     });
-    if (!group) throw new ForbiddenException('频道不可访问或不可写。');
+    if (!group) throw new ForbiddenException('频道不可访问。');
     return group;
   }
 }

@@ -1,3 +1,4 @@
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
@@ -61,8 +62,19 @@ try {
       },
     });
   assert.equal((await fetch(base + '/mcp', { method: 'POST' })).status, 401);
-  const grant = await device('设备一', ['notes', 'handoffs', 'message', 'state', 'files']);
-  const second = await device('设备二', ['handoffs', 'notes', 'state']);
+  for (const scope of ['message', 'state']) {
+    assert.equal(
+      (await web('', 'POST', { name: '非法权限', days: 1, scopes: [scope] })).status,
+      400,
+    );
+  }
+  const allowed = ['notes', 'handoffs', 'files'];
+  const grant = await device('旧设备', allowed);
+  await db.mcpGrant.update({
+    where: { id: grant.id },
+    data: { scopes: [...allowed, 'message', 'state'] },
+  });
+  const second = await device('设备二', ['handoffs', 'notes']);
   const read = await device('只读', []);
   assert.equal((await web('', 'GET', undefined, grant.token)).status, 401);
   assert.equal(
@@ -78,8 +90,26 @@ try {
     c2 = await connect(second.token),
     c3 = await connect(read.token);
   assert.equal((await c3.listTools()).tools.length, 6);
-  assert.equal((await c1.listTools()).tools.length, 17);
+  const { tools } = await c1.listTools();
+  assert.deepEqual(
+    tools.map((t) => t.name).sort(),
+    [
+      'get_workspace_context',
+      'get_channel_snapshots',
+      'get_channel_updates',
+      'get_message_context',
+      'read_messages',
+      'get_channel_records',
+      'read_file',
+      'resume_work',
+      'list_private_notes',
+      'list_handoffs',
+      'read_handoff',
+    ].sort(),
+  );
+  assert.ok(tools.every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint));
   const ctx = await call(c1, 'get_workspace_context');
+  assert.deepEqual(ctx.scopes, allowed);
   assert.equal(ctx.coverage.count, 1);
   assert.equal((await call(c1, 'get_channel_snapshots')).items[0].id, groupId);
   for (const id of [dm, other])
@@ -87,27 +117,56 @@ try {
   for (const kind of ['members', 'artifacts', 'history'])
     await call(c1, 'get_channel_records', { kind, groupId });
   console.log('Scopes, isolated channels, snapshots and protocol OK');
-  const note = { groupId, requestId: randomUUID(), content: '周五确认交付' };
-  const [created, repeated] = await Promise.all([
-    call(c1, 'create_private_note', note),
-    call(c1, 'create_private_note', note),
-  ]);
-  assert.equal(created.id, repeated.id);
-  const completed = await call(c1, 'get_action_status', { requestId: note.requestId });
-  assert.equal((await call(c1, 'create_private_note', note)).id, created.id);
-  assert.ok(
-    (
-      await c1.callTool({
-        name: 'create_private_note',
-        arguments: { ...note, content: '不同内容' },
-      })
-    ).isError,
-  );
+  // Seed historical data directly. No MCP call should create or update these fixtures.
+  const note = await db.privateNote.create({
+    data: { groupId, createdById: owner, content: '周五确认交付' },
+  });
+  const message = { groupId, requestId: randomUUID(), text: '本地自动测试消息' };
+  const pending = await db.mcpAction.create({
+    data: {
+      grantId: grant.id,
+      kind: 'message',
+      status: 'pending',
+      groupId,
+      preview: { input: message, target: { name: 'MCP smoke ' + groupId, server: null } },
+      requestId: message.requestId,
+      fingerprint: randomUUID(),
+      expiresAt: new Date(Date.now() + 600000),
+    },
+  });
+  const listing = await (await web()).json();
+  assert.deepEqual(listing.pending, []);
+  assert.deepEqual(listing.grants.find((g) => g.id === grant.id).scopes, allowed);
+  for (const decision of ['approve', 'reject'])
+    assert.equal((await web('/actions/' + pending.id + '/' + decision, 'POST')).status, 404);
+  const writes = {
+    request_send_message: message,
+    request_work_state: { groupId, status: ctx.statuses[0]?.name ?? '完成' },
+    create_private_note: { groupId, content: '额外备注' },
+    set_note_completed: { groupId, noteId: note.id, completed: true },
+    save_handoff: { title: '禁止写入', markdown: '不应保存' },
+  };
+  for (const [name, input] of Object.entries(writes)) {
+    const requestId = randomUUID();
+    await Promise.all(
+      [requestId, requestId, randomUUID()].map(async (id) => {
+        const result = await c1.callTool({ name, arguments: { ...input, requestId: id } });
+        assert.ok(result.isError, name);
+      }),
+    );
+  }
+  assert.deepEqual(await db.mcpAction.findMany({ where: { grantId: grant.id } }), [pending]);
+  assert.deepEqual(await db.privateNote.findMany({ where: { groupId } }), [note]);
+  assert.equal(await db.message.count({ where: { groupId } }), 0);
+  assert.equal(await db.groupWorkState.count({ where: { groupId } }), 0);
+  assert.equal(await db.groupWorkStateHistory.count({ where: { groupId } }), 0);
+  assert.equal(await db.driveEntry.count({ where: { ownerId: owner } }), 0);
+  console.log('Legacy approvals, duplicate and fresh write requests denied without side effects');
   assert.equal((await call(c2, 'list_private_notes', { groupId })).items.length, 1);
   const pendingNotes = await call(c2, 'resume_work');
   assert.deepEqual(
     pendingNotes.notes.items.map((n) => n.id),
-    [completed.resultId],
+    [note.id],
   );
   assert.ok(!(await c3.listTools()).tools.some((t) => t.name === 'resume_work'));
   await db.user.create({
@@ -132,14 +191,54 @@ try {
   assert.equal((await call(c1, 'get_channel_snapshots')).items.length, 0);
   assert.equal((await call(c2, 'resume_work')).notes.items.length, 0);
   await db.group.update({ where: { id: groupId }, data: { serverId: null } });
-  await call(c2, 'set_note_completed', {
-    groupId,
-    noteId: completed.resultId,
-    completed: true,
-    requestId: randomUUID(),
+  await db.privateNote.update({
+    where: { id: note.id },
+    data: { completed: true, completedAt: new Date() },
   });
-  const report = { requestId: randomUUID(), title: '跨设备接续', markdown: '# 明日继续核对' };
-  const saved = await call(c1, 'save_handoff', report);
+  const report = { title: '跨设备接续', markdown: '# 明日继续核对' };
+  const s3 = new S3Client({
+    endpoint: process.env.S3_ENDPOINT,
+    region: process.env.S3_REGION,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: process.env.S3_ACCESS_KEY_ID,
+      secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+    },
+  });
+  async function seedReport(title) {
+    const storageKey = 'users/' + owner + '/' + randomUUID() + '-report.md';
+    const mimeType = 'text/markdown';
+    const entry = await db.driveEntry.create({
+      data: {
+        kind: 'FILE',
+        ownerId: owner,
+        name: 'MCP - ' + title + '.md',
+        storageKey,
+        mimeType,
+        size: BigInt(Buffer.byteLength(report.markdown)),
+      },
+    });
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: process.env.S3_BUCKET,
+        Key: storageKey,
+        ContentType: mimeType,
+        Body: report.markdown,
+      }),
+    );
+    return db.mcpAction.create({
+      data: {
+        grantId: grant.id,
+        kind: 'handoff',
+        requestId: randomUUID(),
+        fingerprint: randomUUID(),
+        status: 'done',
+        resultId: entry.id,
+        expiresAt: new Date(),
+      },
+    });
+  }
+  const saved = await seedReport(report.title);
   assert.equal((await call(c2, 'get_workspace_context')).handoffs.items[0].id, saved.resultId);
   assert.equal(
     (await call(c2, 'read_handoff', { fileId: saved.resultId })).markdown,
@@ -154,11 +253,8 @@ try {
   assert.equal(latest.notes.items.length, 0);
   assert.equal(latest.handoffs.items[0].id, saved.resultId);
   assert.equal((await call(c2, 'list_handoffs', { query: '不存在的标题' })).items.length, 0);
-  const removed = await call(c1, 'save_handoff', {
-    ...report,
-    title: '临时报告',
-    requestId: randomUUID(),
-  });
+  const removed = await seedReport('临时报告');
+  s3.destroy();
   const firstPage = await call(c2, 'list_handoffs', { limit: 1 });
   assert.ok(firstPage.nextCursor);
   assert.equal(
@@ -177,21 +273,13 @@ try {
     (await c2.callTool({ name: 'read_handoff', arguments: { fileId: removed.resultId } })).isError,
   );
   console.log('Private notes and MinIO handoff across independent clients OK');
-  const message = { groupId, requestId: randomUUID(), text: '本地自动测试消息' };
-  const pending = await call(c1, 'request_send_message', message);
-  assert.equal(pending.status, 'pending');
-  assert.equal(await db.message.count({ where: { groupId } }), 0);
-  const path = '/actions/' + pending.id + '/approve';
-  assert.equal((await web(path, 'POST', undefined, grant.token)).status, 401);
-  assert.equal((await web(path, 'POST', undefined, otherJwt)).status, 409);
-  const results = await Promise.all([web(path, 'POST'), web(path, 'POST')]);
-  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
-  assert.equal(
-    (await call(c1, 'get_action_status', { requestId: message.requestId })).status,
-    'done',
+  await db.message.create({ data: { groupId, senderId: owner, type: 'TEXT', text: message.text } });
+  const repeated = await Promise.all(
+    [c1, c2, c3].map((client) => call(client, 'read_messages', { groupId })),
   );
-  assert.equal((await call(c2, 'read_messages', { groupId })).items[0].text, message.text);
-  assert.equal(await db.message.count({ where: { groupId } }), 1);
+  assert.ok(
+    repeated.every((page) => page.items.length === 1 && page.items[0].text === message.text),
+  );
   const anchor = (await call(c1, 'read_messages', { groupId })).items[0];
   const quoted = await db.message.create({
     data: { groupId, senderId: owner, type: 'TEXT', text: '跟进', replyToMessageId: anchor.id },
@@ -246,40 +334,6 @@ try {
   console.log(
     'Cross-device open notes, deleted handoffs, discussion context and channel updates OK',
   );
-  const status = ctx.statuses.find((s) => !s.isArchive);
-  if (status) {
-    for (const expectedCount of [1, 2]) {
-      const change = await call(c1, 'request_work_state', {
-        groupId,
-        requestId: randomUUID(),
-        status: status.name,
-      });
-      const competing = await call(c2, 'request_work_state', {
-        groupId,
-        requestId: randomUUID(),
-        status: status.name,
-        reason: '第二台设备',
-      });
-      const decisions = await Promise.all(
-        [change, competing].map((r) => web('/actions/' + r.id + '/approve', 'POST')),
-      );
-      assert.deepEqual(decisions.map((r) => r.status).sort(), [201, 409]);
-      assert.equal(await db.groupWorkStateHistory.count({ where: { groupId } }), expectedCount);
-    }
-    assert.equal(
-      (await call(c2, 'get_channel_records', { groupId, kind: 'history' })).items[0].toStatus,
-      status.name,
-    );
-    for (let attempt = 0; attempt < 100; attempt++) {
-      if (await db.message.count({ where: { groupId, type: 'SYSTEM' } })) break;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    assert.ok(
-      await db.message.count({ where: { groupId, type: 'SYSTEM' } }),
-      'missing work state notification',
-    );
-    console.log('Work state and notification OK');
-  } else console.log('Local status definitions empty');
   const file = await db.driveEntry.findUniqueOrThrow({ where: { id: saved.resultId } });
   const attachment = await db.fileObject.create({
     data: {
@@ -308,16 +362,7 @@ try {
   assert.ok(
     !(await call(c1, 'read_messages', { groupId })).items.some((m) => m.id === fileMessage.id),
   );
-  const expired = await call(c1, 'request_send_message', { ...message, requestId: randomUUID() });
-  await db.mcpAction.update({ where: { id: expired.id }, data: { expiresAt: new Date(0) } });
-  assert.equal((await web('/actions/' + expired.id + '/approve', 'POST')).status, 409);
-  const stale = await call(c1, 'request_send_message', { ...message, requestId: randomUUID() });
-  await db.group.update({ where: { id: groupId }, data: { name: '重命名后的测试频道' } });
-  assert.equal((await web('/actions/' + stale.id + '/approve', 'POST')).status, 409);
-  assert.equal(await db.message.count({ where: { groupId, type: 'TEXT', revokedAt: null } }), 1);
-  console.log('Attachment scope, recall, pagination, expiry and stale preview OK');
-  const skip = await call(c1, 'request_send_message', { ...message, requestId: randomUUID() });
-  assert.equal((await web('/actions/' + skip.id + '/reject', 'POST')).status, 201);
+  console.log('Attachment scope, recall and pagination OK');
   assert.equal((await web('/' + grant.id, 'DELETE')).status, 200);
   await assert.rejects(c1.listTools());
   assert.equal(
@@ -326,7 +371,7 @@ try {
   );
   await db.user.update({ where: { id: owner }, data: { authVersion: { increment: 1 } } });
   await assert.rejects(c2.listTools());
-  console.log('Approval, duplicate prevention, rejection and revocation OK');
+  console.log('Revocation and session invalidation OK');
 } finally {
   await Promise.allSettled(clients.map((c) => c.close()));
   const files = await db.driveEntry.findMany({

@@ -1,5 +1,4 @@
-import { Prisma } from '@prisma/client';
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ArchiveGroupApplicationService } from '../group-lifecycle/archive-group-application.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermissionService } from '../system-config/permission.service';
@@ -13,8 +12,6 @@ type SetGroupWorkStateInput = {
 
 type OpsWriteOptions = {
   actorType?: string;
-  // A reviewed command must still match the state and side effects the user approved.
-  expected?: { version: string | null; archive: boolean };
 };
 
 @Injectable()
@@ -87,11 +84,10 @@ export class OpsService {
     const sourceMessageIds = this.normalizeStringArray(input.sourceMessageIds);
     const shouldArchive = await this.workStatusConfigService.isArchiveStatus(input.status);
     const actorName = await this.resolveName(actor.sub);
-    const expected = options?.expected;
     const result = await this.prismaService.$transaction(async (transaction) => {
       const previousState = await transaction.groupWorkState.findUnique({
         where: { groupId },
-        select: { status: true, updatedAt: true },
+        select: { status: true },
       });
       const statusChanged = previousState?.status !== input.status;
       const update = {
@@ -102,36 +98,7 @@ export class OpsService {
         updatedByActorId: actor.sub,
       };
       const create = { groupId, ...update };
-      let state;
-      if (!expected) {
-        state = await transaction.groupWorkState.upsert({ where: { groupId }, update, create });
-      } else {
-        const conflict = () => new ConflictException('频道状态或归档规则已变化，请重新确认。');
-        if (
-          expected.archive !== shouldArchive ||
-          expected.version !== (previousState?.updatedAt.toISOString() ?? null)
-        )
-          throw conflict();
-        // Do not upsert on the reviewed path. An overlapping approval may win after the read.
-        try {
-          state = previousState
-            ? await transaction.groupWorkState.update({
-                where: { groupId, updatedAt: previousState.updatedAt },
-                data: {
-                  ...update,
-                  updatedAt: new Date(Math.max(Date.now(), previousState.updatedAt.getTime() + 1)),
-                },
-              })
-            : await transaction.groupWorkState.create({ data: create });
-        } catch (error) {
-          if (
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            ['P2002', 'P2025'].includes(error.code)
-          )
-            throw conflict();
-          throw error;
-        }
-      }
+      const state = await transaction.groupWorkState.upsert({ where: { groupId }, update, create });
 
       await transaction.groupWorkStateHistory.create({
         data: {

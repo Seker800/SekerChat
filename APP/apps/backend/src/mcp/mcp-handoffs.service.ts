@@ -1,9 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { DriveService } from '../drive/drive.service';
-import { DriveStorageService } from '../drive/drive-storage.service';
-import { validateDriveUpload } from '../drive/drive-upload';
-import { ObjectStorageGateway } from '../files/object-storage.gateway';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -11,8 +8,6 @@ export class McpHandoffsService {
   constructor(
     private readonly db: PrismaService,
     private readonly drive: DriveService,
-    private readonly keys: DriveStorageService,
-    private readonly storage: ObjectStorageGateway,
   ) {}
 
   // Only files published as handoffs are readable. Never enumerate the owner's other drive entries.
@@ -64,36 +59,6 @@ export class McpHandoffsService {
       return { id, name: entry.name, markdown: Buffer.concat(chunks).toString('utf8') };
     } finally {
       stream.destroy();
-    }
-  }
-
-  async save(ownerId: string, actionId: string, title: string, markdown: string) {
-    const name = 'MCP - ' + title + '.md';
-    const body = Buffer.from(markdown);
-    const mimeType = 'text/markdown; charset=utf-8';
-    validateDriveUpload(name, BigInt(body.length));
-    const storageKey = this.keys.buildStorageKey(ownerId, name);
-    try {
-      await this.storage.put(storageKey, body, mimeType);
-      return await this.db.$transaction(async (tx) => {
-        const file = await this.drive.createEntryFromUpload(tx, {
-          ownerId,
-          parentId: null,
-          name,
-          storageKey,
-          mimeType,
-          size: BigInt(body.length),
-        });
-        return tx.mcpAction.update({
-          where: { id: actionId, status: 'running', kind: 'handoff', grant: { ownerId } },
-          data: { status: 'done', resultId: file.id },
-        });
-      });
-    } catch (error) {
-      // A lost commit response must never delete a successfully registered object.
-      if (!(await this.drive.findEntryByStorageKey(storageKey)))
-        await this.keys.enqueuePurge([storageKey]);
-      throw error;
     }
   }
 }

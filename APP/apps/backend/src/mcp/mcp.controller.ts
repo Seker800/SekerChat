@@ -24,8 +24,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { resolveCorsOrigins } from '../common/cors-origins';
 import type { JwtPayload } from '../common/jwt-payload.interface';
 import { PrismaService } from '../prisma/prisma.service';
-import { McpAccessService, grantSchema } from './mcp-access.service';
-import { McpActionsService } from './mcp-actions.service';
+import { McpAccessService, grantSchema, readScopes } from './mcp-access.service';
 import { McpToolsService } from './mcp-tools.service';
 
 @ApiExcludeController()
@@ -73,7 +72,6 @@ export class McpAccessController {
   constructor(
     private readonly db: PrismaService,
     private readonly access: McpAccessService,
-    private readonly actions: McpActionsService,
   ) {}
 
   @Get()
@@ -90,16 +88,6 @@ export class McpAccessController {
       select: { id: true, name: true, scopes: true, expiresAt: true },
       orderBy: { createdAt: 'desc' },
     });
-    const pending = await this.db.mcpAction.findMany({
-      where: {
-        grantId: { in: grants.map((g) => g.id) },
-        status: 'pending',
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'asc' },
-      take: 50,
-      select: { id: true, grantId: true, kind: true, preview: true, expiresAt: true },
-    });
     const recent = await this.db.mcpAction.findMany({
       where: { grant: { ownerId: user.sub }, status: { not: 'pending' } },
       orderBy: { updatedAt: 'desc' },
@@ -114,7 +102,11 @@ export class McpAccessController {
         resultId: true,
       },
     });
-    return { grants, pending, recent };
+    return {
+      grants: grants.map((g) => ({ ...g, scopes: readScopes(g.scopes) })),
+      pending: [],
+      recent,
+    };
   }
 
   @Post()
@@ -141,15 +133,5 @@ export class McpAccessController {
         });
       return result;
     });
-  }
-
-  @Post('actions/:id/:decision')
-  decide(
-    @CurrentUser() user: JwtPayload,
-    @Param('id') id: string,
-    @Param('decision') decision: string,
-  ) {
-    if (decision !== 'approve' && decision !== 'reject') throw new BadRequestException();
-    return this.actions.decide(user, id, decision === 'approve');
   }
 }

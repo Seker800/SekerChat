@@ -6,11 +6,9 @@ import css from './McpAccessSection.module.css';
 
 const scopes: Record<string, string> = {
   allGroups: '读取有权查看的未加入频道',
-  notes: '读写本人频道备注',
+  notes: '读取本人频道备注',
   files: '读取频道附件和产出内容',
-  handoffs: '读取及新增网盘交接文档',
-  message: '申请发送消息',
-  state: '申请修改工作状态',
+  handoffs: '读取已有网盘交接文档',
 };
 const kinds: Record<string, string> = {
   message: '发送消息',
@@ -29,24 +27,6 @@ const statuses: Record<string, string> = {
 };
 interface AccessList {
   grants: { id: string; name: string; expiresAt: string; scopes: string[] }[];
-  pending: {
-    id: string;
-    grantId: string;
-    kind: string;
-    expiresAt: string;
-    preview: {
-      target: { name: string; server: string | null };
-      input: {
-        groupId: string;
-        text?: string;
-        replyToMessageId?: string;
-        status?: string;
-        reason?: string;
-      };
-      from?: string;
-      archive?: boolean;
-    };
-  }[];
   recent: {
     id: string;
     grant: { name: string };
@@ -105,12 +85,6 @@ export function McpAccessSection() {
       setName('');
     });
   }
-  function decide(id: string, approve: boolean) {
-    void refresh(async () => {
-      await api('/actions/' + id + (approve ? '/approve' : '/reject'), 'POST');
-      setNotice(approve ? '操作已执行' : '已拒绝申请');
-    });
-  }
   return (
     <AdminSection
       title="MCP 接入"
@@ -134,47 +108,6 @@ export function McpAccessSection() {
           </p>
         )}
         {notice && <p role="status">{notice}</p>}
-        {data?.pending.length ? (
-          <div>
-            <h4>待确认 · {data.pending.length}</h4>
-            {data.pending.map(({ id, grantId, kind, expiresAt, preview: p }) => (
-              <div key={id} className={css.row}>
-                <div>
-                  <strong>
-                    {data.grants.find((g) => g.id === grantId)?.name} · {kinds[kind]} ·{' '}
-                    {p.target.server} / {p.target.name}
-                  </strong>
-                  <p className={styles.fieldHint}>
-                    频道 {p.input.groupId} · {date(expiresAt)} 前有效
-                  </p>
-                  {p.input.replyToMessageId && <p>回复消息 {p.input.replyToMessageId}</p>}
-                  <div className={css.preview}>
-                    {kind === 'message'
-                      ? p.input.text
-                      : `${p.from} → ${p.input.status}\n${p.input.reason || '未填写原因'}`}
-                  </div>
-                  {p.archive && <strong className={styles.errorText}>此操作将同时归档频道</strong>}
-                  <div className={styles.buttonRow}>
-                    <button
-                      className={styles.button}
-                      disabled={busy || Date.parse(expiresAt) <= Date.now()}
-                      onClick={() => decide(id, true)}
-                    >
-                      {kind === 'message' ? '确认发送' : p.archive ? '确认修改并归档' : '确认修改'}
-                    </button>
-                    <button
-                      className={styles.buttonSecondary}
-                      disabled={busy}
-                      onClick={() => decide(id, false)}
-                    >
-                      拒绝
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
         {secret ? (
           <div className={styles.fieldStack}>
             <strong>访问令牌仅显示一次，请立即保存</strong>
@@ -231,8 +164,7 @@ export function McpAccessSection() {
               ))}
             </div>
             <p className={styles.fieldHint}>
-              备注和交接文档会直接保存。发送消息与修改状态需要你在本页刷新并逐条确认，申请 15
-              分钟后过期。
+              所有凭据均为只读。勾选仅扩大读取范围，无法发消息、修改状态或保存资料。
             </p>
             <div>
               <button
@@ -265,7 +197,7 @@ export function McpAccessSection() {
                     void refresh(async () => {
                       await api('/' + g.id, 'DELETE');
                       setSecret('');
-                      setNotice('已撤销凭据及待确认申请');
+                      setNotice('已撤销凭据');
                     })
                   }
                 >
@@ -275,7 +207,7 @@ export function McpAccessSection() {
             ))}
             {data.recent.length > 0 && (
               <>
-                <h4>最近操作</h4>
+                <h4>历史操作</h4>
                 {data.recent.map((r) => (
                   <div key={r.id} className={css.row}>
                     <div>
