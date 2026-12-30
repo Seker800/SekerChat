@@ -46,6 +46,14 @@
   color: var(--text-strong);
 }
 
+.channelRow:where(:has(> .channelCover:not([hidden]))) {
+  margin-block: 3px;
+  row-gap: 8px;
+  background: color-mix(in srgb, var(--text-strong) 7%, var(--bg-sidebar));
+  outline: 1px solid var(--line-subtle);
+  outline-offset: -1px;
+}
+
 :is(.channelRow, .specialTile, .disclosure):hover {
   background: var(--bg-channel-hover);
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installAuthenticatedAppWithOptions } from './fixtures/app-fixture';
+import { groupSummaries, installAuthenticatedAppWithOptions } from './fixtures/app-fixture';
 
 for (const role of ['SUPER_ADMIN', 'ADMIN']) {
   test(`channel cover menu and sidebar for ${role}`, async ({ page }, testInfo) => {
@@ -56,3 +56,34 @@ for (const role of ['SUPER_ADMIN', 'ADMIN']) {
     await sidebar.screenshot({ path: testInfo.outputPath('workspace-sidebar.png') });
   });
 }
+
+test('unselected covers keep a shared surface with the channel title in both themes', async ({
+  page,
+}, testInfo) => {
+  const covered = {
+    ...groupSummaries[1],
+    category: groupSummaries[0].category,
+    coverImage: { fileId: 'photo', hasThumbnail: true },
+  };
+  await installAuthenticatedAppWithOptions(page, {
+    groupsResponse: { status: 200, body: [groupSummaries[0], covered] },
+  });
+  await page.route('**/files/photo/thumbnail', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#5865f2"/></svg>',
+  }));
+  await page.goto('/groups/group-1');
+  const row = page.getByTestId('channel-sidebar').locator(`[data-group-id="${covered.id}"]`);
+  await expect(row.locator('img')).toBeVisible();
+  await expect(row).not.toHaveAttribute('aria-current', 'page');
+  for (const theme of ['dark', 'light']) {
+    if (theme === 'light') await page.getByTitle('切换浅色外观').click();
+    await page.mouse.move(0, 0);
+    await expect(row).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(row).toHaveCSS('outline-style', 'solid');
+    await row.screenshot({ path: testInfo.outputPath(`cover-${theme}.png`) });
+    const background = await row.evaluate(node => getComputedStyle(node).backgroundColor);
+    await row.hover();
+    await expect(row).not.toHaveCSS('background-color', background);
+  }
+});
