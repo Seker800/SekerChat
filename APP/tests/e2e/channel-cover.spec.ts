@@ -61,7 +61,7 @@ for (const role of ['SUPER_ADMIN', 'ADMIN']) {
   });
 }
 
-test('bright covers keep the title legible inside the image in both themes', async ({
+test('covers fade into the sidebar and use the theme foreground in both themes', async ({
   page,
 }, testInfo) => {
   const covered = {
@@ -74,7 +74,7 @@ test('bright covers keep the title legible inside the image in both themes', asy
   });
   await page.route('**/files/photo/thumbnail', route => route.fulfill({
     contentType: 'image/svg+xml',
-    body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#fff"/></svg>',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#fff"/><rect width="150" height="100" fill="#000"/></svg>',
   }));
   await page.goto('/groups/group-1');
   const row = page.getByTestId('channel-sidebar').locator(`[data-group-id="${covered.id}"]`);
@@ -83,15 +83,15 @@ test('bright covers keep the title legible inside the image in both themes', asy
   for (const theme of ['dark', 'light']) {
     if (theme === 'light') await page.getByTitle('切换浅色外观').click();
     await page.mouse.move(0, 0);
-    await expect(row.getByText(covered.name)).toHaveCSS('color', 'rgb(255, 255, 255)');
-    const overlay = () => row.evaluate(node => {
-      const style = getComputedStyle(node, '::before');
-      return { gradient: style.backgroundImage, ring: style.boxShadow };
-    });
-    const initial = await overlay();
-    expect(initial.gradient).toContain('linear-gradient');
+    const foreground = theme === 'dark' ? 'rgb(245, 245, 247)' : 'rgb(32, 33, 38)';
+    await expect(row.getByText(covered.name)).toHaveCSS('color', foreground);
+    await expect(row.locator('time')).toHaveCSS('color', foreground);
+    await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(row.locator('img')).toHaveCSS('mask-image', /linear-gradient/);
+    const ring = () => row.evaluate(node => getComputedStyle(node).boxShadow);
+    const initial = await ring();
     await row.screenshot({ path: testInfo.outputPath(`cover-${theme}.png`) });
     await row.hover();
-    expect((await overlay()).ring).not.toEqual(initial.ring);
+    expect(await ring()).not.toEqual(initial);
   }
 });

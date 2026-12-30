@@ -435,43 +435,32 @@
   aspect-ratio: 3 / 1;
   align-content: end;
   margin-block: 4px;
-  background: #303238;
-  color: white;
+  background: transparent;
+  color: var(--text-strong);
   font-weight: 600;
-  --cover-ring: transparent;
+  box-shadow: 0 0 0 2px var(--cover-ring, transparent);
 }
 
-.channelCover,
-.channelRow:has(> .channelCover:not([hidden]))::before {
+/* Fade the image into the actual sidebar, including its theme and surface gradient. */
+.channelCover {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   border-radius: inherit;
   pointer-events: none;
-}
-
-.channelCover {
-  z-index: -2;
+  z-index: -1;
   object-fit: cover;
   filter: saturate(.82);
+  mask-image: linear-gradient(to top, transparent, rgb(255 255 255 / 24%) 34px, rgb(255 255 255 / 68%) 88px);
 }
 
-/* Compress the image's tonal range, then protect the 40px caption independently. */
-.channelRow:has(> .channelCover:not([hidden]))::before {
-  content: '';
-  z-index: -1;
-  background:
-    linear-gradient(to top, rgb(0 0 0 / 84%), rgb(0 0 0 / 62%) 34px, transparent 74px),
-    rgb(44 48 56 / 28%);
-  box-shadow: 0 0 0 2px var(--cover-ring);
-}
-
-.channelRow:has(> .channelCover:not([hidden])) :is(.statusIcon, .confirmed, .groupMetaTime, .channelCount) {
-  color: white;
+.channelRow:has(> .channelCover:not([hidden])) :is(.statusIcon, .confirmed, .groupMetaTime) {
+  color: inherit;
 }
 
 .channelRow:has(> .channelCover:not([hidden])) .channelCount {
+  color: white;
   background: var(--accent);
   border-radius: 12px;
   padding: 2px 7px;
@@ -486,10 +475,11 @@
 }
 
 .channelRow:has(> .channelCover:not([hidden]))[aria-current='page'] .statusIcon {
+  color: white;
   background: var(--accent);
 }
 
 .channelRow:has(> .channelCover:not([hidden])):focus-visible {
-  outline-color: white;
+  outline-color: var(--text-strong);
   outline-offset: -4px;
 }
