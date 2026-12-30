@@ -433,7 +433,7 @@
   grid-column: 1 / -1;
   margin: -7px -12px 0;
   width: calc(100% + 24px);
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 3 / 1;
   object-fit: cover;
   border-radius: 12px 12px 0 0;
 }

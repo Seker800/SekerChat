@@ -51,7 +51,7 @@ for (const role of ['SUPER_ADMIN', 'ADMIN']) {
     await expect.poll(() => cover.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(800);
     const box = (await cover.boundingBox())!;
     expect(box.width).toBeCloseTo((await row.boundingBox())!.width, 0);
-    expect(box.width / box.height).toBeCloseTo(2, 2);
+    expect(box.width / box.height).toBeCloseTo(3, 2);
     expect(box.y + box.height).toBeLessThan((await row.getByText('值班提醒群').boundingBox())!.y);
     await sidebar.screenshot({ path: testInfo.outputPath('workspace-sidebar.png') });
   });
