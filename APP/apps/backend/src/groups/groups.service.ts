@@ -137,6 +137,11 @@ export class GroupsService {
     return this.queryService.getGroup(userId, groupId, role);
   }
 
+  async setCover(actor: AuthenticatedActor, groupId: string, messageId: string) {
+    await this.channelService.setCover(actor, groupId, messageId);
+    return this.getGroup(actor.sub, groupId, actor.role);
+  }
+
   async updateGroup(
     actor: AuthenticatedActor,
     groupId: string,

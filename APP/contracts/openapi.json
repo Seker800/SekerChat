@@ -3283,6 +3283,44 @@
         ]
       }
     },
+    "/api/groups/{groupId}/cover/{messageId}": {
+      "patch": {
+        "operationId": "GroupsController_setCover",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "groups"
+        ]
+      }
+    },
     "/api/groups/{groupId}/notifications": {
       "patch": {
         "operationId": "GroupsController_updateNotifications",
@@ -8178,49 +8216,19 @@
           "newPassword"
         ]
       },
-      "UpdateGroupNotificationsDto": {
+      "GroupCoverImageDto": {
         "type": "object",
         "properties": {
-          "notificationsMuted": {
+          "fileId": {
+            "type": "string"
+          },
+          "hasThumbnail": {
             "type": "boolean"
           }
         },
         "required": [
-          "notificationsMuted"
-        ]
-      },
-      "GroupNotificationPreferenceResponseDto": {
-        "type": "object",
-        "properties": {
-          "groupId": {
-            "type": "string"
-          },
-          "notificationsMuted": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "groupId",
-          "notificationsMuted"
-        ]
-      },
-      "CreateGroupDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "category": {
-            "type": "string",
-            "maxLength": 40
-          },
-          "serverId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
+          "fileId",
+          "hasThumbnail"
         ]
       },
       "GroupServerResponseDto": {
@@ -8373,6 +8381,15 @@
       "GroupResponseDto": {
         "type": "object",
         "properties": {
+          "coverImage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GroupCoverImageDto"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -8482,6 +8499,51 @@
           "currentUserRole",
           "unreadCount",
           "members"
+        ]
+      },
+      "UpdateGroupNotificationsDto": {
+        "type": "object",
+        "properties": {
+          "notificationsMuted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "notificationsMuted"
+        ]
+      },
+      "GroupNotificationPreferenceResponseDto": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string"
+          },
+          "notificationsMuted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "groupId",
+          "notificationsMuted"
+        ]
+      },
+      "CreateGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "serverId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ]
       },
       "AdminDiscoverableCreatorResponseDto": {

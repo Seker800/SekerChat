@@ -9,6 +9,7 @@ import {
 } from '@tabler/icons-react';
 import type { IconProps } from '@tabler/icons-react';
 import { useResolvedAccessToken } from '../../auth/AuthContext';
+import { apiBaseUrl } from '../../lib/api-core';
 import type { GroupResponse } from '../../lib/groups-api';
 import type { CurrentUserResponse } from '../../lib/auth-api';
 import { updateUserProfile } from '../../lib/auth-api';
@@ -362,6 +363,7 @@ export function ChannelSidebar({
     const server = group.server?.name || group.category;
     const time = isDMMode ? conversationTime(group) : group.updatedAt;
     const title = group.isDM ? dmPreview(group) : isDMMode ? name + ' · ' + server : name;
+    const cover = !isDMMode && !group.isDM ? group.coverImage : null;
     const row = (
       <button
         key={group.id}
@@ -373,6 +375,17 @@ export function ChannelSidebar({
         onClick={(event) => handleGroupClick(group, event)}
         onContextMenu={(event) => handleGroupContextMenu(group, event)}
       >
+        {cover && (
+          <img
+            key={cover.fileId}
+            className={styles.channelCover}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            src={`${apiBaseUrl}/groups/${group.id}/files/${cover.fileId}/${cover.hasThumbnail ? 'thumbnail' : 'content'}`}
+            onError={(event) => { event.currentTarget.hidden = true; }}
+          />
+        )}
         {group.isDM ? (
           <Avatar avatarUrl={partner?.avatarUrl ?? null} name={name} size={26}
             accessToken={resolvedAccessToken} isOnline={partner?.isOnline ?? false}

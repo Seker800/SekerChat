@@ -12,6 +12,7 @@ function makeBasicGroup(overrides: Partial<GroupWithMembers> = {}): GroupWithMem
     serverId: null,
     server: null,
     isDM: false,
+    coverMessage: null,
     archivedAt: null,
     artifactsConfirmedAt: null,
     artifactsConfirmedByUserId: null,
@@ -370,4 +371,19 @@ test('serializeGroup uses the summary count and membership without member rows',
   assert.equal(result.notificationsMuted, true);
   assert.equal(result.currentUserRole, 'MEMBER');
   assert.deepEqual(result.members, []);
+});
+
+test('channel covers follow the source attachment and never appear in DMs or after revocation', async () => {
+  const presenter = makePresenter();
+  const attachmentFile = { id: 'photo', thumbnailStorageKey: 'thumbnail' };
+  const group = makeBasicGroup({ coverMessage: { revokedAt: null, attachmentFile } });
+  const read = async () => (await presenter.serializeGroup(group, 'user-1')).coverImage;
+  assert.deepEqual(await read(), { fileId: 'photo', hasThumbnail: true });
+  group.isDM = true;
+  assert.equal(await read(), null);
+  group.isDM = false;
+  group.coverMessage = { revokedAt: new Date(), attachmentFile };
+  assert.equal(await read(), null);
+  group.coverMessage = { revokedAt: null, attachmentFile: null };
+  assert.equal(await read(), null);
 });

@@ -1588,6 +1588,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{groupId}/cover/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["GroupsController_setCover"];
+        trace?: never;
+    };
     "/api/groups/{groupId}/notifications": {
         parameters: {
             query?: never;
@@ -3411,17 +3427,9 @@ export interface components {
         ResetUserPasswordDto: {
             newPassword: string;
         };
-        UpdateGroupNotificationsDto: {
-            notificationsMuted: boolean;
-        };
-        GroupNotificationPreferenceResponseDto: {
-            groupId: string;
-            notificationsMuted: boolean;
-        };
-        CreateGroupDto: {
-            name: string;
-            category?: string;
-            serverId?: string;
+        GroupCoverImageDto: {
+            fileId: string;
+            hasThumbnail: boolean;
         };
         GroupServerResponseDto: {
             id: string;
@@ -3460,6 +3468,7 @@ export interface components {
             isDnd: boolean;
         };
         GroupResponseDto: {
+            coverImage?: components["schemas"]["GroupCoverImageDto"] | null;
             id: string;
             name: string;
             category: string;
@@ -3482,6 +3491,18 @@ export interface components {
             memberCount?: number;
             isMember?: boolean;
             members: components["schemas"]["GroupMemberResponseDto"][];
+        };
+        UpdateGroupNotificationsDto: {
+            notificationsMuted: boolean;
+        };
+        GroupNotificationPreferenceResponseDto: {
+            groupId: string;
+            notificationsMuted: boolean;
+        };
+        CreateGroupDto: {
+            name: string;
+            category?: string;
+            serverId?: string;
         };
         AdminDiscoverableCreatorResponseDto: {
             id: string;
@@ -6412,6 +6433,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GroupsController_setCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupResponseDto"];
+                };
             };
         };
     };

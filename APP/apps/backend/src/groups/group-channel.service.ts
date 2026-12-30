@@ -94,6 +94,34 @@ export class GroupChannelService {
     return await this.presenter.serializeGroup(group, actor.sub);
   }
 
+  async setCover(actor: AuthenticatedActor, groupId: string, messageId: string) {
+    if (actor.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('只有超级管理员可以设置频道头图。');
+    }
+
+    // Check the source and channel in the same write, including non-member admin views.
+    const result = await this.prismaService.group.updateMany({
+      where: {
+        id: groupId,
+        isDM: false,
+        archivedAt: null,
+        server: { archivedAt: null },
+        messages: {
+          some: {
+            id: messageId,
+            revokedAt: null,
+            attachmentFile: { groupId, mimeType: { startsWith: 'image/' } },
+          },
+        },
+      },
+      data: { coverMessageId: messageId },
+    });
+    if (!result.count) {
+      throw new BadRequestException('请选择未归档频道内有效的图片消息。');
+    }
+    await this.groupRealtimePublisher.publishGroupUpdated(groupId);
+  }
+
   async updateGroup(
     actor: AuthenticatedActor,
     groupId: string,

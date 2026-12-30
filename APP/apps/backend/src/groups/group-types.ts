@@ -16,6 +16,12 @@ const groupBaseSelect = {
     },
   },
   isDM: true,
+  coverMessage: {
+    select: {
+      revokedAt: true,
+      attachmentFile: { select: { id: true, thumbnailStorageKey: true } },
+    },
+  },
   archivedAt: true,
   artifactsConfirmedAt: true,
   artifactsConfirmedByUserId: true,

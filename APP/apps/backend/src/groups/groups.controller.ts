@@ -47,6 +47,16 @@ export class GroupsController {
     private readonly notifications: GroupNotificationsService,
   ) {}
 
+  @Patch(':groupId/cover/:messageId')
+  @ApiOkResponse({ type: GroupResponseDto })
+  setCover(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('groupId') groupId: string,
+    @Param('messageId') messageId: string,
+  ) {
+    return this.groupsService.setCover(user, groupId, messageId);
+  }
+
   @Patch(':groupId/notifications')
   @ApiOkResponse({ type: GroupNotificationPreferenceResponseDto })
   updateNotifications(

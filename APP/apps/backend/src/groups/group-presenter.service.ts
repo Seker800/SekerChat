@@ -82,6 +82,9 @@ export class GroupPresenter {
       ? group.members.find((member) => member.user.id !== currentUserId)?.user
       : null;
     const dmPartnerName = dmPartner?.displayName ?? dmPartner?.email;
+    const cover = group.isDM || group.coverMessage?.revokedAt
+      ? null
+      : group.coverMessage?.attachmentFile;
     const latestMsg = group.latestMessage ?? null;
 
     const confirmedByDisplayName = group.artifactsConfirmedByUserId
@@ -92,6 +95,7 @@ export class GroupPresenter {
 
     return {
       id: group.id,
+      coverImage: cover ? { fileId: cover.id, hasThumbnail: Boolean(cover.thumbnailStorageKey) } : null,
       name: dmPartnerName ?? group.name,
       category: serverName,
       serverId: group.serverId,

@@ -214,6 +214,8 @@ model ReminderRealtimeTicket {
 }
 
 model Group {
+  coverMessageId             String?
+  coverMessage               Message?                @relation("GroupCover", fields: [coverMessageId], references: [id], onDelete: SetNull)
   id                         String                  @id @default(uuid())
   name                       String
   category                   String                  @default("未分类")
@@ -242,6 +244,7 @@ model Group {
 
   @@index([createdById])
   @@index([artifactPath])
+  @@index([coverMessageId])
   @@index([artifactsConfirmedAt])
   @@index([archivedAt, updatedAt])
   @@index([category])
@@ -298,6 +301,7 @@ model GroupMember {
 }
 
 model Message {
+  coverForGroups       Group[]     @relation("GroupCover")
   id                   String      @id @default(uuid())
   groupId              String
   senderId             String

@@ -37,6 +37,7 @@ interface MessagePaneProps {
   onUnsupportedAction?: (message: string) => void;
   onCopyMessage?: (message: string) => void;
   onEditMessage?: (messageId: string, text: string) => void;
+  onSetGroupCover?: (messageId: string) => void;
   onRevokeMessage?: (messageId: string) => void;
   pendingUploads?: PendingUpload[];
   onClearPendingError?: (localId: string) => void;
@@ -65,6 +66,7 @@ export function MessagePane({
   onUnsupportedAction,
   onCopyMessage,
   onEditMessage,
+  onSetGroupCover,
   onRevokeMessage,
   pendingUploads,
   onClearPendingError,
@@ -274,6 +276,13 @@ export function MessagePane({
               void copyMessage(menuState.item);
             },
           },
+          ...(onSetGroupCover && notRevoked && menuState.item.attachment?.kind === 'image'
+            ? [{
+                key: 'set-group-cover',
+                label: t('messages.setGroupCover'),
+                onSelect: () => onSetGroupCover(menuState.item.id),
+              }]
+            : []),
           ...(menuState.item.replyTo
             ? [
                 {

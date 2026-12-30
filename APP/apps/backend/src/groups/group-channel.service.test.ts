@@ -134,3 +134,21 @@ test('a channel creator can target existing Servers but cannot create one by nam
   await assert.rejects(service.createGroup(actor, 'channel', { serverId: 'known-id' }), /existing Server reached/);
   assert.deepEqual(targets, ['known-id', 'known-id']);
 });
+
+test('setting a cover requires a super admin and only broadcasts a successful write', async () => {
+  const published: string[] = [];
+  let writes = 0;
+  const service = new GroupChannelService(
+    { group: { updateMany: async () => ({ count: writes++ }) } } as never,
+    {} as never, {} as never, {} as never,
+    { publishGroupUpdated: async (id: string) => published.push(id) } as never,
+    {} as never, {} as never, {} as never,
+  );
+  const set = (role: string) => service.setCover({ sub: 'user', role }, 'channel', 'image');
+  await assert.rejects(set('ADMIN'), /超级管理员/);
+  assert.equal(writes, 0);
+  await assert.rejects(set('SUPER_ADMIN'), /图片消息/);
+  assert.deepEqual(published, []);
+  await set('SUPER_ADMIN');
+  assert.deepEqual(published, ['channel']);
+});

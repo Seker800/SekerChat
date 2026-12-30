@@ -37,7 +37,13 @@ export class GroupServerResponseDto {
   updatedAt!: string;
 }
 
+export class GroupCoverImageDto {
+  fileId!: string;
+  hasThumbnail!: boolean;
+}
+
 export class GroupResponseDto {
+  coverImage?: GroupCoverImageDto | null;
   id!: string;
   name!: string;
   category!: string;

@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { BROWSER_COOKIE_CREDENTIAL } from '../../lib/api-core';
 import { fetchSystemConfig, type SystemConfig } from '../../lib/system-config-api';
-import { uploadUserAvatar } from '../../lib/groups-api';
+import { setGroupCover, uploadUserAvatar, type GroupResponse } from '../../lib/groups-api';
 import { resetOwnCheckInTodayForDev } from '../../lib/attendance-api';
 import { ServerRail } from './ServerRail';
 import { ChannelSidebar } from './ChannelSidebar';
@@ -157,6 +157,20 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
   });
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const coverMutation = useMutation({
+    mutationFn: ({ groupId, messageId }: { groupId: string; messageId: string }) =>
+      setGroupCover(accessToken, groupId, messageId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<GroupResponse[]>(['groups'], (groups) =>
+        groups?.map((group) => group.id === updated.id
+          ? { ...group, coverImage: updated.coverImage }
+          : group),
+      );
+      queryClient.setQueryData<GroupResponse>(['group', updated.id], updated);
+      model.showInfoNotice(t('messages.groupCoverSet'));
+    },
+    onError: (error) => model.showErrorNotice(error.message),
+  });
   // The route owns the chat type. Only the sidebar follows the inbox origin.
   const inInbox = mode === 'dm' || params.get('from') === 'inbox';
   const setWorkspaceMode = useWorkspaceStore((store) => store.setWorkspaceMode);
@@ -613,6 +627,13 @@ export function WorkspaceShell({ mode = 'server' }: WorkspaceShellProps) {
                 onCopyMessage={model.showCopiedNotice}
                 onEditMessage={model.onEditMessage}
                 onRevokeMessage={model.onRevokeMessage}
+                onSetGroupCover={
+                  model.isSuperAdmin && model.selectedGroup && !model.selectedGroup.isDM &&
+                  !model.selectedGroup.archivedAt && !model.selectedGroup.server?.archivedAt &&
+                  !model.selectedGroup.categoryArchivedAt && !coverMutation.isPending
+                    ? (messageId) => coverMutation.mutate({ groupId: model.selectedGroupId, messageId })
+                    : undefined
+                }
                 pendingUploads={model.pendingUploads}
                 onClearPendingError={model.clearPendingError}
                 onRetryPendingUpload={model.retryPendingUpload}

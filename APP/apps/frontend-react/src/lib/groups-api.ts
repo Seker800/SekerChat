@@ -357,3 +357,11 @@ export async function deleteServerAvatar(
 
   return parseResponse<{ avatarUrl: null }>(response);
 }
+
+export async function setGroupCover(accessToken: string, groupId: string, messageId: string) {
+  const response = await fetchApi(
+    `${apiBaseUrl}/groups/${encodeURIComponent(groupId)}/cover/${encodeURIComponent(messageId)}`,
+    { method: 'PATCH', headers: bearerHeader(accessToken) },
+  );
+  return parseResponse<GroupResponse>(response);
+}
